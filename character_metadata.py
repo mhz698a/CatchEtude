@@ -34,8 +34,12 @@ def parse_character_folder_metadata(folder_name: str) -> dict:
         raw_metadata = folder_name.split(".", 1)[1]
         parts = [part.strip() for part in raw_metadata.split(";")]
 
-        if len(parts) >= 1 and parts[0] not in ("_", "", None) and parts[0].isdigit():
-            metadata["num"] = int(parts[0])
+        if len(parts) >= 1 and parts[0] not in ("_", "", None):
+            try:
+                val = int(parts[0])
+                metadata["num"] = max(0, val) 
+            except ValueError:
+                metadata["num"] = 0
         if len(parts) >= 2 and parts[1] not in ("_", "", None):
             metadata["alter"] = parts[1]
         if len(parts) >= 3 and parts[2] not in ("_", "", None):
@@ -73,7 +77,13 @@ def is_character_folder_name(folder_name: str) -> bool:
         return False
 
     prefix, separator, raw_metadata = folder_name.partition(".")
-    if not separator or not prefix.isdigit():
+    if not separator:
+        return False
+    try:
+        prefix_val = int(prefix)
+        if prefix_val < 0:
+            return False # Rechaza negativos si no están permitidos
+    except ValueError:
         return False
 
     parts = [part.strip() for part in raw_metadata.split(";")]

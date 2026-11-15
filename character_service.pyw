@@ -222,7 +222,7 @@ class CharacterService(QtCore.QObject):
 
     def _loader_worker(self, year, generation):
         base = config.BASE_INTERNAL / str(year)
-        prefix = f"{year - 2003:02d}"
+        prefix = f"{max(0, year - 2003):02d}"
         
         try:
             if not (base.exists() and base.is_dir()):

@@ -45,7 +45,7 @@ class DecisionDispatcher:
         }
         if year is not None:
             values["year"]=str(year)
-            values["year_prefix"]=f"{year-2003:02d}"
+            values["year_prefix"] = f"{max(0, year - 2003):02d}"
         if source is not None:
             try:
                 dt=datetime.fromtimestamp(source.stat().st_mtime)

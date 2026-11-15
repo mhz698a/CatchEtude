@@ -154,9 +154,9 @@ class CharacterDelegate(QtWidgets.QStyledItemDelegate):
         # Line 2: Compact metadata (Age, Files, Size)
         real_age = f"{c.age_str} | " if c.age_str else ""
         
-        distance = "" if c.origin_age == 0 else f"d: {(c.year - 2003) - c.origin_age} | "
+        distance = "" if c.origin_age == 0 else f"d: {(max(0, c.year - 2003)) - c.origin_age} | "
         oring_age_fix = "" if c.origin_age == 0 else f"a: {c.origin_age} | "       
-                        
+        
         meta = f"{real_age}{distance}{oring_age_fix}".strip().rstrip("|").strip()
         
         secondary = option.palette.color(option.palette.ColorRole.PlaceholderText)

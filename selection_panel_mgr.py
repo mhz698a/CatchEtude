@@ -700,11 +700,12 @@ class SelectionPanel(QWidget):
         if not decision or decision.get("behaviour_second_line") != "overworld_metadata":
             return
         self.list_sub.update_button(name, line2, line3)
+        
     def _handle_create_folder(self, base_path: Path):
         name, ok = QtWidgets.QInputDialog.getText(
             self, self.loc.get("dlg_create_title"), self.loc.get("dlg_create_label")
         )
-        if ok and name:
+        if ok and name:            
             new_path = base_path / name
             try:
                 new_path.mkdir(parents=True, exist_ok=True)
