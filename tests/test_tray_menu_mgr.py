@@ -1,17 +1,21 @@
-"""
-Unit tests for TrayMenuManager.
-"""
+"""Unit tests for the native TrayMenuManager actions."""
 
+import sys
+import types
 import unittest
 from unittest.mock import MagicMock, patch
-import sys
 
 
 class TestTrayMenuManager(unittest.TestCase):
     def setUp(self):
-        # Create mocks for PyQt6 modules to allow testing in headless environments without PyQt6
         self.qt_widgets_mock = MagicMock()
         self.qt_gui_mock = MagicMock()
+        self.pdf_task_module = types.ModuleType("pdf_task_mgr")
+        self.pdf_task_module.PDF_TASK_DEFINITIONS = {
+            "merge_pdfs": {"label": "Unir PDFs"},
+            "audio_to_mp3": {"label": "Audio a MP3"},
+        }
+        self.pdf_task_module.run_pdf_task_from_dialog = MagicMock()
 
         self.modules_patcher = patch.dict(
             "sys.modules",
@@ -19,135 +23,91 @@ class TestTrayMenuManager(unittest.TestCase):
                 "PyQt6": MagicMock(),
                 "PyQt6.QtWidgets": self.qt_widgets_mock,
                 "PyQt6.QtGui": self.qt_gui_mock,
+                "pdf_task_mgr": self.pdf_task_module,
             },
         )
         self.modules_patcher.start()
-
-        # Import TrayMenuManager after mocking PyQt6
-        if "tray_menu_mgr" in sys.modules:
-            del sys.modules["tray_menu_mgr"]
+        sys.modules.pop("tray_menu_mgr", None)
         import tray_menu_mgr
-
         self.tray_menu_mgr_module = tray_menu_mgr
 
     def tearDown(self):
         self.modules_patcher.stop()
 
+    def _window(self):
+        mw = MagicMock()
+        mw.isVisible.return_value = True
+        mw.loc.get.side_effect = lambda key: key
+        mw.background_move_mgr._history.get_last_move.return_value = None
+        return mw
+
     def test_update_show_hide_action_visible(self):
-        mw_mock = MagicMock()
-        mw_mock.isVisible.return_value = True
-        mw_mock.loc.get.side_effect = lambda k: "Ocultar" if k == "tray_hide" else "Mostrar"
-
-        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw_mock)
+        mw = self._window()
+        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw)
         mgr.toggle_show_hide_action = MagicMock()
-
         mgr.update_show_hide_action()
-        mgr.toggle_show_hide_action.setText.assert_called_once_with("Ocultar")
+        mgr.toggle_show_hide_action.setText.assert_called_once_with("tray_hide")
 
     def test_update_show_hide_action_hidden(self):
-        mw_mock = MagicMock()
-        mw_mock.isVisible.return_value = False
-        mw_mock.loc.get.side_effect = lambda k: "Ocultar" if k == "tray_hide" else "Mostrar"
-
-        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw_mock)
+        mw = self._window()
+        mw.isVisible.return_value = False
+        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw)
         mgr.toggle_show_hide_action = MagicMock()
-
         mgr.update_show_hide_action()
-        mgr.toggle_show_hide_action.setText.assert_called_once_with("Mostrar")
+        mgr.toggle_show_hide_action.setText.assert_called_once_with("tray_show")
 
-    def test_build_tray(self):
-        mw_mock = MagicMock()
-        mw_mock.isVisible.return_value = True
-        mw_mock.loc.get.return_value = "Text"
-        mw_mock.background_move_mgr._history.get_last_move.return_value = None
-
-        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw_mock)
-
-        with patch.object(mgr, "_build_or_update_plugins_submenu"):
-            mgr.build_tray()
-
+    def test_build_tray_creates_native_conversion_menu(self):
+        mw = self._window()
+        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw)
+        mgr.build_tray()
         self.assertIsNotNone(mgr.tray)
         self.assertIsNotNone(mgr.tray_menu)
         mgr.tray.setContextMenu.assert_called_once_with(mgr.tray_menu)
         mgr.tray.show.assert_called_once()
+        self.assertIn(
+            call_args.args[0]
+            for call_args in self.qt_widgets_mock.QMenu.call_args_list
+        , "tray_convert_file")
 
     def test_order_one_pending_precedes_order_pending(self):
-        mw_mock = MagicMock()
-        mw_mock.isVisible.return_value = True
-        mw_mock.loc.get.side_effect = lambda key: key
-        mw_mock.background_move_mgr._history.get_last_move.return_value = None
-
-        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw_mock)
-        created_actions = []
+        mw = self._window()
+        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw)
+        actions = {}
 
         def create_action(label, parent=None):
             action = MagicMock()
-            action.label = label
-            created_actions.append(action)
+            actions[label] = action
             return action
 
         with patch.object(self.tray_menu_mgr_module, "QAction", side_effect=create_action):
-            with patch.object(mgr, "_build_or_update_plugins_submenu"):
-                mgr.build_tray()
+            mgr.build_tray()
 
-        labels = [action.label for action in created_actions]
-        one_pending_index = labels.index("tray_order_one_pending")
-        all_pending_index = labels.index("tray_order_pending")
-        self.assertEqual(one_pending_index + 1, all_pending_index)
-
-        created_actions[one_pending_index].triggered.connect.assert_called_once_with(
-            mw_mock._on_order_one_pending_clicked
+        self.assertLess(
+            list(actions).index("tray_order_one_pending"),
+            list(actions).index("tray_order_pending"),
+        )
+        actions["tray_order_one_pending"].triggered.connect.assert_called_once_with(
+            mw._on_order_one_pending_clicked
         )
 
-    def test_on_plugin_tray_action_uses_main_window_manager(self):
-        mw_mock = MagicMock()
-        plugin_mgr_mock = MagicMock()
-        mw_mock.plugin_mgr = plugin_mgr_mock
-        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw_mock)
+    def test_native_conversion_action_invokes_task_picker(self):
+        mw = self._window()
+        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw)
+        actions = {}
 
-        mgr._on_plugin_tray_action("plugin.id", "do_something")
-        plugin_mgr_mock.invoke_command.assert_called_once_with("plugin.id", "do_something")
+        def create_action(label, parent=None):
+            action = MagicMock()
+            actions[label] = action
+            return action
 
-    def test_plugin_tray_actions_are_read_from_main_window_manager(self):
-        mw_mock = MagicMock()
-        plugin_mgr_mock = MagicMock()
-        expected_actions = [
-            {
-                "plugin_id": "plugin.id",
-                "label": "Convert",
-                "command": "convert",
-                "group": "File tools",
-            }
-        ]
-        plugin_mgr_mock.get_tray_actions.return_value = expected_actions
-        mw_mock.plugin_mgr = plugin_mgr_mock
-        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw_mock)
+        with patch.object(self.tray_menu_mgr_module, "QAction", side_effect=create_action):
+            mgr.build_tray()
 
-        self.assertEqual(mgr._get_plugin_tray_actions(), expected_actions)
-
-    def test_plugin_group_is_added_as_tray_submenu(self):
-        mw_mock = MagicMock()
-        plugin_mgr_mock = MagicMock()
-        plugin_mgr_mock.get_tray_actions.return_value = [
-            {
-                "plugin_id": "plugin.id",
-                "label": "Convert",
-                "command": "convert",
-                "group": "File tools",
-            }
-        ]
-        mw_mock.plugin_mgr = plugin_mgr_mock
-        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw_mock)
-        mgr.tray_menu = MagicMock()
-        group_menu = MagicMock()
-        action = MagicMock()
-
-        with patch.object(self.tray_menu_mgr_module, "QMenu", return_value=group_menu):
-            with patch.object(self.tray_menu_mgr_module, "QAction", return_value=action):
-                mgr._build_or_update_plugins_submenu()
-
-        group_menu.addAction.assert_called_once_with(action)
-        mgr.tray_menu.addMenu.assert_called_once_with(group_menu)
+        callback = actions["Unir PDFs"].triggered.connect.call_args.args[0]
+        callback(False)
+        self.pdf_task_module.run_pdf_task_from_dialog.assert_called_once_with(
+            mw, "merge_pdfs"
+        )
 
 
 if __name__ == "__main__":
