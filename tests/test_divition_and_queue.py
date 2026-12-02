@@ -43,55 +43,33 @@ os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 from PyQt6 import QtWidgets
 from state_manager import StateManager, State
-from plugins.divition_subfolder_plugin import SplitFolderWorker, SplitFolderDialog
+from divition_subfolder import SplitFolderWorker, SplitFolderDialog
 from selection_panel_mgr import SelectionPanel
 from queue_panel_mgr import QueuePanel
 
 app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
 
 
-class MockPluginManager:
-    def __init__(self):
-        self.invoked = []
-
-    def get_ui_action_buttons(self):
-        return [
-            {
-                "id": "btn_divide_subfolder",
-                "label": "Dividir esta carpeta",
-                "command": "divide_folder",
-                "target": "subfolder",
-                "plugin_id": "catchetude.divition-subfolder",
-            }
-        ]
-
-    def invoke_command(self, plugin_id, command, args=None):
-        self.invoked.append((plugin_id, command, args))
-        return True
-
-
 class TestQueueAndDivisionFeatures(unittest.TestCase):
 
-    def test_selection_panel_dependency_injection(self):
-        mock_pm = MockPluginManager()
-        panel = SelectionPanel(plugin_mgr=mock_pm)
-        self.assertEqual(panel.plugin_mgr, mock_pm)
+    def test_selection_panel_is_independent_of_plugin_manager(self):
+        panel = SelectionPanel()
+        self.assertFalse(hasattr(panel, "plugin_mgr"))
 
-    def test_action_panel_ignores_subfolder_target_actions(self):
+    def test_action_panel_does_not_add_file_actions_for_folders(self):
         from action_panel_mgr import ActionPanel
-        import sys
-
-        mock_pm = MockPluginManager()
-        sys.modules["__main__"].plugin_mgr = mock_pm
 
         action_panel = ActionPanel()
         with tempfile.TemporaryDirectory() as tmpdir:
             folder_path = Path(tmpdir) / "TestDirectory"
             folder_path.mkdir()
-
             action_panel.set_file(folder_path, hide_secure=False)
-            # ActionPanel dynamic layout should NOT contain "btn_divide_subfolder" button because target is "subfolder"
-            self.assertEqual(action_panel.dynamic_btn_layout.count(), 0)
+            native_actions = [
+                action for action in action_panel.action_toolbar.actions()
+                if action.property("catchEtudeFeatureAction")
+            ]
+            self.assertEqual(native_actions, [])
+        action_panel.close()
 
     def test_queue_context_menu_action_states(self):
         panel = QueuePanel()
