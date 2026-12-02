@@ -85,7 +85,7 @@ def main():
                 except Exception:
                     logging.exception("Failed to stop in-process Character scanning")
             try:
-                stop_parallel_services(timeout=10.0)
+                stop_parallel_services(timeout=10.0, include_legacy_character=False)
             except Exception:
                 logging.exception("Failed to stop parallel services during shutdown")
             try:
