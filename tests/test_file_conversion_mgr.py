@@ -1,4 +1,4 @@
-"""Tests for the image, SVG, and dispatch helpers in file_conversion_mgr."""
+"""Tests for CatchEtude native image, SVG, and file-conversion helpers."""
 
 import os
 import sys
