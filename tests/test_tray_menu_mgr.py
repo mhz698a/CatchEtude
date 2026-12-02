@@ -64,10 +64,11 @@ class TestTrayMenuManager(unittest.TestCase):
         self.assertIsNotNone(mgr.tray_menu)
         mgr.tray.setContextMenu.assert_called_once_with(mgr.tray_menu)
         mgr.tray.show.assert_called_once()
-        self.assertIn(
+        menu_labels = [
             call_args.args[0]
             for call_args in self.qt_widgets_mock.QMenu.call_args_list
-        , "tray_convert_file")
+        ]
+        self.assertIn("tray_convert_file", menu_labels)
 
     def test_order_one_pending_precedes_order_pending(self):
         mw = self._window()
