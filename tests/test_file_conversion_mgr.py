@@ -18,7 +18,7 @@ from mutagen.id3 import ID3, TIT2, TXXX
 
 _APP = QApplication.instance() or QApplication([])
 
-_CONVERSION_PATH = Path(__file__).parent / "plugins" / "file_conversion_mgr.pylib"
+_CONVERSION_PATH = Path(__file__).resolve().parents[1] / "file_conversion_mgr.py"
 _CONVERSION_NAME = "catchetude_test_file_conversion_mgr"
 _CONVERSION_SPEC = importlib.util.spec_from_loader(
     _CONVERSION_NAME, SourceFileLoader(_CONVERSION_NAME, str(_CONVERSION_PATH))
