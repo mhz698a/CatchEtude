@@ -29,6 +29,12 @@ _CONVERSION_SPEC.loader.exec_module(file_conversion_mgr)
 
 
 class TestFileConversionManager(unittest.TestCase):
+    def test_00_codec_stacks_stay_unloaded_until_required(self):
+        self.assertFalse(file_conversion_mgr._RASTER_CODECS_READY)
+        self.assertFalse(file_conversion_mgr._SVG_CODECS_READY)
+        self.assertIsNone(file_conversion_mgr.Image)
+        self.assertIsNone(file_conversion_mgr.QSvgRenderer)
+
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.root = Path(self.temp_dir.name)
