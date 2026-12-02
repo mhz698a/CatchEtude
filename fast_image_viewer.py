@@ -211,6 +211,12 @@ class FastImageViewerWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._save_window_settings()
+        # The window is reused after closing, but a hidden viewer must not keep
+        # a potentially large decoded image resident in memory.
+        self.scene.clear()
+        self.pixmap_item = None
+        self.lbl_info.setText("No image loaded")
+        self.setWindowTitle("Fast Image Viewer")
         super().closeEvent(event)
 
     def resizeEvent(self, event):
