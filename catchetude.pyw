@@ -20,7 +20,7 @@ from app_signals_mgr import AppSignals
 from log_mgr import setup_logging
 from service_mgr import (
     ensure_single_instance, add_to_startup, crash_handler, start_watchdog,
-    start_character_service, start_overworld_service, stop_parallel_services
+    start_overworld_service, stop_parallel_services
 )
 import config
 from main_window_mgr import MainWindow
@@ -65,7 +65,6 @@ def main():
     try:
         # Start background services
         start_watchdog()
-        start_character_service()
         start_overworld_service()
 
         # Initialize State and Signals
@@ -77,7 +76,14 @@ def main():
         watcher = WatcherThread(state_manager.enqueue_file)
         state_manager.recent_path_handler = watcher.watch_candidate
 
+        win = None
+
         def _cleanup_services():
+            if win is not None:
+                try:
+                    win.queue_panel.shutdown_character_scanning()
+                except Exception:
+                    logging.exception("Failed to stop in-process Character scanning")
             try:
                 stop_parallel_services(timeout=10.0)
             except Exception:
