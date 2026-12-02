@@ -159,6 +159,37 @@ class TestCharacterDataService(unittest.TestCase):
         finally:
             model.shutdown()
 
+    def test_model_receives_async_results_and_discards_obsolete_generations(self):
+        original_base = config.BASE_INTERNAL
+        original_images = config.IMAGES_FOLDER
+        with tempfile.TemporaryDirectory() as temp:
+            internal = Path(temp)
+            config.BASE_INTERNAL = internal
+            config.IMAGES_FOLDER = "album"
+
+            old_root = internal / "2025" / "22. album"
+            new_root = internal / "2024" / "21. album"
+            old_root.mkdir(parents=True)
+            new_root.mkdir(parents=True)
+            (old_root / "22. 01;Old;Old character;_;_").mkdir()
+            (new_root / "21. 02;New;New character;_;_").mkdir()
+
+            model = CharacterListModel()
+            try:
+                model.request_characters(2025, 1)
+                model.request_characters(2024, 2)
+                self.assertTrue(model.data_service._pool.waitForDone(5000))
+                QCoreApplication.processEvents()
+
+                self.assertEqual(model.active_generation, 2)
+                self.assertEqual(len(model.items), 1)
+                self.assertEqual(model.items[0].year, 2024)
+                self.assertEqual(model.items[0].name, "New character")
+            finally:
+                model.shutdown()
+                config.BASE_INTERNAL = original_base
+                config.IMAGES_FOLDER = original_images
+
 
 if __name__ == "__main__":
     unittest.main()
