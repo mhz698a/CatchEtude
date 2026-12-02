@@ -1,4 +1,4 @@
-"""Regression tests for the PDF-specific conversion engine stored in plugins/."""
+"""Regression tests for the integrated PDF processing engine."""
 
 import importlib.util
 import tempfile
