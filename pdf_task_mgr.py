@@ -233,7 +233,7 @@ class PDFProgressDialog(QtWidgets.QDialog):
         self.worker.cancelled.connect(self._on_cancelled)
         # Result signals can be delivered just before QThread has fully exited.
         # Closing this dialog in a result slot would then destroy its child
-        # worker prematurely and abort the plugin process ("QThread: Destroyed
+        # worker prematurely and abort the host application ("QThread: Destroyed
         # while thread is still running").
         self.worker.finished.connect(self._close_after_worker_finished)
         self.show()
