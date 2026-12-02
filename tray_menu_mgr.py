@@ -3,8 +3,6 @@ Tray menu manager for CatchEtude.
 Gestor del menú de la bandeja del sistema para CatchEtude.
 """
 
-import logging
-from pathlib import Path
 from PyQt6.QtWidgets import QMenu, QSystemTrayIcon
 from PyQt6.QtGui import QIcon, QAction
 
@@ -15,7 +13,7 @@ from pdf_task_mgr import PDF_TASK_DEFINITIONS, run_pdf_task_from_dialog
 class TrayMenuManager:
     """
     Manages the system tray icon, context menu, standard actions,
-    and dynamic plugin tray actions for CatchEtude.
+    and native conversion actions for CatchEtude.
     """
 
     def __init__(self, main_window):
@@ -132,8 +130,8 @@ class TrayMenuManager:
         self.tray.setContextMenu(self.tray_menu)
         self.tray.show()
 
-        # Plugin state changes rebuild the tray menu. Dispose of the previous
-        # menu after the tray icon has been pointed at the replacement.
+        # Dispose of the previous menu after the tray icon has been pointed at
+        # the replacement.
         if previous_menu is not None:
             previous_menu.deleteLater()
 
