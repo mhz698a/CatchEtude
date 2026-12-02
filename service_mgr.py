@@ -19,12 +19,12 @@ from PyQt6.QtWidgets import QMessageBox
 import config
 
 WATCHDOG_SERVER_NAME = "CatchEtudeLogServer"
-# Legacy names remain only to shut down a Character helper left by an older build.
+# Legacy identifiers are retained only to clean up helper processes from old builds.
 CHARACTER_SERVER_NAME = "CatchEtudeCharacterServer"
 WATCHDOG_MUTEX_NAME = "CatchEtudeWatchdog"
 CHARACTER_MUTEX_NAME = "CatchEtudeCharacterServiceMutex"
-OVERWORLD_SERVER_NAME = "CatchEtudeOverworldServer"
-OVERWORLD_MUTEX_NAME = "CatchEtudeOverworldServiceMutex"
+LEGACY_OVERWORLD_SERVER_NAME = "CatchEtudeOverworldServer"
+LEGACY_OVERWORLD_MUTEX_NAME = "CatchEtudeOverworldServiceMutex"
 CREATE_NEW_PROCESS_GROUP = 0x00000010
 
 def ensure_single_instance():
@@ -140,12 +140,12 @@ def _wait_for_server(server_name: str, timeout: float = 5.0) -> bool:
 def wait_for_services_stopped(
     timeout: float = 8.0,
     include_legacy_character: bool = True,
+    include_legacy_overworld: bool = True,
 ) -> bool:
-    """Wait for active helpers and, during upgrades, an older Character process."""
+    """Wait for Watchdog and any requested legacy helpers to stop."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         watchdog_up = _mutex_exists(WATCHDOG_MUTEX_NAME) or _server_alive(WATCHDOG_SERVER_NAME, 100)
-        overworld_up = _mutex_exists(OVERWORLD_MUTEX_NAME) or _server_alive(OVERWORLD_SERVER_NAME, 100)
         legacy_character_up = (
             include_legacy_character
             and (
@@ -153,16 +153,28 @@ def wait_for_services_stopped(
                 or _server_alive(CHARACTER_SERVER_NAME, 100)
             )
         )
-        if not watchdog_up and not legacy_character_up and not overworld_up:
+        legacy_overworld_up = (
+            include_legacy_overworld
+            and (
+                _mutex_exists(LEGACY_OVERWORLD_MUTEX_NAME)
+                or _server_alive(LEGACY_OVERWORLD_SERVER_NAME, 100)
+            )
+        )
+        if not watchdog_up and not legacy_character_up and not legacy_overworld_up:
             return True
         time.sleep(0.1)
     return False
 
 
-def _force_kill_helper_scripts(include_legacy_character: bool = True) -> None:
+def _force_kill_helper_scripts(
+    include_legacy_character: bool = True,
+    include_legacy_overworld: bool = True,
+) -> None:
     """Fallback cleanup for helper processes that did not stop through IPC."""
     try:
-        script_patterns = ["catch_watchdog\\.pyw", "overworld_service\\.pyw"]
+        script_patterns = ["catch_watchdog\\.pyw"]
+        if include_legacy_overworld:
+            script_patterns.append("overworld_service\\.pyw")
         if include_legacy_character:
             script_patterns.append("character_service\\.pyw")
         command_pattern = "|".join(script_patterns)
@@ -195,15 +207,17 @@ def _force_kill_helper_scripts(include_legacy_character: bool = True) -> None:
 def stop_parallel_services(
     timeout: float = 8.0,
     include_legacy_character: bool = True,
+    include_legacy_overworld: bool = True,
 ) -> bool:
-    """Stop active helpers and optionally clean up a Character helper from old builds."""
+    """Stop Watchdog and optionally clean up helpers left by older builds."""
     backoff = 0.1
-    service_pairs = [
-        (WATCHDOG_SERVER_NAME, WATCHDOG_MUTEX_NAME),
-        (OVERWORLD_SERVER_NAME, OVERWORLD_MUTEX_NAME),
-    ]
+    service_pairs = [(WATCHDOG_SERVER_NAME, WATCHDOG_MUTEX_NAME)]
     if include_legacy_character:
-        service_pairs.insert(1, (CHARACTER_SERVER_NAME, CHARACTER_MUTEX_NAME))
+        service_pairs.append((CHARACTER_SERVER_NAME, CHARACTER_MUTEX_NAME))
+    if include_legacy_overworld:
+        service_pairs.append(
+            (LEGACY_OVERWORLD_SERVER_NAME, LEGACY_OVERWORLD_MUTEX_NAME)
+        )
 
     # Only contact helpers that actually exist. This avoids retry delays for
     # Character after its process was migrated into the main application.
@@ -222,12 +236,16 @@ def stop_parallel_services(
             backoff = min(backoff * 2, 1.0)
 
     # esperar que se apaguen (reutiliza wait_for_services_stopped)
-    if wait_for_services_stopped(timeout, include_legacy_character):
+    if wait_for_services_stopped(
+        timeout, include_legacy_character, include_legacy_overworld
+    ):
         return True
 
-    # fallback: forzar kill y volver a esperar
-    _force_kill_helper_scripts(include_legacy_character)
-    return wait_for_services_stopped(max(2.0, timeout/2), include_legacy_character)
+    # Fallback: force-stop only helpers that may belong to this installation.
+    _force_kill_helper_scripts(include_legacy_character, include_legacy_overworld)
+    return wait_for_services_stopped(
+        max(2.0, timeout / 2), include_legacy_character, include_legacy_overworld
+    )
 
 def _pythonw_executable() -> str:
     exe = Path(sys.executable)
@@ -269,23 +287,6 @@ def _send_quit(server_name: str, timeout_ms: int = 1000) -> bool:
             logging.debug(f"Socket disconnect in _send_quit failed: {e}")
     return True
 
-def start_overworld_service():
-    """Starts the parallel overworld data service."""
-    try:
-        if _mutex_exists(OVERWORLD_MUTEX_NAME) or _server_alive(OVERWORLD_SERVER_NAME, 100):
-            logging.info("Overworld service already running")
-            return
-
-        _launch_python_script("overworld_service.pyw")
-
-        if not _wait_for_server(OVERWORLD_SERVER_NAME, 5.0):
-            logging.warning("Overworld service started but did not become ready in time")
-            return
-
-        logging.info("Overworld service started")
-    except Exception:
-        logging.exception("Failed to start overworld service")
-        
 def _send_quit_with_ack(server_name: str, timeout_ms: int = 1000) -> bool:
     """Enviar quit y esperar ack (JSON {'status':'ok'})"""
     socket = QLocalSocket()

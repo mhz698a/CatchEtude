@@ -20,7 +20,7 @@ from app_signals_mgr import AppSignals
 from log_mgr import setup_logging
 from service_mgr import (
     ensure_single_instance, add_to_startup, crash_handler, start_watchdog,
-    start_overworld_service, stop_parallel_services
+    stop_parallel_services
 )
 import config
 from main_window_mgr import MainWindow
@@ -65,7 +65,6 @@ def main():
     try:
         # Start background services
         start_watchdog()
-        start_overworld_service()
 
         # Initialize State and Signals
         state_manager = StateManager()
@@ -85,7 +84,11 @@ def main():
                 except Exception:
                     logging.exception("Failed to stop in-process Character scanning")
             try:
-                stop_parallel_services(timeout=10.0, include_legacy_character=False)
+                stop_parallel_services(
+                timeout=10.0,
+                include_legacy_character=False,
+                include_legacy_overworld=False,
+            )
             except Exception:
                 logging.exception("Failed to stop parallel services during shutdown")
             try:

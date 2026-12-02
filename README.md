@@ -1,7 +1,7 @@
 # 👁️ CatchEtude
 
 ## What this is
-CatchEtude es una aplicación de escritorio exclusiva para Windows (PyQt6) que organiza la carpeta Downloads. La interfaz principal integra la carga de datos Character; Watchdog y Overworld continúan como servicios auxiliares independientes.
+CatchEtude es una aplicación de escritorio exclusiva para Windows (PyQt6) que organiza la carpeta Downloads. Character y Overworld se ejecutan dentro del proceso principal; Watchdog permanece como servicio auxiliar independiente.
 
 ### Stack
 - Language(s): Python (100%)
@@ -22,12 +22,13 @@ character_mgr.py         modelo de datos de Character
 character_service_mgr.py carga asíncrona Character dentro del proceso principal
 character_cache_mgr.py   persistencia de caché de metadatos y estadísticas
 character_metadata.py    lectura y formato de metadatos de carpetas
+overworld_cache_mgr.py    caché de estadísticas usada por Propiedades
 divition_subfolder.py    división de carpetas en subcarpetas
 fast_image_viewer.py     visor de imágenes integrado
 pdf_task_mgr.py          diálogos y trabajadores de conversión
 pdf_tools_mgr.py         operaciones PDF e imágenes
 file_conversion_mgr.py   conversiones de imágenes, SVG, audio y Word
-service_mgr.py           administración actual de servicios auxiliares
+service_mgr.py           ciclo de vida de Watchdog y limpieza de helpers heredados
 watcher_mgr.py           observador de Downloads
 ```
 
@@ -45,7 +46,7 @@ La captura de interfaz permanece en `MainWindow._capture_ui_render()` para uso d
 
 **Character** ya se ejecuta dentro del proceso principal mediante un `QThreadPool` dedicado con un solo trabajador. Los cambios rápidos de año cancelan solicitudes obsoletas; las operaciones de movimiento y eliminación pausan la enumeración; al cerrar la aplicación se cancela y detiene el pool. La caché compartida con Propiedades se conserva. El antiguo proceso `character_service.pyw` y su cliente/servidor IPC fueron retirados. Durante el arranque se mantiene una limpieza de compatibilidad para detener una instancia de ese servicio que haya quedado activa desde una versión anterior.
 
-**Overworld** continúa como servicio independiente en esta etapa. Su retirada y la optimización de Watchdog corresponden a las etapas 3 y 4.
+**Overworld** ya no inicia un proceso ni utiliza IPC: la lista de subcarpetas se obtiene directamente desde `SelectionPanel`. Se conserva `overworld_cache_mgr.py` porque el diálogo de Propiedades lo utiliza para leer y actualizar estadísticas. Durante el arranque, `service_mgr.py` todavía detecta y detiene una instancia antigua de `overworld_service.pyw`; durante el cierre normal ya no espera ese proceso. La optimización de Watchdog corresponde a la etapa 4.
 
 ## Endpoint IPC local
 

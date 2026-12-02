@@ -7,7 +7,12 @@ from unittest.mock import Mock, patch
 
 from PyQt6 import QtWidgets, QtCore
 from character_mgr import CharacterEntry, CharacterDelegate
-from folder_properties_dialog import FolderPropertiesDialog, scan_folder_stats, format_bytes
+from folder_properties_dialog import (
+    FolderPropertiesDialog,
+    FolderStatsWorker,
+    scan_folder_stats,
+    format_bytes,
+)
 
 
 class TestFolderProperties(unittest.TestCase):
@@ -220,6 +225,25 @@ class TestFolderProperties(unittest.TestCase):
         self.assertNotIn("Files:", line3)
         self.assertNotIn("MB", line3)
         self.assertEqual(line3, "19.2 años | d: 5 | a: 14")
+
+    def test_worker_signals_preserve_large_sizes_and_folder_timestamps(self):
+        worker = FolderStatsWorker(self.test_folder)
+        progress_values = []
+        completed_values = []
+        worker.progress.connect(
+            lambda file_count, total_size: progress_values.append((file_count, total_size))
+        )
+        worker.stats_ready.connect(lambda *values: completed_values.append(values))
+
+        large_size = (5 * 1024**3) + 321
+        large_mtime_ns = 1_800_000_000_000_000_000
+
+        worker._report_progress(1, large_size)
+        worker.stats_ready.emit(42, large_size, 7, large_mtime_ns)
+
+        self.assertEqual(progress_values, [(1, large_size)])
+        self.assertEqual(completed_values, [(42, large_size, 7, large_mtime_ns)])
+        self.assertIn("5.00 GB", format_bytes(large_size))
 
 if __name__ == "__main__":
     unittest.main()

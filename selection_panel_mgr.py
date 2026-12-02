@@ -22,7 +22,6 @@ from classification_mgr import EpisodeSubfolderListWorker, SubfolderScanner
 from utils import is_internal_available, delete_to_recycle_bin
 from years_selector import YearsTableWidget
 from episode_cache_mgr import EpisodeCacheManager
-from overworld_ipc_mgr import OverworldServiceClient
 from subfolder_queue_addmore import populate_add_to_queue_menu
 from ui_utils_mgr import load_stylesheet
 from classification_registry import ClassificationRegistry
@@ -70,12 +69,6 @@ class SelectionPanel(QWidget):
         self._episode_list_workers = set()
         self._sub_scan_generation = 0
         self._active_subfolder_base: Path | None = None
-        self._overworld_client = OverworldServiceClient(self)
-        self._overworld_client.result_ready.connect(self._on_overworld_result)
-        self._overworld_client.finished_ready.connect(
-            lambda gen: setattr(self, "_overworld_refresh_pending", False)
-        )
-        self._overworld_generation = 0
         self._last_loaded_type = None
         self._last_loaded_year = None
         self._recent_subfolders = []
@@ -454,15 +447,6 @@ class SelectionPanel(QWidget):
                             format_character_metadata_line(folder_name, year),
                             "",
                         )
-                if secondary == "overworld_metadata":
-                    if getattr(self, "_overworld_refresh_pending", False):
-                        self.subfolders_refreshed.emit()
-                        return
-                    self._overworld_refresh_pending = True
-                    self._overworld_generation += 1
-                    self._overworld_client.request_overworld(
-                        year=year, base_path=str(base), generation=self._overworld_generation
-                    )
                 self.subfolders_refreshed.emit()
                 return
             if decision.get("allow_create", False):
@@ -688,13 +672,6 @@ class SelectionPanel(QWidget):
             return False
 
 
-    def _on_overworld_result(self, name: str, line2: str = "", line3: str = ""):
-        self._overworld_refresh_pending = False
-        decision = self.get_current_decision()
-        if not decision or decision.get("behaviour_second_line") != "overworld_metadata":
-            return
-        self.list_sub.update_button(name, line2, line3)
-        
     def _handle_create_folder(self, base_path: Path):
         name, ok = QtWidgets.QInputDialog.getText(
             self, self.loc.get("dlg_create_title"), self.loc.get("dlg_create_label")

@@ -8,6 +8,14 @@ on:
       - "action_panel_mgr.py"
       - "action_toolbar.py"
       - "selection_panel_mgr.py"
+      - "folder_properties_dialog.py"
+      - "overworld_cache_mgr.py"
+      - "overworld_service.pyw"
+      - "overworld_ipc_mgr.py"
+      - "overworld_scanner_mgr.py"
+      - "restart_app.py"
+      - "restart_app.pyw"
+      - "README.md"
       - "tray_menu_mgr.py"
       - "main_window_mgr.py"
       - "catchetude.pyw"
@@ -21,6 +29,8 @@ on:
       - "tests/test_character_service_mgr.py"
       - "tests/test_character_folder_sync.py"
       - "tests/test_character_metadata.py"
+      - "tests/test_folder_properties.py"
+      - "tests/test_overworld_integration.py"
       - "divition_subfolder.py"
       - "fast_image_viewer.py"
       - "pdf_task_mgr.py"
@@ -42,6 +52,14 @@ on:
       - "action_panel_mgr.py"
       - "action_toolbar.py"
       - "selection_panel_mgr.py"
+      - "folder_properties_dialog.py"
+      - "overworld_cache_mgr.py"
+      - "overworld_service.pyw"
+      - "overworld_ipc_mgr.py"
+      - "overworld_scanner_mgr.py"
+      - "restart_app.py"
+      - "restart_app.pyw"
+      - "README.md"
       - "tray_menu_mgr.py"
       - "main_window_mgr.py"
       - "catchetude.pyw"
@@ -55,6 +73,8 @@ on:
       - "tests/test_character_service_mgr.py"
       - "tests/test_character_folder_sync.py"
       - "tests/test_character_metadata.py"
+      - "tests/test_folder_properties.py"
+      - "tests/test_overworld_integration.py"
       - "divition_subfolder.py"
       - "fast_image_viewer.py"
       - "pdf_task_mgr.py"
@@ -88,7 +108,7 @@ jobs:
           python -m pip install -r requirements.txt
       - name: Compile native feature modules
         run: |
-          python -m py_compile action_panel_mgr.py action_toolbar.py selection_panel_mgr.py tray_menu_mgr.py main_window_mgr.py catchetude.pyw divition_subfolder.py fast_image_viewer.py pdf_task_mgr.py pdf_tools_mgr.py file_conversion_mgr.py character_mgr.py character_service_mgr.py character_cache_mgr.py character_metadata.py queue_panel_mgr.py service_mgr.py
+          python -m py_compile action_panel_mgr.py action_toolbar.py selection_panel_mgr.py folder_properties_dialog.py overworld_cache_mgr.py tray_menu_mgr.py main_window_mgr.py catchetude.pyw divition_subfolder.py fast_image_viewer.py pdf_task_mgr.py pdf_tools_mgr.py file_conversion_mgr.py character_mgr.py character_service_mgr.py character_cache_mgr.py character_metadata.py queue_panel_mgr.py service_mgr.py
       - name: Test native feature integration
         run: |
           python -m unittest discover -s tests -p "test_divition_and_queue.py" -v
@@ -110,4 +130,8 @@ jobs:
           python -m unittest discover -s tests -p "test_character_folder_sync.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_character_metadata.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_folder_properties.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_overworld_integration.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
