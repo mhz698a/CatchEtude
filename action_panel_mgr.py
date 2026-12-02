@@ -125,7 +125,7 @@ class ActionPanel(QWidget):
         self.load_preview()
         self.action_toolbar.set_file(p)
         self._update_metadata_button_visibility()
-        self._update_dynamic_plugin_buttons()
+        self._update_native_file_actions()
 
     def _update_folder_info_label(self):
         if not self.filepath:
@@ -374,7 +374,7 @@ class ActionPanel(QWidget):
         self.action_toolbar.action_flat_folder.setVisible(False)
         self.action_toolbar.action_delete.setEnabled(False)
         self._update_metadata_button_visibility()
-        self._update_dynamic_plugin_buttons()
+        self._update_native_file_actions()
 
     def _update_native_file_actions(self):
         """Show built-in file actions based on the currently selected file."""
