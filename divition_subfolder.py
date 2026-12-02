@@ -5,6 +5,7 @@ Splits files in a directory across generated subfolders (_000, _001, ...) with p
 
 import logging
 import shutil
+import threading
 from pathlib import Path
 from PyQt6 import QtCore, QtWidgets
 from PyQt6.QtCore import Qt
@@ -28,10 +29,10 @@ class SplitFolderWorker(QtCore.QObject):
         self.target_folder = target_folder
         self.parts_count = parts_count
         self.files = files
-        self._is_cancelled = False
+        self._cancel_event = threading.Event()
 
     def stop(self):
-        self._is_cancelled = True
+        self._cancel_event.set()
 
     def do_work(self):
         try:
@@ -55,7 +56,7 @@ class SplitFolderWorker(QtCore.QObject):
             # Move files equitably
             processed = 0
             for idx, file_path in enumerate(files):
-                if self._is_cancelled:
+                if self._cancel_event.is_set():
                     self.finished_signal.emit(False, "Operación cancelada por el usuario.")
                     return
 
@@ -256,7 +257,9 @@ def divide_subfolder(target_path: Path | str, parent=None):
     _ACTIVE_SPLIT_TASKS.add(task_ref)
 
     thread.started.connect(worker.do_work)
-    progress_dialog.canceled.connect(worker.stop)
+    # Event.set() is thread-safe and runs immediately on the GUI thread; it
+    # avoids queueing cancellation behind the worker's long-running do_work().
+    progress_dialog.canceled.connect(worker._cancel_event.set)
     worker.progress_changed.connect(controller.on_progress)
     worker.error_signal.connect(controller.on_error)
     worker.finished_signal.connect(controller.on_finished)
