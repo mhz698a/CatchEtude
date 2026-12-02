@@ -91,7 +91,7 @@ class QueuePanel(QWidget):
         layout.addWidget(self.progress)
 
         # Character Model
-        self.char_model = CharacterListModel()
+        self.char_model = CharacterListModel(self)
         self.char_model.modelReset.connect(self.characters_updated.emit)
         self.char_model.dataChanged.connect(self._on_char_data_changed)
 
@@ -262,6 +262,18 @@ class QueuePanel(QWidget):
 
     def get_characters(self):
         return self.char_model.items
+
+    def pause_character_scanning(self):
+        """Temporarily pause directory enumeration during file mutations."""
+        self.char_model.pause_loading()
+
+    def resume_character_scanning(self):
+        """Resume a paused in-process character directory scan."""
+        self.char_model.resume_loading()
+
+    def shutdown_character_scanning(self, timeout_ms: int = 10000) -> bool:
+        """Cancel active character scans and wait for the worker pool to stop."""
+        return self.char_model.shutdown(timeout_ms)
 
     def _refresh_queue_label(
         self,
