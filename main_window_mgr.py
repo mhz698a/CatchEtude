@@ -57,11 +57,10 @@ class MainWindow(QWidget):
     Main UI window for CatchEtude.
     Ventana principal de la interfaz de CatchEtude.
     """
-    def __init__(self, state_manager: StateManager, signals: AppSignals, plugin_mgr=None):
+    def __init__(self, state_manager: StateManager, signals: AppSignals):
         super().__init__()
         self.state_manager = state_manager
         self.signals = signals
-        self.plugin_mgr = plugin_mgr
         self.loc = LocalizationManager()
         
         self.background_move_mgr = BackgroundMoveManager(self.state_manager, self)
@@ -203,7 +202,7 @@ class MainWindow(QWidget):
         root = QHBoxLayout()
         
         # Selection Panel
-        self.selection_panel = SelectionPanel(plugin_mgr=self.plugin_mgr)
+        self.selection_panel = SelectionPanel()
         self.selection_panel.subfolder_clicked.connect(self._move_to_subfolder)
         self.selection_panel.copy_to_subfolder_clicked.connect(
             self._copy_selected_queue_files_to_subfolder
@@ -915,22 +914,6 @@ class MainWindow(QWidget):
             self.show_status(
                 self.loc.get("decision_manager_saved_status"), 5000
             )
-
-    def _show_plugin_manager(self):
-        if hasattr(self, "_plugin_dialog") and self._plugin_dialog is not None and self._plugin_dialog.isVisible():
-            self._plugin_dialog.raise_()
-            self._plugin_dialog.activateWindow()
-            return
-
-        from plugin_manager_dialog import PluginManagerDialog
-        # Find global plugin_mgr if present, or create local reference
-        plugin_mgr = getattr(sys.modules["__main__"], "plugin_mgr", None)
-        if not plugin_mgr:
-            from plugin_manager import PluginManager
-            plugin_mgr = PluginManager()
-
-        self._plugin_dialog = PluginManagerDialog(plugin_mgr, self.loc, self)
-        self._plugin_dialog.show()
 
     def _open_last_chosen(self):
         last_move = self.background_move_mgr._history.get_last_move()
