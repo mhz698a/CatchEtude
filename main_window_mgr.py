@@ -39,7 +39,6 @@ from selection_panel_mgr import SelectionPanel
 from action_panel_mgr import ActionPanel
 from queue_panel_mgr import QueuePanel
 from queue_rename_dialog import QueueRenameDialog
-from service_mgr import send_character_service_command
 from pending_dialog import PendingDialog
 from temporary_hide_banner_mgr import TemporaryHideBanner
 from background_move_mgr import BackgroundMoveManager
@@ -680,7 +679,7 @@ class MainWindow(QWidget):
         missing_count = 0
         failed_sources = []
 
-        send_character_service_command("pause")
+        self.queue_panel.pause_character_scanning()
         try:
             for source in dict.fromkeys(selected_sources):
                 if source.is_dir():
@@ -723,16 +722,16 @@ class MainWindow(QWidget):
             self.show_status(" ".join(status_parts), 6000)
 
         finally:
-            send_character_service_command("resume")
+            self.queue_panel.resume_character_scanning()
 
     def _start_undo(self, *, select_first: bool = False, show_dialog: bool = True):
         if self.background_move_mgr.undo_in_progress:
             return
 
         self._undo_select_first_after_finish = select_first
-        send_character_service_command("pause")
+        self.queue_panel.pause_character_scanning()
         if not self.background_move_mgr.start_undo_last_move():
-            send_character_service_command("resume")
+            self.queue_panel.resume_character_scanning()
             self._undo_select_first_after_finish = False
             if show_dialog:
                 QtWidgets.QMessageBox.information(
@@ -778,7 +777,7 @@ class MainWindow(QWidget):
             self._undo_progress_dialog.deleteLater()
             self._undo_progress_dialog = None
 
-        send_character_service_command("resume")
+        self.queue_panel.resume_character_scanning()
         self.btn_undo.setEnabled(True)
 
         if success:
@@ -1775,7 +1774,7 @@ class MainWindow(QWidget):
         batch_post_action_id = self._register_batch_post_action(
             config.CONFLICTS, post_action, len(tasks)
         )
-        send_character_service_command("pause")
+        self.queue_panel.pause_character_scanning()
         for source, destination, source_meta in tasks:
             decision = {
                 "action": "keep",
@@ -1849,7 +1848,7 @@ class MainWindow(QWidget):
         batch_post_action_id = self._register_batch_post_action(
             dest_dir, post_action, len(tasks)
         )
-        send_character_service_command("pause")
+        self.queue_panel.pause_character_scanning()
         for source, destination, source_meta in tasks:
             decision = {
                 "action": "move_custom",
@@ -2146,9 +2145,9 @@ class MainWindow(QWidget):
 
                 scheduled_count += 1
                 try:
-                    send_character_service_command("pause")
+                    self.queue_panel.pause_character_scanning()
                 except Exception:
-                    logging.exception("Could not pause character service for selected move: %s", source)
+                    logging.exception("Could not pause character scanning for selected move: %s", source)
         finally:
             self.filepath = None
             self.action_panel.clear()
@@ -2234,7 +2233,7 @@ class MainWindow(QWidget):
             return
         logging.info(f"[MainWindow][finish-boundary] background finish received: {src} -> {dst} ok={ok} msg={msg}")
         logging.info("[MainWindow][finish-boundary] resume character service start")
-        send_character_service_command("resume")
+        self.queue_panel.resume_character_scanning()
         logging.info("[MainWindow][finish-boundary] resume character service done")
         logging.info(f"[MainWindow][finish-boundary] remove moving UI item start: {src}")
         self.queue_panel.queue_movings_widget.remove_movement(src)
@@ -2289,7 +2288,7 @@ class MainWindow(QWidget):
             return
         
         self.action_panel.suspend_preview_loading(src)
-        send_character_service_command("pause")
+        self.queue_panel.pause_character_scanning()
 
         try:
             src_stat = src.stat()
@@ -2301,7 +2300,7 @@ class MainWindow(QWidget):
             
         except Exception:
             logging.exception(f"Error in _start_move_task for {src}")
-            send_character_service_command("resume")
+            self.queue_panel.resume_character_scanning()
             self.state_manager.discard_active_file()
             self.action_panel.clear()
             return
