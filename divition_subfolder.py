@@ -3,6 +3,7 @@ Native Divition SubFolder feature for CatchEtude.
 Splits files in a directory across generated subfolders (_000, _001, ...) with progress feedback.
 """
 
+import logging
 import shutil
 from pathlib import Path
 from PyQt6 import QtCore, QtWidgets
@@ -140,7 +141,50 @@ class SplitFolderDialog(QtWidgets.QDialog):
         return self.spin_parts.value()
 
 
+
 _ACTIVE_SPLIT_TASKS = set()
+
+
+class SplitFolderTaskController(QtCore.QObject):
+    """Receives worker notifications on the GUI thread and owns task cleanup."""
+
+    def __init__(self, thread, worker, progress_dialog, task_ref, parent=None):
+        super().__init__(parent)
+        self.thread = thread
+        self.worker = worker
+        self.progress_dialog = progress_dialog
+        self.task_ref = task_ref
+
+    @QtCore.pyqtSlot(int, int)
+    def on_progress(self, current: int, total: int):
+        self.progress_dialog.setMaximum(total)
+        self.progress_dialog.setValue(current)
+
+    @QtCore.pyqtSlot(str)
+    def on_error(self, message: str):
+        logging.error("Divition SubFolder failed: %s", message)
+
+    @QtCore.pyqtSlot(bool, str)
+    def on_finished(self, success: bool, message: str):
+        self.progress_dialog.close()
+        self.thread.quit()
+        if success:
+            QtWidgets.QMessageBox.information(
+                self.progress_dialog.parentWidget(),
+                "Dividir carpeta",
+                message,
+            )
+        elif "cancelada" not in message.lower():
+            QtWidgets.QMessageBox.warning(
+                self.progress_dialog.parentWidget(),
+                "Dividir carpeta",
+                message,
+            )
+
+    @QtCore.pyqtSlot()
+    def on_thread_finished(self):
+        _ACTIVE_SPLIT_TASKS.discard(self.task_ref)
+
 
 
 def divide_subfolder(target_path: Path | str, parent=None):
@@ -191,6 +235,7 @@ def divide_subfolder(target_path: Path | str, parent=None):
     progress_dialog.setAutoClose(True)
     progress_dialog.setAutoReset(False)
 
+
     thread = QtCore.QThread(parent)
     worker = SplitFolderWorker(
         target_folder,
@@ -199,40 +244,27 @@ def divide_subfolder(target_path: Path | str, parent=None):
     )
     worker.moveToThread(thread)
     task_ref = (thread, worker, progress_dialog)
+    controller = SplitFolderTaskController(
+        thread,
+        worker,
+        progress_dialog,
+        task_ref,
+        parent,
+    )
+    task_ref = (thread, worker, progress_dialog, controller)
+    controller.task_ref = task_ref
     _ACTIVE_SPLIT_TASKS.add(task_ref)
 
-    def on_progress(current, total):
-        progress_dialog.setMaximum(total)
-        progress_dialog.setValue(current)
-
-    def on_cancelled():
-        worker.stop()
-        progress_dialog.setLabelText("Cancelando operación…")
-        progress_dialog.setCancelButton(None)
-
-    def on_error(message):
-        logging.error("Divition SubFolder failed: %s", message)
-
-    def on_finished(success, message):
-        progress_dialog.close()
-        thread.quit()
-        if success:
-            QtWidgets.QMessageBox.information(parent, "Dividir carpeta", message)
-        elif "cancelada" not in message.lower():
-            QtWidgets.QMessageBox.warning(parent, "Dividir carpeta", message)
-
-    def cleanup():
-        _ACTIVE_SPLIT_TASKS.discard(task_ref)
-
     thread.started.connect(worker.do_work)
-    progress_dialog.canceled.connect(on_cancelled)
-    worker.progress_changed.connect(on_progress)
-    worker.error_signal.connect(on_error)
-    worker.finished_signal.connect(on_finished)
+    progress_dialog.canceled.connect(worker.stop)
+    worker.progress_changed.connect(controller.on_progress)
+    worker.error_signal.connect(controller.on_error)
+    worker.finished_signal.connect(controller.on_finished)
+    thread.finished.connect(controller.on_thread_finished)
     thread.finished.connect(worker.deleteLater)
     thread.finished.connect(thread.deleteLater)
-    thread.finished.connect(cleanup)
+    thread.finished.connect(controller.deleteLater)
 
-    thread.start()
     progress_dialog.show()
+    thread.start()
     return thread
