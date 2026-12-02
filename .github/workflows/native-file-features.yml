@@ -11,6 +11,16 @@ on:
       - "tray_menu_mgr.py"
       - "main_window_mgr.py"
       - "catchetude.pyw"
+      - "character_mgr.py"
+      - "character_service_mgr.py"
+      - "character_cache_mgr.py"
+      - "character_metadata.py"
+      - "character_folder_sync.py"
+      - "queue_panel_mgr.py"
+      - "service_mgr.py"
+      - "tests/test_character_service_mgr.py"
+      - "tests/test_character_folder_sync.py"
+      - "tests/test_character_metadata.py"
       - "divition_subfolder.py"
       - "fast_image_viewer.py"
       - "pdf_task_mgr.py"
@@ -35,6 +45,16 @@ on:
       - "tray_menu_mgr.py"
       - "main_window_mgr.py"
       - "catchetude.pyw"
+      - "character_mgr.py"
+      - "character_service_mgr.py"
+      - "character_cache_mgr.py"
+      - "character_metadata.py"
+      - "character_folder_sync.py"
+      - "queue_panel_mgr.py"
+      - "service_mgr.py"
+      - "tests/test_character_service_mgr.py"
+      - "tests/test_character_folder_sync.py"
+      - "tests/test_character_metadata.py"
       - "divition_subfolder.py"
       - "fast_image_viewer.py"
       - "pdf_task_mgr.py"
@@ -68,7 +88,7 @@ jobs:
           python -m pip install -r requirements.txt
       - name: Compile native feature modules
         run: |
-          python -m py_compile action_panel_mgr.py action_toolbar.py selection_panel_mgr.py tray_menu_mgr.py main_window_mgr.py catchetude.pyw divition_subfolder.py fast_image_viewer.py pdf_task_mgr.py pdf_tools_mgr.py file_conversion_mgr.py
+          python -m py_compile action_panel_mgr.py action_toolbar.py selection_panel_mgr.py tray_menu_mgr.py main_window_mgr.py catchetude.pyw divition_subfolder.py fast_image_viewer.py pdf_task_mgr.py pdf_tools_mgr.py file_conversion_mgr.py character_mgr.py character_service_mgr.py character_cache_mgr.py character_metadata.py queue_panel_mgr.py service_mgr.py
       - name: Test native feature integration
         run: |
           python -m unittest discover -s tests -p "test_divition_and_queue.py" -v
@@ -84,4 +104,10 @@ jobs:
           python -m unittest discover -s tests -p "test_pdf_tools_mgr.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_file_conversion_mgr.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_character_service_mgr.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_character_folder_sync.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_character_metadata.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
