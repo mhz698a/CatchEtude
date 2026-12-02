@@ -17,7 +17,7 @@ from utils import run_in_threadpool
 from state_manager import StateManager
 from watcher_mgr import WatcherThread
 from app_signals_mgr import AppSignals
-from log_mgr import setup_logging
+from log_mgr import setup_logging, consume_previous_crash_report
 from service_mgr import (
     ensure_single_instance, add_to_startup, crash_handler, start_watchdog,
     stop_parallel_services
@@ -59,8 +59,9 @@ def main():
     # Ensure single instance
     mutex = ensure_single_instance()
 
-    # Setup logging
+    # Setup logging and consume a report left by a previous crash.
     setup_logging(config.LOG_PATH)
+    previous_crash_report = consume_previous_crash_report(config.CRASH_REPORT_PATH)
 
     try:
         # Start background services
@@ -101,6 +102,8 @@ def main():
 
         # The application now exposes built-in file features directly.
         win = MainWindow(state_manager, signals)
+        if previous_crash_report:
+            win._show_logs()
 
         # Begin monitoring after MainWindow has connected all queue-related signals.
         watcher.start()
@@ -115,10 +118,6 @@ def main():
 
         initial_scan_timer.timeout.connect(_scan_downloads_when_watcher_is_ready)
         initial_scan_timer.start()
-
-        # Start Thread Reporter for Main App
-        from log_mgr import start_thread_reporter
-        start_thread_reporter("Main App", win)
 
         # Maintenance timers
         maintenance_timer = QtCore.QTimer()
@@ -137,16 +136,6 @@ def main():
             add_to_startup(config.APP_NAME, mypath, True)
         except Exception:
             logging.exception("add_to_startup failed")
-
-        try:
-            if config.CRASH_REPORT_PATH.exists():
-                config.CRASH_REPORT_PATH.unlink()
-        except FileNotFoundError:
-            deleted = 1  # File already deleted, expected
-        except PermissionError:
-            logging.warning(f"Cannot delete crash report (permission denied): {config.CRASH_REPORT_PATH}")
-        except Exception as e:
-            logging.warning(f"Failed to delete crash report: {e}")
 
         sys.exit(app.exec())
 

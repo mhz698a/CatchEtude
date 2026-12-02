@@ -1,7 +1,7 @@
 # 👁️ CatchEtude
 
 ## What this is
-CatchEtude es una aplicación de escritorio exclusiva para Windows (PyQt6) que organiza la carpeta Downloads. Character y Overworld se ejecutan dentro del proceso principal; Watchdog permanece como servicio auxiliar independiente.
+CatchEtude es una aplicación de escritorio exclusiva para Windows (PyQt6) que organiza la carpeta Downloads. Character, Overworld y el visor de registros se ejecutan dentro del proceso principal; Watchdog permanece como monitor auxiliar independiente y ligero.
 
 ### Stack
 - Language(s): Python (100%)
@@ -29,6 +29,9 @@ pdf_task_mgr.py          diálogos y trabajadores de conversión
 pdf_tools_mgr.py         operaciones PDF e imágenes
 file_conversion_mgr.py   conversiones de imágenes, SVG, audio y Word
 service_mgr.py           ciclo de vida de Watchdog y limpieza de helpers heredados
+catch_watchdog.pyw       monitor externo sin interfaz gráfica
+log_mgr.py               captura local y acotada de registros
+log_viewer.py            visor de registros integrado en CatchEtude
 watcher_mgr.py           observador de Downloads
 ```
 
@@ -72,3 +75,6 @@ python catchetude.pyw
 Notas: tomllib se usa en config.py (disponible en Python 3.11); para Python <3.11 debe añadirse dependencia tomli o ajustar load_settings.
 
 **NOTA CRITICA**: Este es un proyecto personal de automatización diseñado específicamente para ejecutarse en entornos locales parametrizados.
+
+
+**Watchdog y registros**: Watchdog permanece como proceso externo, pero ya no crea una aplicación gráfica ni recibe todos los registros de CatchEtude. Se limita a esperar el mutex de la aplicación mediante intervalos Win32 de 250 ms y a iniciar la recuperación ante una terminación inesperada. Conserva un canal IPC local pequeño para responder a `ping` y solicitudes de apagado ordenado; sus diagnósticos propios se guardan en `watchdog.log` con rotación limitada. `LogViewerWindow` ahora pertenece a CatchEtude y consume `log_signals` directamente. El manejador de registros ya no abre sockets ni espera conexiones; el visor agrupa las actualizaciones en lotes de 100 ms, limita su cola pendiente a 2.000 mensajes y conserva un historial de 5.000 entradas. La pestaña de hilos muestra los hilos del proceso principal y etiqueta correctamente la pila configurada, sin presentarla como memoria realmente consumida. Los informes de fallos se incorporan al visor al iniciar la aplicación después de un reinicio.

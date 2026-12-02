@@ -44,6 +44,8 @@ from temporary_hide_banner_mgr import TemporaryHideBanner
 from background_move_mgr import BackgroundMoveManager
 from tray_menu_mgr import TrayMenuManager
 from duplication_mgr import _DuplicateDeleteWorker, _QueueFileCopyWorker
+from log_mgr import log_signals
+from log_viewer import LogViewerWindow
 
 
 class _FlattenOperationSignals(QtCore.QObject):
@@ -61,7 +63,9 @@ class MainWindow(QWidget):
         self.state_manager = state_manager
         self.signals = signals
         self.loc = LocalizationManager()
-        
+        self.log_viewer = LogViewerWindow()
+        log_signals.new_log.connect(self.log_viewer.enqueue_log)
+
         self.background_move_mgr = BackgroundMoveManager(self.state_manager, self)
         self.background_move_mgr.move_started.connect(self._on_background_move_started)
         self.background_move_mgr.move_progress.connect(self._on_background_move_progress)
@@ -1090,13 +1094,10 @@ class MainWindow(QWidget):
         return "move", resolve_duplicate(candidate)
 
     def _show_logs(self):
-        socket = QLocalSocket()
-        socket.connectToServer("CatchEtudeLogServer")
-        if socket.waitForConnected(100):
-            data = json.dumps({"cmd": "show"})
-            socket.write(data.encode('utf-8'))
-            socket.waitForBytesWritten(100)
-            socket.disconnectFromServer()
+        self.log_viewer.flush_pending_logs()
+        self.log_viewer.show()
+        self.log_viewer.raise_()
+        self.log_viewer.activateWindow()
 
     def _open_settings_dialog(self):
         settings_script = Path(__file__).resolve().parent / "settings_dialog.pyw"

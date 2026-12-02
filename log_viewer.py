@@ -1,56 +1,48 @@
-# log_viewer.py
 """
-Log Viewer module - UI for viewing application logs in real-time.
-Módulo Visor de Registros: interfaz para ver los registros de la aplicación en tiempo real.
+In-process log viewer for CatchEtude.
+Visor de registros integrado en el proceso principal de CatchEtude.
 """
-
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QTabWidget, QPlainTextEdit, QTableWidget, QTableWidgetItem, QHeaderView
-from PyQt6.QtGui import QIcon
-from PyQt6.QtCore import Qt, pyqtSlot, QTimer
-import time
+from collections import deque
 import threading
-from log_mgr import get_log_history
-import config
 
-_watchdog_thread_logs = {}
+from PyQt6.QtCore import pyqtSlot, QTimer
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import (
+    QHeaderView,
+    QPlainTextEdit,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+import config
+from log_mgr import get_log_history, get_thread_log_snapshot
+
+MAX_PENDING_LOGS = 2000
+LOG_FLUSH_INTERVAL_MS = 100
+THREAD_REFRESH_INTERVAL_MS = 2000
+
 
 class LogViewerWindow(QWidget):
-    """
-    Window to display application logs organized by level.
-    Ventana para mostrar los registros de la aplicación organizados por nivel.
-    """
+    """Display recent application log activity and live local threads."""
+
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("CatchEtude - Log Viewer")
+        self.setWindowTitle("CatchEtude - Registros")
         self.setWindowIcon(QIcon(config.ICON_PATH))
         self.resize(800, 500)
+        self._pending_logs = deque(maxlen=MAX_PENDING_LOGS)
 
         layout = QVBoxLayout(self)
         self.tabs = QTabWidget()
-
-        self.txt_info = QPlainTextEdit()
-        self.txt_info.setReadOnly(True)
-        self.txt_info.setMaximumBlockCount(1000)
-
-        self.txt_warn = QPlainTextEdit()
-        self.txt_warn.setReadOnly(True)
-        self.txt_warn.setMaximumBlockCount(1000)
-
-        self.txt_error = QPlainTextEdit()
-        self.txt_error.setReadOnly(True)
-        self.txt_error.setMaximumBlockCount(1000)
-
-        self.txt_chars = QPlainTextEdit()
-        self.txt_chars.setReadOnly(True)
-        self.txt_chars.setMaximumBlockCount(1000)
-
-        self.txt_plugins = QPlainTextEdit()
-        self.txt_plugins.setReadOnly(True)
-        self.txt_plugins.setMaximumBlockCount(1000)
-
-        self.txt_overworld = QPlainTextEdit()
-        self.txt_overworld.setReadOnly(True)
-        self.txt_overworld.setMaximumBlockCount(1000)
+        self.txt_info = self._create_log_view()
+        self.txt_warn = self._create_log_view()
+        self.txt_error = self._create_log_view()
+        self.txt_chars = self._create_log_view()
+        self.txt_plugins = self._create_log_view()
+        self.txt_overworld = self._create_log_view()
 
         self.tabs.addTab(self.txt_info, "INFO")
         self.tabs.addTab(self.txt_warn, "WARN")
@@ -59,112 +51,115 @@ class LogViewerWindow(QWidget):
         self.tabs.addTab(self.txt_plugins, "PLUGINS")
         self.tabs.addTab(self.txt_overworld, "OVERWORLD")
 
-        # Thread list tab
-        self.all_threads = {}
-        self.process_last_seen = {}
-
         self.thread_table = QTableWidget()
         self.thread_table.setColumnCount(5)
-        self.thread_table.setHorizontalHeaderLabels(["Proceso", "ID Hilo", "Nombre", "Memoria", "Último Registro"])
-        self.thread_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        self.thread_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.thread_table.setHorizontalHeaderLabels(
+            ["Proceso", "ID Hilo", "Nombre", "Pila configurada", "Último registro"]
+        )
+        self.thread_table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.thread_table.horizontalHeader().setSectionResizeMode(
+            4, QHeaderView.ResizeMode.Stretch
+        )
         self.thread_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
-
         self.tabs.addTab(self.thread_table, "HILOS")
-
         layout.addWidget(self.tabs)
-        
-        # Load history
-        for level, msg in get_log_history():
-            self._add_to_ui(level, msg)
+
+        self._load_history()
+
+        self.log_flush_timer = QTimer(self)
+        self.log_flush_timer.setInterval(LOG_FLUSH_INTERVAL_MS)
+        self.log_flush_timer.timeout.connect(self.flush_pending_logs)
+        self.log_flush_timer.start()
 
         self.refresh_timer = QTimer(self)
-        self.refresh_timer.setInterval(2000)
+        self.refresh_timer.setInterval(THREAD_REFRESH_INTERVAL_MS)
         self.refresh_timer.timeout.connect(self._refresh_threads)
         self.refresh_timer.start()
+        self._refresh_threads()
 
-    def closeEvent(self, event):
-        """Hides the window instead of closing it."""
-        event.ignore()
-        self.hide()
+    @staticmethod
+    def _create_log_view() -> QPlainTextEdit:
+        widget = QPlainTextEdit()
+        widget.setReadOnly(True)
+        widget.setMaximumBlockCount(1000)
+        return widget
+
+    def _widget_for_level(self, level: str) -> QPlainTextEdit:
+        return {
+            "INFO": self.txt_info,
+            "WARN": self.txt_warn,
+            "ERROR": self.txt_error,
+            "CHARS": self.txt_chars,
+            "PLUGINS": self.txt_plugins,
+            "OVERWORLD": self.txt_overworld,
+        }.get(level, self.txt_info)
+
+    def _load_history(self) -> None:
+        grouped = {}
+        for level, message in get_log_history():
+            grouped.setdefault(level, []).append(message)
+        for level, messages in grouped.items():
+            self._widget_for_level(level).appendPlainText("\n".join(messages))
+        if grouped.get("ERROR"):
+            self.tabs.setCurrentWidget(self.txt_error)
 
     @pyqtSlot(str, str)
-    def add_log(self, level: str, message: str):
-        """Adds a new log message to the appropriate tab."""
-        self._add_to_ui(level, message)
-        
-        if level == "ERROR":
-            # Switch to ERROR tab and show window if an error occurs
-            self.tabs.setCurrentIndex(2)
+    def enqueue_log(self, level: str, message: str) -> None:
+        """Queue a record; defer widget changes to the batch timer."""
+        self._pending_logs.append((level, message))
+
+    @pyqtSlot()
+    def flush_pending_logs(self) -> None:
+        """Apply queued messages in batches instead of updating widgets per record."""
+        if not self._pending_logs:
+            return
+        grouped = {}
+        contains_error = False
+        while self._pending_logs:
+            level, message = self._pending_logs.popleft()
+            grouped.setdefault(level, []).append(message)
+            contains_error = contains_error or level == "ERROR"
+        for level, messages in grouped.items():
+            self._widget_for_level(level).appendPlainText("\n".join(messages))
+        if contains_error:
+            self.tabs.setCurrentWidget(self.txt_error)
             if not self.isVisible():
                 self.show()
                 self.raise_()
                 self.activateWindow()
 
-    def _add_to_ui(self, level: str, message: str):
-        if level == "INFO":
-            self.txt_info.appendPlainText(message)
-        elif level == "WARN":
-            self.txt_warn.appendPlainText(message)
-        elif level == "ERROR":
-            self.txt_error.appendPlainText(message)
-        elif level == "CHARS":
-            self.txt_chars.appendPlainText(message)
-        elif level == "PLUGINS":
-            self.txt_plugins.appendPlainText(message)
-        elif level == "OVERWORLD":
-            self.txt_overworld.appendPlainText(message)
+    def add_log(self, level: str, message: str) -> None:
+        """Compatibility wrapper for callers that forward a record directly."""
+        self.enqueue_log(level, message)
 
-    def update_process_threads(self, process_name: str, threads_list: list):
-        """Updates threads list for a remote process."""
-        self.all_threads[process_name] = threads_list
-        self.process_last_seen[process_name] = time.time()
-        self._refresh_threads()
+    def closeEvent(self, event):
+        """Hide the viewer instead of closing the application-owned window."""
+        event.ignore()
+        self.hide()
 
-    def _refresh_threads(self):
-        # 1. Collect Watchdog process threads
-        threads_info = []
+    @pyqtSlot()
+    def _refresh_threads(self) -> None:
+        """Show local threads; configured stack size is not measured RAM usage."""
         try:
-            size_bytes = threading.stack_size()
-            if size_bytes == 0:
-                size_bytes = 1024 * 1024  # 1MB on Windows
-            size_mb = size_bytes / (1024 * 1024)
-
-            for t in threading.enumerate():
-                t_name = t.name
-                last_log = _watchdog_thread_logs.get(t_name, "No logs yet")
-                threads_info.append({
-                    "process": "Watchdog",
-                    "ident": t.ident or 0,
-                    "name": t_name,
-                    "memory": f"{size_mb:.2f} MB",
-                    "last_log": last_log
-                })
+            stack_bytes = threading.stack_size() or (1024 * 1024)
+            stack_label = f"{stack_bytes / (1024 * 1024):.2f} MB"
+            last_logs = get_thread_log_snapshot()
+            threads = sorted(
+                threading.enumerate(),
+                key=lambda thread: (thread.name.casefold(), thread.ident or 0),
+            )
         except Exception:
-            pass
-
-        self.all_threads["Watchdog"] = threads_info
-        self.process_last_seen["Watchdog"] = time.time()
-
-        # 2. Check timeouts for other processes (6 seconds)
-        now = time.time()
-        for proc in list(self.all_threads.keys()):
-            if proc == "Watchdog":
-                continue
-            if now - self.process_last_seen.get(proc, 0) > 6.0:
-                self.all_threads[proc] = []
-
-        # 3. Populate QTableWidget
-        self.thread_table.blockSignals(True)
-        self.thread_table.setRowCount(0)
-        row_idx = 0
-        for proc in sorted(self.all_threads.keys()):
-            for t in self.all_threads[proc]:
-                self.thread_table.insertRow(row_idx)
-                self.thread_table.setItem(row_idx, 0, QTableWidgetItem(t.get("process", proc)))
-                self.thread_table.setItem(row_idx, 1, QTableWidgetItem(str(t.get("ident", 0))))
-                self.thread_table.setItem(row_idx, 2, QTableWidgetItem(t.get("name", "")))
-                self.thread_table.setItem(row_idx, 3, QTableWidgetItem(t.get("memory", "")))
-                self.thread_table.setItem(row_idx, 4, QTableWidgetItem(t.get("last_log", "")))
-                row_idx += 1
-        self.thread_table.blockSignals(False)
+            return
+        self.thread_table.setRowCount(len(threads))
+        for row, thread in enumerate(threads):
+            values = (
+                "CatchEtude",
+                str(thread.ident or 0),
+                thread.name,
+                stack_label,
+                last_logs.get(thread.name, "Sin registros"),
+            )
+            for column, value in enumerate(values):
+                self.thread_table.setItem(row, column, QTableWidgetItem(value))
