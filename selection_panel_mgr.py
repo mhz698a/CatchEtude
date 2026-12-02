@@ -630,7 +630,7 @@ class SelectionPanel(QWidget):
             self.undo_clicked.emit()
         else:
             return
-                    break
+
     def _open_with_galleryanuary(self, target_folder: Path):
         configured_path = str(getattr(config, "GALLERYANUARY_PATH", "") or "").strip()
         if not configured_path:
