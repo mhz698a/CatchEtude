@@ -172,15 +172,18 @@ def _force_kill_helper_scripts() -> None:
     except Exception as e:
         logging.exception(f"Forced cleanup of helper scripts failed ({type(e).__name__}): {e}")
 
-def stop_parallel_services(timeout: float = 8.0) -> bool:
-    """Intentos con backoff y luego forzar kill si no se apagan."""
-    # intentos progresivos
-    start = time.time()
+def stop_parallel_services(
+    timeout: float = 8.0,
+    include_legacy_character: bool = True,
+) -> bool:
+    """Stop active helpers and optionally clean up a Character helper from old builds."""
     backoff = 0.1
-    deadline = start + timeout
+    servers = [WATCHDOG_SERVER_NAME, OVERWORLD_SERVER_NAME]
+    if include_legacy_character:
+        servers.insert(1, CHARACTER_SERVER_NAME)
 
     # pedir quit a cada servicio con ACK
-    for server in (WATCHDOG_SERVER_NAME, CHARACTER_SERVER_NAME, OVERWORLD_SERVER_NAME):
+    for server in servers:
         for attempt in range(4):
             if _send_quit_with_ack(server, timeout_ms=int(500 + 500*attempt)):
                 break
@@ -188,12 +191,12 @@ def stop_parallel_services(timeout: float = 8.0) -> bool:
             backoff = min(backoff * 2, 1.0)
 
     # esperar que se apaguen (reutiliza wait_for_services_stopped)
-    if wait_for_services_stopped(timeout):
+    if wait_for_services_stopped(timeout, include_legacy_character):
         return True
 
     # fallback: forzar kill y volver a esperar
-    _force_kill_helper_scripts()
-    return wait_for_services_stopped(max(2.0, timeout/2))
+    _force_kill_helper_scripts(include_legacy_character)
+    return wait_for_services_stopped(max(2.0, timeout/2), include_legacy_character)
 
 def _pythonw_executable() -> str:
     exe = Path(sys.executable)
