@@ -2232,9 +2232,9 @@ class MainWindow(QWidget):
         if self._closing:
             return
         logging.info(f"[MainWindow][finish-boundary] background finish received: {src} -> {dst} ok={ok} msg={msg}")
-        logging.info("[MainWindow][finish-boundary] resume character service start")
+        logging.info("[MainWindow][finish-boundary] resume native character scanning start")
         self.queue_panel.resume_character_scanning()
-        logging.info("[MainWindow][finish-boundary] resume character service done")
+        logging.info("[MainWindow][finish-boundary] resume native character scanning done")
         logging.info(f"[MainWindow][finish-boundary] remove moving UI item start: {src}")
         self.queue_panel.queue_movings_widget.remove_movement(src)
         logging.info(f"[MainWindow][finish-boundary] remove moving UI item done: {src}")
