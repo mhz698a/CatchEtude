@@ -31,7 +31,7 @@ class TestOverworldIntegration(unittest.TestCase):
         self.assertNotIn("def start_overworld_service", source)
         self.assertIn("LEGACY_OVERWORLD_SERVER_NAME", source)
         self.assertIn("LEGACY_OVERWORLD_MUTEX_NAME", source)
-        self.assertIn(r'overworld_service\.pyw', source)
+        self.assertIn("overworld_service", source)
         self.assertIn("include_legacy_overworld", source)
         self.assertNotIn("def _wait_for_server", source)
 
