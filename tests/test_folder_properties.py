@@ -39,7 +39,7 @@ class TestFolderProperties(unittest.TestCase):
             "folder_properties_dialog.FolderStatsWorker", return_value=worker
         ), patch.object(FolderPropertiesDialog, "_attach_scan_worker") as attach:
             dialog = FolderPropertiesDialog(self.test_folder)
-            attach.assert_called_once_with(dialog, worker)
+            attach.assert_called_once_with(worker)
             worker.progress.connect.assert_called_once()
             worker.stats_ready.connect.assert_called_once()
             worker.scan_failed.connect.assert_called_once()
@@ -146,7 +146,7 @@ class TestFolderProperties(unittest.TestCase):
             "folder_properties_dialog.FolderStatsWorker", return_value=worker
         ), patch.object(FolderPropertiesDialog, "_attach_scan_worker") as attach:
             dialog = FolderPropertiesDialog(self.test_folder, char_entry=character)
-            attach.assert_called_once_with(dialog, worker)
+            attach.assert_called_once_with(worker)
             self.assertIsNone(dialog._scan_worker)
             dialog.close()
 
