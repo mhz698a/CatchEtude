@@ -198,12 +198,23 @@ def stop_parallel_services(
 ) -> bool:
     """Stop active helpers and optionally clean up a Character helper from old builds."""
     backoff = 0.1
-    servers = [WATCHDOG_SERVER_NAME, OVERWORLD_SERVER_NAME]
+    service_pairs = [
+        (WATCHDOG_SERVER_NAME, WATCHDOG_MUTEX_NAME),
+        (OVERWORLD_SERVER_NAME, OVERWORLD_MUTEX_NAME),
+    ]
     if include_legacy_character:
-        servers.insert(1, CHARACTER_SERVER_NAME)
+        service_pairs.insert(1, (CHARACTER_SERVER_NAME, CHARACTER_MUTEX_NAME))
 
-    # pedir quit a cada servicio con ACK
-    for server in servers:
+    # Only contact helpers that actually exist. This avoids retry delays for
+    # Character after its process was migrated into the main application.
+    active_servers = [
+        server_name
+        for server_name, mutex_name in service_pairs
+        if _mutex_exists(mutex_name) or _server_alive(server_name, 100)
+    ]
+
+    # pedir quit a cada servicio activo con ACK
+    for server in active_servers:
         for attempt in range(4):
             if _send_quit_with_ack(server, timeout_ms=int(500 + 500*attempt)):
                 break
