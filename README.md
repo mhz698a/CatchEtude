@@ -37,19 +37,19 @@ watcher_mgr.py           observador de Downloads
 
 ## Funcionalidades integradas
 
-Las antiguas funcionalidades de plugins propias de CatchEtude se integran directamente en sus módulos:
+Las herramientas de archivos se implementan directamente como módulos nativos de CatchEtude:
 
 - **Divition SubFolder**: acción del menú contextual de subcarpetas. Ejecuta los movimientos mediante un `QThread` del proceso principal.
-- **Fast Image Viewer**: acción contextual para imágenes. Reutiliza una ventana dentro del proceso principal y conserva la geometría anterior si existe en `plugins-config`.
+- **Fast Image Viewer**: acción contextual para imágenes. Reutiliza una ventana dentro del proceso principal; si existe, migra la geometría guardada por versiones antiguas en `AppData/CatchEtude/plugins-config` y desde entonces usa `fast-image-viewer.json`.
 - **PDF Tools**: conversiones y operaciones PDF disponibles desde el menú de conversión de la bandeja y desde las acciones contextuales compatibles. Los motores pesados se importan únicamente cuando se solicita una tarea y se ejecutan en un trabajador secundario.
 
-El sistema de plugins ya no se inicializa ni ejecuta plugins durante el arranque. Los archivos heredados del sistema se conservan temporalmente en el repositorio mientras se completa la modernización; su retirada física corresponde a una etapa posterior.
+La infraestructura de extensiones de terceros fue retirada: CatchEtude ya no incluye administrador, host, runner, registry, API, plantillas ni directorio de plugins. Las funcionalidades que permanecen están implementadas en los módulos nativos descritos arriba. No se eliminan configuraciones históricas del usuario; únicamente se conserva la lectura puntual de la geometría antigua del visor para migrarla al archivo propio de la función.
 
 La captura de interfaz permanece en `MainWindow._capture_ui_render()` para uso de desarrollo y no se presenta como una acción para usuarios.
 
 **Character** ya se ejecuta dentro del proceso principal mediante un `QThreadPool` dedicado con un solo trabajador. Los cambios rápidos de año cancelan solicitudes obsoletas; las operaciones de movimiento y eliminación pausan la enumeración; al cerrar la aplicación se cancela y detiene el pool. La caché compartida con Propiedades se conserva. El antiguo proceso `character_service.pyw` y su cliente/servidor IPC fueron retirados. Durante el arranque se mantiene una limpieza de compatibilidad para detener una instancia de ese servicio que haya quedado activa desde una versión anterior.
 
-**Overworld** ya no inicia un proceso ni utiliza IPC: la lista de subcarpetas se obtiene directamente desde `SelectionPanel`. Se conserva `overworld_cache_mgr.py` porque el diálogo de Propiedades lo utiliza para leer y actualizar estadísticas. Durante el arranque, `service_mgr.py` todavía detecta y detiene una instancia antigua de `overworld_service.pyw`; durante el cierre normal ya no espera ese proceso. La optimización de Watchdog corresponde a la etapa 4.
+**Overworld** ya no inicia un proceso ni utiliza IPC: la lista de subcarpetas se obtiene directamente desde `SelectionPanel`. Se conserva `overworld_cache_mgr.py` porque el diálogo de Propiedades lo utiliza para leer y actualizar estadísticas. Durante el arranque, `service_mgr.py` todavía detecta y detiene una instancia antigua de `overworld_service.pyw`; durante el cierre normal ya no espera ese proceso. Watchdog permanece como monitor externo y ligero; la visualización de registros se ejecuta dentro de CatchEtude.
 
 ## Endpoint IPC local
 

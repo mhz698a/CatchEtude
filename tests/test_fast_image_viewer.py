@@ -25,7 +25,7 @@ class TestFastImageViewer(unittest.TestCase):
             fast_image_viewer._viewer_window.close()
             fast_image_viewer._viewer_window = None
 
-    def test_existing_plugin_window_geometry_is_migrated_when_present(self):
+    def test_legacy_viewer_geometry_is_migrated_when_present(self):
         with tempfile.TemporaryDirectory() as temp:
             appdata = Path(temp)
             old_dir = appdata / "CatchEtude" / "plugins-config"

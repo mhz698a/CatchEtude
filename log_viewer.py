@@ -41,14 +41,12 @@ class LogViewerWindow(QWidget):
         self.txt_warn = self._create_log_view()
         self.txt_error = self._create_log_view()
         self.txt_chars = self._create_log_view()
-        self.txt_plugins = self._create_log_view()
         self.txt_overworld = self._create_log_view()
 
         self.tabs.addTab(self.txt_info, "INFO")
         self.tabs.addTab(self.txt_warn, "WARN")
         self.tabs.addTab(self.txt_error, "ERROR")
         self.tabs.addTab(self.txt_chars, "PERSONAJES")
-        self.tabs.addTab(self.txt_plugins, "PLUGINS")
         self.tabs.addTab(self.txt_overworld, "OVERWORLD")
 
         self.thread_table = QTableWidget()
@@ -92,7 +90,6 @@ class LogViewerWindow(QWidget):
             "WARN": self.txt_warn,
             "ERROR": self.txt_error,
             "CHARS": self.txt_chars,
-            "PLUGINS": self.txt_plugins,
             "OVERWORLD": self.txt_overworld,
         }.get(level, self.txt_info)
 

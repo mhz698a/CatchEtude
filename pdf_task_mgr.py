@@ -406,8 +406,7 @@ def run_pdf_task(
     return dialog
 
 
-# Tray actions formerly supplied by the PDF Tools plugin. These are plain
-# task definitions consumed directly by CatchEtude's native tray menu.
+# Native task definitions consumed directly by CatchEtude's tray menu.
 PDF_TASK_DEFINITIONS = {
     "imgs_to_pdf": {
         "label": "IMGs a PDF",

@@ -12,13 +12,11 @@ import traceback
 from PyQt6.QtCore import QObject, pyqtSignal
 
 CHARS_LEVEL = 25
-PLUGINS_LEVEL = 22
 OVERWORLD_LEVEL = 21
 MAX_LOG_HISTORY = 5000
 MAX_THREAD_LOGS = 256
 
 logging.addLevelName(CHARS_LEVEL, "CHARS")
-logging.addLevelName(PLUGINS_LEVEL, "PLUGINS")
 logging.addLevelName(OVERWORLD_LEVEL, "OVERWORLD")
 
 
@@ -66,12 +64,6 @@ class QtLogHandler(logging.Handler):
             elif record.levelno == CHARS_LEVEL:
                 level = "CHARS"
             elif (
-                record.name.startswith("plugin")
-                or record.levelno == PLUGINS_LEVEL
-                or "[Plugin:" in message
-            ):
-                level = "PLUGINS"
-            elif (
                 record.name.startswith("overworld")
                 or record.levelno == OVERWORLD_LEVEL
             ):
@@ -114,10 +106,6 @@ def safe_thread_logger(process_name: str):
                 return None
         return wrapper
     return decorator
-
-
-def log_plugin(message: str) -> None:
-    logging.log(PLUGINS_LEVEL, message)
 
 
 def log_overworld(message: str) -> None:
