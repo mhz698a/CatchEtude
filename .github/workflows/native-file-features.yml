@@ -1,0 +1,80 @@
+name: Native file features
+
+on:
+  push:
+    branches:
+      - feature/optimize-unify-catch-etude
+    paths:
+      - "action_panel_mgr.py"
+      - "action_toolbar.py"
+      - "selection_panel_mgr.py"
+      - "tray_menu_mgr.py"
+      - "main_window_mgr.py"
+      - "catchetude.pyw"
+      - "divition_subfolder.py"
+      - "fast_image_viewer.py"
+      - "pdf_task_mgr.py"
+      - "pdf_tools_mgr.py"
+      - "file_conversion_mgr.py"
+      - "requirements.txt"
+      - "tests/test_divition_and_queue.py"
+      - "tests/test_action_toolbar_plugin_actions.py"
+      - "tests/test_tray_menu_mgr.py"
+      - "tests/test_fast_image_viewer.py"
+      - "tests/test_pdf_task_mgr.py"
+      - "tests/test_pdf_tools_mgr.py"
+      - "tests/test_file_conversion_mgr.py"
+      - ".github/workflows/native-file-features.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "action_panel_mgr.py"
+      - "action_toolbar.py"
+      - "selection_panel_mgr.py"
+      - "tray_menu_mgr.py"
+      - "main_window_mgr.py"
+      - "catchetude.pyw"
+      - "divition_subfolder.py"
+      - "fast_image_viewer.py"
+      - "pdf_task_mgr.py"
+      - "pdf_tools_mgr.py"
+      - "file_conversion_mgr.py"
+      - "requirements.txt"
+      - "tests/test_divition_and_queue.py"
+      - "tests/test_action_toolbar_plugin_actions.py"
+      - "tests/test_tray_menu_mgr.py"
+      - "tests/test_fast_image_viewer.py"
+      - "tests/test_pdf_task_mgr.py"
+      - "tests/test_pdf_tools_mgr.py"
+      - "tests/test_file_conversion_mgr.py"
+      - ".github/workflows/native-file-features.yml"
+
+jobs:
+  native-file-features:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Compile native feature modules
+        run: |
+          python -m py_compile action_panel_mgr.py action_toolbar.py selection_panel_mgr.py tray_menu_mgr.py main_window_mgr.py catchetude.pyw divition_subfolder.py fast_image_viewer.py pdf_task_mgr.py pdf_tools_mgr.py file_conversion_mgr.py
+      - name: Test native feature integration
+        run: |
+          python -m unittest discover -s tests -p "test_divition_and_queue.py" -v
+          python -m unittest discover -s tests -p "test_action_toolbar_plugin_actions.py" -v
+          python -m unittest discover -s tests -p "test_tray_menu_mgr.py" -v
+          python -m unittest discover -s tests -p "test_fast_image_viewer.py" -v
+          python -m unittest discover -s tests -p "test_pdf_task_mgr.py" -v
+          python -m unittest discover -s tests -p "test_pdf_tools_mgr.py" -v
+          python -m unittest discover -s tests -p "test_file_conversion_mgr.py" -v
