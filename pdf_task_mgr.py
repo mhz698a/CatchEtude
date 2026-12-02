@@ -285,6 +285,8 @@ class PDFProgressDialog(QtWidgets.QDialog):
         indeterminate: bool = False,
     ):
         self.lbl_status.setText(message)
+        if message.startswith("Guardando resultados en Descargas"):
+            self.btn_cancel.setEnabled(False)
         if indeterminate:
             self.progress_bar.setRange(0, 0)
             return
@@ -295,10 +297,10 @@ class PDFProgressDialog(QtWidgets.QDialog):
             self.progress_bar.setValue(value)
 
     @pyqtSlot(list, list)
-    def _on_finished_success(self, temp_files: List[Path], warnings: List[str]):
+    def _on_finished_success(self, output_files: List[Path], warnings: List[str]):
         # Outputs have already been moved to Downloads by PDFWorkerThread.
         # The GUI thread only updates the dialog and releases temporary storage.
-        moved_count = sum(1 for output_path in temp_files if Path(output_path).is_file())
+        moved_count = sum(1 for output_path in output_files if Path(output_path).is_file())
 
         if self.worker:
             self.worker.cleanup_temp()
