@@ -445,10 +445,9 @@ class SelectionPanel(QWidget):
                 self.list_sub.add_subfolders(subs)
                 self.list_sub.setEnabled(True)
                 if secondary == "character_metadata":
-                    # Metadata is encoded in each folder name. Parse it for the
-                    # actual decision path so non-character folders never remain
-                    # stuck on a placeholder while the character service scans
-                    # its separate character library.
+                    # Metadata is encoded in each folder name. Parse the active
+                    # classification directly so non-character folders never
+                    # remain stuck on a placeholder while the async model loads.
                     for folder_name in subs:
                         self.list_sub.update_button(
                             folder_name,
