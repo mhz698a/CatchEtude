@@ -18,7 +18,7 @@ on:
       - "file_conversion_mgr.py"
       - "requirements.txt"
       - "tests/test_divition_and_queue.py"
-      - "tests/test_action_toolbar_plugin_actions.py"
+      - "tests/test_native_file_actions.py"
       - "tests/test_tray_menu_mgr.py"
       - "tests/test_fast_image_viewer.py"
       - "tests/test_pdf_task_mgr.py"
@@ -42,7 +42,7 @@ on:
       - "file_conversion_mgr.py"
       - "requirements.txt"
       - "tests/test_divition_and_queue.py"
-      - "tests/test_action_toolbar_plugin_actions.py"
+      - "tests/test_native_file_actions.py"
       - "tests/test_tray_menu_mgr.py"
       - "tests/test_fast_image_viewer.py"
       - "tests/test_pdf_task_mgr.py"
@@ -73,7 +73,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p "test_divition_and_queue.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest discover -s tests -p "test_action_toolbar_plugin_actions.py" -v
+          python -m unittest discover -s tests -p "test_native_file_actions.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_tray_menu_mgr.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
