@@ -54,6 +54,13 @@ class CharacterLoadTask(QtCore.QRunnable):
                 return not self.cancel_event.is_set()
         return False
 
+    @staticmethod
+    def _safe_nonnegative_int(value: Any, default: int = 0) -> int:
+        try:
+            return max(0, int(value))
+        except (TypeError, ValueError, OverflowError):
+            return default
+
     def _format_age(self, birthday_iso: str) -> str:
         try:
             birthday = datetime.fromisoformat(birthday_iso)
@@ -145,26 +152,29 @@ class CharacterLoadTask(QtCore.QRunnable):
             if isinstance(cached, dict):
                 cached_metadata = cached.get("metadata")
                 if isinstance(cached_metadata, dict):
-                    metadata.update({
-                        key: cached_metadata.get(key, metadata[key])
-                        for key in (
-                            "num",
-                            "alter",
-                            "name",
-                            "birthday_iso",
-                            "origin_age",
-                        )
-                    })
+                    for key in ("num", "origin_age"):
+                        if key in cached_metadata:
+                            metadata[key] = self._safe_nonnegative_int(
+                                cached_metadata[key],
+                                metadata[key],
+                            )
+                    for key in ("alter", "name", "birthday_iso"):
+                        value = cached_metadata.get(key)
+                        if value is not None:
+                            metadata[key] = str(value)
 
             age_str = (
-                cached.get("age_str")
+                str(cached.get("age_str"))
                 if isinstance(cached, dict) and cached.get("age_str")
                 else self._format_age(metadata["birthday_iso"])
             )
             if isinstance(cached, dict):
-                file_count = max(0, int(cached.get("file_count", 0) or 0))
-                total_size = max(0, int(cached.get("total_size", 0) or 0))
-                size_mb_str = cached.get("size_mb_str") or f"{total_size / (1024 * 1024):.1f} MB"
+                file_count = self._safe_nonnegative_int(cached.get("file_count"))
+                total_size = self._safe_nonnegative_int(cached.get("total_size"))
+                size_mb_str = str(
+                    cached.get("size_mb_str")
+                    or f"{total_size / (1024 * 1024):.1f} MB"
+                )
             else:
                 file_count = 0
                 total_size = 0
@@ -172,11 +182,11 @@ class CharacterLoadTask(QtCore.QRunnable):
 
             items.append({
                 "year": self.year,
-                "num": int(metadata.get("num", 0) or 0),
+                "num": self._safe_nonnegative_int(metadata.get("num")),
                 "alter": str(metadata.get("alter", "")),
                 "name": str(metadata.get("name", "_")),
                 "birthday_iso": str(metadata.get("birthday_iso", "1970-01-01")),
-                "origin_age": int(metadata.get("origin_age", 0) or 0),
+                "origin_age": self._safe_nonnegative_int(metadata.get("origin_age")),
                 "file_count": file_count,
                 "total_size": total_size,
                 "path": folder_path,
