@@ -220,7 +220,7 @@ class CharacterDataService(QtCore.QObject):
         super().__init__(parent)
         self._pool = QtCore.QThreadPool(self)
         self._pool.setMaxThreadCount(1)
-        self._pool.setExpiryTimeout(-1)
+        self._pool.setExpiryTimeout(30000)
         self._pause_event = threading.Event()
         self._pause_event.set()
         self._tasks: dict[int, CharacterLoadTask] = {}
