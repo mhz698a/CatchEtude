@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6 import QtWidgets
+from PyQt6 import QtGui, QtWidgets
 
 _APP = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
@@ -45,6 +45,25 @@ class TestFastImageViewer(unittest.TestCase):
                     self.assertEqual(viewer.height(), 650)
                 finally:
                     viewer.close()
+
+    def test_close_releases_the_pixmap_and_the_window_can_be_reused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "image.png"
+            image = QtGui.QImage(40, 24, QtGui.QImage.Format.Format_ARGB32)
+            image.fill(QtGui.QColor("red"))
+            self.assertTrue(image.save(str(path)))
+
+            viewer = fast_image_viewer.open_image_viewer(path)
+            self.assertIsNotNone(viewer.pixmap_item)
+            self.assertTrue(viewer.scene.items())
+
+            viewer.close()
+            self.assertIsNone(viewer.pixmap_item)
+            self.assertEqual(viewer.scene.items(), [])
+
+            reopened = fast_image_viewer.open_image_viewer(path)
+            self.assertIs(reopened, viewer)
+            self.assertIsNotNone(reopened.pixmap_item)
 
     def test_open_image_viewer_reuses_a_single_window_in_the_current_process(self):
         with tempfile.TemporaryDirectory() as temp:
