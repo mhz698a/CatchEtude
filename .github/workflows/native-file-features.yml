@@ -72,9 +72,16 @@ jobs:
       - name: Test native feature integration
         run: |
           python -m unittest discover -s tests -p "test_divition_and_queue.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_action_toolbar_plugin_actions.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_tray_menu_mgr.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_fast_image_viewer.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_pdf_task_mgr.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_pdf_tools_mgr.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_file_conversion_mgr.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
