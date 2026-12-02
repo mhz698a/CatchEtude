@@ -561,7 +561,7 @@ class SelectionPanel(QWidget):
         menu.addSeparator()
         act_move_all = menu.addAction(self.loc.get("menu_move_all_in_folder"))
         act_copy_to_folder = menu.addAction("Crear una copia para esta carpeta")
-        act_divide = menu.addAction(self.loc.get("menu_divide_subfolder")))
+        act_divide = menu.addAction(self.loc.get("menu_divide_subfolder"))
 
         act_create = menu.addAction(self.loc.get("menu_create_folder")) if decision.get("allow_create", False) else None
         act_rename = menu.addAction(self.loc.get("menu_rename_folder")) if decision.get("allow_rename", False) else None
