@@ -3,13 +3,10 @@ GUI Runner and Non-Modal Progress Dialog for PDF Operations in CatchEtude.
 Ejecutor GUI y diálogo de progreso no modal para operaciones de PDF en CatchEtude.
 """
 
-import importlib.util
 import logging
 import shutil
-import sys
 import tempfile
 import time
-from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import List, Optional
 
