@@ -41,6 +41,7 @@ STRINGS = {
         "tray_hide": "Ocultar",
         "tray_rescan": "Volver a escanear",
         "tray_logs": "Ver Logs",
+        "tray_convert_file": "Convertir Archivo",
         "tray_decision_manager": "Administrar clasificaciones",
         "decision_manager_title": "Administrador de clasificaciones",
         "decision_manager_subtitle": "Administra el orden y la disponibilidad de las clasificaciones.",
@@ -237,6 +238,7 @@ STRINGS = {
         "msg_queue_rename_scanning": "Archivo renombrado. El escáner lo está reintegrando en su posición original.",
 
         "menu_properties": "Propiedades",
+        "menu_divide_subfolder": "Dividir esta carpeta",
         "dlg_properties_title": "Propiedades de la carpeta",
         "lbl_prop_name": "Nombre:",
         "lbl_prop_path": "Ruta:",
@@ -288,6 +290,7 @@ STRINGS = {
         "tray_hide": "Hide",
         "tray_rescan": "Rescan",
         "tray_logs": "View Logs",
+        "tray_convert_file": "File Conversion",
         "tray_decision_manager": "Manage classifications",
         "decision_manager_title": "Classification Manager",
         "decision_manager_subtitle": "Manage classification order and availability.",
@@ -483,6 +486,7 @@ STRINGS = {
         "msg_queue_rename_scanning": "File renamed. The scanner is restoring it to its original queue position.",
 
         "menu_properties": "Properties",
+        "menu_divide_subfolder": "Divide this folder",
         "dlg_properties_title": "Folder Properties",
         "lbl_prop_name": "Name:",
         "lbl_prop_path": "Path:",
