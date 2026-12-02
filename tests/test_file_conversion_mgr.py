@@ -43,7 +43,9 @@ class TestFileConversionManager(unittest.TestCase):
         Image.new("RGBA", (40, 24), (255, 0, 0, 128)).save(path)
         return path
 
-    def test_heif_and_avif_formats_are_registered(self):
+    def test_heif_and_avif_codecs_are_loaded_on_first_raster_operation(self):
+        self.assertFalse(file_conversion_mgr._RASTER_CODECS_READY)
+        file_conversion_mgr._ensure_raster_codecs()
         extensions = Image.registered_extensions()
         self.assertIn(".heic", extensions)
         self.assertIn(".heif", extensions)
