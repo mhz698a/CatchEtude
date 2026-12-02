@@ -4,6 +4,7 @@
 
 # GUI Framework
 PyQt6==6.6.1
+PyQt6-Qt6==6.6.1  # Keep the Qt runtime aligned with the PyQt6 binding above.
 
 # PDF Processing
 pymupdf
