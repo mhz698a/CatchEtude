@@ -137,23 +137,38 @@ def _wait_for_server(server_name: str, timeout: float = 5.0) -> bool:
         time.sleep(0.1)
     return False
 
-def wait_for_services_stopped(timeout: float = 8.0) -> bool:
+def wait_for_services_stopped(
+    timeout: float = 8.0,
+    include_legacy_character: bool = True,
+) -> bool:
+    """Wait for active helpers and, during upgrades, an older Character process."""
     deadline = time.time() + timeout
     while time.time() < deadline:
         watchdog_up = _mutex_exists(WATCHDOG_MUTEX_NAME) or _server_alive(WATCHDOG_SERVER_NAME, 100)
-        char_up = _mutex_exists(CHARACTER_MUTEX_NAME) or _server_alive(CHARACTER_SERVER_NAME, 100)
         overworld_up = _mutex_exists(OVERWORLD_MUTEX_NAME) or _server_alive(OVERWORLD_SERVER_NAME, 100)
-        if not watchdog_up and not char_up and not overworld_up:
+        legacy_character_up = (
+            include_legacy_character
+            and (
+                _mutex_exists(CHARACTER_MUTEX_NAME)
+                or _server_alive(CHARACTER_SERVER_NAME, 100)
+            )
+        )
+        if not watchdog_up and not legacy_character_up and not overworld_up:
             return True
         time.sleep(0.1)
     return False
 
-def _force_kill_helper_scripts() -> None:
-    """Fallback si el apagado amable no logró cerrar los helpers."""
+
+def _force_kill_helper_scripts(include_legacy_character: bool = True) -> None:
+    """Fallback cleanup for helper processes that did not stop through IPC."""
     try:
+        script_patterns = ["catch_watchdog\\.pyw", "overworld_service\\.pyw"]
+        if include_legacy_character:
+            script_patterns.append("character_service\\.pyw")
+        command_pattern = "|".join(script_patterns)
         ps_cmd = (
             "$targets = Get-CimInstance Win32_Process | "
-            "Where-Object { $_.CommandLine -match 'catch_watchdog\.pyw|character_service\.pyw|overworld_service\.pyw' }; "
+            f"Where-Object {{ $_.CommandLine -match '{command_pattern}' }}; "
             "foreach ($p in $targets) { "
             "Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue "
             "}"
@@ -170,7 +185,12 @@ def _force_kill_helper_scripts() -> None:
     except subprocess.TimeoutExpired:
         logging.error("Force kill helper script timed out after 10 seconds")
     except Exception as e:
-        logging.exception(f"Forced cleanup of helper scripts failed ({type(e).__name__}): {e}")
+        logging.exception(
+            "Forced cleanup of helper scripts failed (%s): %s",
+            type(e).__name__,
+            e,
+        )
+
 
 def stop_parallel_services(
     timeout: float = 8.0,
