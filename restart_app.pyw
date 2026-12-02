@@ -174,7 +174,7 @@ class RestartWorker(QtCore.QThread):
             if not self._wait_for_mutex_absent(config.APP_NAME, 15.0):
                 raise TimeoutError("El proceso principal no terminó a tiempo.")
 
-            # 3) Asegura que watchdog y character service ya no estén vivos
+            # 3) Confirma que Watchdog y cualquier Character helper heredado estén detenidos
             if not wait_for_services_stopped(timeout=15.0):
                 raise TimeoutError("Los servicios paralelos no terminaron a tiempo.")
 
