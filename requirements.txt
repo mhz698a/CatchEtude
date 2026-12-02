@@ -21,7 +21,7 @@ watchdog==3.0.0
 pywin32==306
 
 # File operations (recycle bin)
-send2trash==1.8.1
+send2trash==1.8.2
 
 # Metadata extraction (if used in future media processing)
 # pillow==10.1.0  # For video thumbnails
