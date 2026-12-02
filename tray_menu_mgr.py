@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import QMenu, QSystemTrayIcon
 from PyQt6.QtGui import QIcon, QAction
 
 import config
+from pdf_task_mgr import PDF_TASK_DEFINITIONS, run_pdf_task_from_dialog
 
 
 class TrayMenuManager:
@@ -95,11 +96,15 @@ class TrayMenuManager:
         logs_action.triggered.connect(mw._show_logs)
         self.tray_menu.addAction(logs_action)
 
-        plugins_action = QAction(loc.get("tray_plugins"), mw)
-        plugins_action.triggered.connect(mw._show_plugin_manager)
-        self.tray_menu.addAction(plugins_action)
-
-        self._build_or_update_plugins_submenu()
+        conversion_menu = QMenu(loc.get("tray_convert_file"), self.tray_menu)
+        for task_type, definition in PDF_TASK_DEFINITIONS.items():
+            conversion_action = QAction(definition["label"], mw)
+            conversion_action.triggered.connect(
+                lambda checked=False, task=task_type:
+                    run_pdf_task_from_dialog(mw, task)
+            )
+            conversion_menu.addAction(conversion_action)
+        self.tray_menu.addMenu(conversion_menu)
 
         self.tray_menu.addSeparator()
         decision_manager_action = QAction(
@@ -132,46 +137,3 @@ class TrayMenuManager:
         if previous_menu is not None:
             previous_menu.deleteLater()
 
-    def _build_or_update_plugins_submenu(self):
-        plugin_actions = self._get_plugin_tray_actions()
-        if not plugin_actions:
-            return
-
-        mw = self.main_window
-        grouped_menus = {}
-        for act_def in plugin_actions:
-            pid = act_def.get("plugin_id")
-            label = act_def.get("label", "Action")
-            command = act_def.get("command", "")
-            group = act_def.get("group")
-
-            act = QAction(label, mw)
-            act.triggered.connect(lambda checked, p=pid, c=command: self._on_plugin_tray_action(p, c))
-
-            if group:
-                if group not in grouped_menus:
-                    grouped_menus[group] = QMenu(group, mw)
-                    self.tray_menu.addMenu(grouped_menus[group])
-                grouped_menus[group].addAction(act)
-            else:
-                self.tray_menu.addAction(act)
-
-    def _get_plugin_tray_actions(self):
-        try:
-            # MainWindow owns the manager reference. Avoid relying on the
-            # executable module being named "__main__" (frozen/embedded runs
-            # and tests can expose a different module layout).
-            plugin_mgr = self.main_window.plugin_mgr
-            if plugin_mgr:
-                return plugin_mgr.get_tray_actions()
-        except Exception:
-            logging.exception("Failed to load plugin tray actions")
-        return []
-
-    def _on_plugin_tray_action(self, plugin_id: str, command: str):
-        try:
-            plugin_mgr = self.main_window.plugin_mgr
-            if plugin_mgr:
-                plugin_mgr.invoke_command(plugin_id, command)
-        except Exception:
-            logging.exception(f"Failed to execute plugin tray action '{command}' for '{plugin_id}'")
