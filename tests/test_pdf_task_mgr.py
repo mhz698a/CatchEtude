@@ -72,14 +72,18 @@ class TestPDFTaskManager(unittest.TestCase):
         completed = []
         worker.finished_success.connect(lambda files, warnings: completed.append((files, warnings)))
 
-        with patch.dict(sys.modules, {"file_conversion_mgr": fake_engine}):
-            worker.run()
+        with tempfile.TemporaryDirectory() as downloads:
+            with patch.object(pdf_task_mgr.config, "DOWNLOADS", Path(downloads)):
+                with patch.dict(sys.modules, {"file_conversion_mgr": fake_engine}):
+                    worker.run()
 
-        self.assertEqual(output["task_type"], "images_to_png")
-        self.assertEqual(output["files"], [Path("source.png")])
-        self.assertEqual(len(completed), 1)
-        self.assertEqual(completed[0][1], [])
-        self.assertEqual(completed[0][0][0].name, "converted.png")
+                self.assertEqual(output["task_type"], "images_to_png")
+                self.assertEqual(output["files"], [Path("source.png")])
+                self.assertEqual(len(completed), 1)
+                self.assertEqual(completed[0][1], [])
+                output_path = Path(downloads) / "converted.png"
+                self.assertEqual(completed[0][0], [output_path])
+                self.assertEqual(output_path.read_bytes(), b"converted")
         worker.cleanup_temp()
 
 
