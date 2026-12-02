@@ -58,27 +58,27 @@ class ActionToolBar(QToolBar):
 
     def clear_feature_actions(self):
         """Remove native file-feature actions and their optional menus from the toolbar."""
-        for action in self._dynamic_actions:
+        for action in self._feature_actions:
             menu = action.menu()
             if menu is not None:
                 action.setMenu(None)
                 menu.deleteLater()
             self.removeAction(action)
             action.deleteLater()
-        self._dynamic_actions.clear()
+        self._feature_actions.clear()
 
-        if self._dynamic_separator is not None:
-            self.removeAction(self._dynamic_separator)
-            self._dynamic_separator.deleteLater()
-            self._dynamic_separator = None
+        if self._feature_separator is not None:
+            self.removeAction(self._feature_separator)
+            self._feature_separator.deleteLater()
+            self._feature_separator = None
 
     def add_feature_action(self, text: str) -> QtGui.QAction:
         """Append a native file-feature QAction to this toolbar and return it for configuration."""
-        if not self._dynamic_actions:
-            self._dynamic_separator = self.addSeparator()
+        if not self._feature_actions:
+            self._feature_separator = self.addSeparator()
         action = self.addAction(text)
         action.setProperty("catchEtudeFeatureAction", True)
-        self._dynamic_actions.append(action)
+        self._feature_actions.append(action)
         return action
 
     def set_feature_action_menu(self, action: QtGui.QAction, menu: QtWidgets.QMenu):
