@@ -129,14 +129,6 @@ def _connect_local_socket(server_name: str, timeout_ms: int):
 
     return socket
 
-def _wait_for_server(server_name: str, timeout: float = 5.0) -> bool:
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        if _server_alive(server_name, 200):
-            return True
-        time.sleep(0.1)
-    return False
-
 def wait_for_services_stopped(
     timeout: float = 8.0,
     include_legacy_character: bool = True,

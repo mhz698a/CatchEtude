@@ -33,6 +33,7 @@ class TestOverworldIntegration(unittest.TestCase):
         self.assertIn("LEGACY_OVERWORLD_MUTEX_NAME", source)
         self.assertIn(r'overworld_service\.pyw', source)
         self.assertIn("include_legacy_overworld", source)
+        self.assertNotIn("def _wait_for_server", source)
 
     def test_main_application_does_not_launch_overworld_helper(self):
         source = (ROOT / "catchetude.pyw").read_text(encoding="utf-8")
