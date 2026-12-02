@@ -58,9 +58,8 @@ class SelectionPanel(QWidget):
     undo_clicked = QtCore.pyqtSignal()
     status_requested = QtCore.pyqtSignal(str)
 
-    def __init__(self, parent=None, plugin_mgr=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.plugin_mgr = plugin_mgr
         self.loc = LocalizationManager()
         self._app_icon = QIcon(config.ICON_PATH)
         self.classification_registry = ClassificationRegistry()
@@ -562,12 +561,7 @@ class SelectionPanel(QWidget):
         menu.addSeparator()
         act_move_all = menu.addAction(self.loc.get("menu_move_all_in_folder"))
         act_copy_to_folder = menu.addAction("Crear una copia para esta carpeta")
-        plugin_actions = []
-        if self.plugin_mgr:
-            for btn_def in self.plugin_mgr.get_ui_action_buttons():
-                if btn_def.get("target") in ("directory", "subfolder"):
-                    a = menu.addAction(btn_def.get("label", "Plugin Action"))
-                    plugin_actions.append((a, btn_def["plugin_id"], btn_def.get("command")))
+        act_divide = menu.addAction(self.loc.get("menu_divide_subfolder")))
 
         act_create = menu.addAction(self.loc.get("menu_create_folder")) if decision.get("allow_create", False) else None
         act_rename = menu.addAction(self.loc.get("menu_rename_folder")) if decision.get("allow_rename", False) else None
@@ -609,6 +603,9 @@ class SelectionPanel(QWidget):
             self.move_all_in_folder_clicked.emit(name)
         elif action == act_copy_to_folder:
             self.copy_to_subfolder_clicked.emit(str(target_folder))
+        elif action == act_divide:
+            from divition_subfolder import divide_subfolder
+            divide_subfolder(target_folder, self.window())
         elif act_rename is not None and action == act_rename:
             self._handle_rename_folder(target_folder)
         elif act_sync_characters is not None and action == act_sync_characters:
@@ -632,9 +629,7 @@ class SelectionPanel(QWidget):
         elif action == act_undo:
             self.undo_clicked.emit()
         else:
-            for plugin_action, plugin_id, command in plugin_actions:
-                if action == plugin_action and command and self.plugin_mgr:
-                    self.plugin_mgr.invoke_command(plugin_id, command, {"paths": [str(target_folder)]})
+            return
                     break
     def _open_with_galleryanuary(self, target_folder: Path):
         configured_path = str(getattr(config, "GALLERYANUARY_PATH", "") or "").strip()
