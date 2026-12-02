@@ -9,29 +9,37 @@ CatchEtude es una aplicación de escritorio exclusivo para Windows (PyQt6) que a
 - Notable libraries (detectadas por imports): watchdog, PyQt6, pywin32 (win32event/win32api), send2trash, tomllib (o tomli si se necesita compatibilidad), plus uso de ctypes para llamadas Win32 nativas.
 
 ## How it's organized
-Raíz (archivos y carpetas relevantes):
+
+La aplicación principal se ejecuta con PyQt6. Las funcionalidades integradas de archivos se encuentran en módulos de la raíz y se ejecutan en el mismo proceso de CatchEtude.
+
 ```text
-assets/                  recursos (iconos, audio: catchetude-icon.png, alarm.mp3, etc.)
-README.md                descripción mínima
-catchetude.pyw           punto de entrada principal (init, timers, UI)
-service_mgr.py           gestión de servicios paralelos, mutexes y sockets locales
-watcher_mgr.py           observador de Downloads (watchdog) y lógica de estabilidad de archivos
-utils.py                 utilidades para mover/borra/flatten, comprobación de locks, DWM
-config.py                rutas, settings, carga/propagación de settings
-+ muchos módulos manager: main_window_mgr.py, watcher_mgr.py, log_mgr.py, character_mgr.py, etc.
-plugins/                 directorio contiguo para plugins locales (.py / .pyw)
-plugin_templates/        plantillas de plugins y guía para desarrolladores
+catchetude.pyw           punto de entrada y ciclo de vida de la aplicación
+main_window_mgr.py       ventana principal y acciones de usuario
+action_panel_mgr.py      acciones contextuales para el archivo seleccionado
+action_toolbar.py        barra de acciones nativas
+selection_panel_mgr.py   selección y acciones contextuales de subcarpetas
+divition_subfolder.py    división de carpetas en subcarpetas
+fast_image_viewer.py     visor de imágenes integrado
+pdf_task_mgr.py          diálogos y trabajadores de conversión
+pdf_tools_mgr.py         operaciones PDF e imágenes
+file_conversion_mgr.py   conversiones de imágenes, SVG, audio y Word
+service_mgr.py           administración actual de servicios auxiliares
+watcher_mgr.py           observador de Downloads
 ```
 
-## Sistema de Plugins
-CatchEtude incluye un sistema de extensiones locales explícitamente confiables:
-- **Ubicación de plugins**: Los plugins son archivos individuales `.py` o `.pyw` situados directamente en `<APP_DIR>/plugins/`.
-- **Instalación**: Copiar o arrastrar un archivo `.py`/`.pyw` a la carpeta de plugins.
-- **Manifiesto**: Cada plugin contiene un bloque manifiesto TOML embebido en comentarios al inicio del archivo.
-- **Persistencia y Configuración**: El estado de activación y las configuraciones de los plugins se guardan aisladamente en `%APPDATA%\CatchEtude\plugins-state.json` y `%APPDATA%\CatchEtude\plugins-config\<id>.json`.
-- **Aislamiento y Seguridad**: Cada plugin y servicio paralelo se ejecuta como un proceso hijo independiente (`QProcess`). Los plugins de terceros ejecutan código Python con los permisos del usuario de Windows. Se requiere confirmación explícita de confianza antes de habilitar un plugin.
+## Funcionalidades integradas
 
-Cómo encaja: al arrancar catchetude.pyw se inicializan logging y servicios (service_mgr.start_*), se crea StateManager y AppSignals, se lanza WatcherThread que usa watchdog.observers para detectar nuevos ficheros en Downloads. Las utilidades de utils.py realizan flattening, comprobación de locks y configuración DWM; los movimientos de archivos se ejecutan con workers de fondo. service_mgr gestiona IPC por QLocalSocket y mutex Win32 para coordinar servicios auxiliares.
+Las antiguas funcionalidades de plugins propias de CatchEtude se integran directamente en sus módulos:
+
+- **Divition SubFolder**: acción del menú contextual de subcarpetas. Ejecuta los movimientos mediante un `QThread` del proceso principal.
+- **Fast Image Viewer**: acción contextual para imágenes. Reutiliza una ventana dentro del proceso principal y conserva la geometría anterior si existe en `plugins-config`.
+- **PDF Tools**: conversiones y operaciones PDF disponibles desde el menú de conversión de la bandeja y desde las acciones contextuales compatibles. Los motores pesados se importan únicamente cuando se solicita una tarea y se ejecutan en un trabajador secundario.
+
+El sistema de plugins ya no se inicializa ni ejecuta plugins durante el arranque. Los archivos heredados del sistema se conservan temporalmente en el repositorio mientras se completa la modernización; su retirada física corresponde a una etapa posterior.
+
+La captura de interfaz permanece en `MainWindow._capture_ui_render()` para uso de desarrollo y no se presenta como una acción para usuarios.
+
+En esta etapa, Character y Overworld todavía se administran mediante sus servicios anteriores. Su integración o retirada, así como la optimización de Watchdog, se realizará en etapas posteriores.
 
 ## Endpoint IPC local
 
@@ -44,8 +52,8 @@ La especificación del protocolo, los mensajes JSON, las respuestas, los errores
 y los ejemplos están en [docs/command-endpoint.md](docs/command-endpoint.md).
 
 ## Cómo ejecutarlo (mínimo)
-Requiere python 3.12+
-Requisitos detectados: Python en Windows, PyQt6, watchdog, pywin32, send2trash. No hay requirements.txt; conviene crear uno con versiones pinneadas.
+Requiere Python 3.11+
+Requisitos detectados: Python en Windows, PyQt6, watchdog, pywin32, send2trash. Las dependencias del proyecto están declaradas en `requirements.txt`.
 Comandos mínimos (desde PowerShell/CMD en Windows):
 ```bash
 # intala dependencias primero
