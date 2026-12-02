@@ -151,8 +151,37 @@ class PDFWorkerThread(QThread):
 
             if self._is_cancelled:
                 self.cancelled.emit()
-            else:
-                self.finished_success.emit(produced_temp_files, warnings)
+                return
+
+            # Publish completed outputs from the worker thread. A cross-volume
+            # move may copy large files and must never block CatchEtude's UI.
+            published_files: List[Path] = []
+            if produced_temp_files:
+                downloads_dir = Path(config.DOWNLOADS)
+                downloads_dir.mkdir(parents=True, exist_ok=True)
+                total_outputs = len(produced_temp_files)
+                _progress(0, total_outputs, "Guardando resultados en Descargas…", True)
+
+                for index, source_path in enumerate(produced_temp_files, start=1):
+                    if not source_path.exists():
+                        continue
+                    try:
+                        destination_path = resolve_duplicate(
+                            downloads_dir / source_path.name
+                        )
+                        shutil.move(str(source_path), str(destination_path))
+                        published_files.append(destination_path)
+                    except Exception as exc:
+                        logging.exception("Failed to publish conversion output %s", source_path)
+                        warnings.append(f"{source_path.name}: no se pudo guardar en Descargas: {exc}")
+                    _progress(
+                        index,
+                        total_outputs,
+                        f"Guardando resultados ({index}/{total_outputs})…",
+                        False,
+                    )
+
+            self.finished_success.emit(published_files, warnings)
 
         except InterruptedError:
             logging.info("PDF task cancelled by user")
@@ -267,20 +296,9 @@ class PDFProgressDialog(QtWidgets.QDialog):
 
     @pyqtSlot(list, list)
     def _on_finished_success(self, temp_files: List[Path], warnings: List[str]):
-        downloads_dir = config.DOWNLOADS
-        downloads_dir.mkdir(parents=True, exist_ok=True)
-
-        moved_count = 0
-        for src_path in temp_files:
-            if not src_path.exists():
-                continue
-            dest_candidate = downloads_dir / src_path.name
-            dest_path = resolve_duplicate(dest_candidate)
-            try:
-                shutil.move(str(src_path), str(dest_path))
-                moved_count += 1
-            except Exception as e:
-                logging.exception(f"Failed to move {src_path} to downloads: {e}")
+        # Outputs have already been moved to Downloads by PDFWorkerThread.
+        # The GUI thread only updates the dialog and releases temporary storage.
+        moved_count = sum(1 for output_path in temp_files if Path(output_path).is_file())
 
         if self.worker:
             self.worker.cleanup_temp()
