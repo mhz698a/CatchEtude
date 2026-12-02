@@ -2310,6 +2310,7 @@ class MainWindow(QWidget):
 
         if not self.state_manager.start_background_move(src):
             logging.warning(f"StateManager failed to start background move for {src}")
+            self.queue_panel.resume_character_scanning()
             return
 
         self.filepath = None
