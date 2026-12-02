@@ -1,7 +1,7 @@
 # 👁️ CatchEtude
 
 ## What this is
-CatchEtude es una aplicación de escritorio exclusivo para Windows (PyQt6) que actúa como watchdog/organizador para la carpeta Downloads, arrancando servicios auxiliares (watchdog, character, overworld) y una UI principal para gestionar pendientes y colas.
+CatchEtude es una aplicación de escritorio exclusiva para Windows (PyQt6) que organiza la carpeta Downloads. La interfaz principal integra la carga de datos Character; Watchdog y Overworld continúan como servicios auxiliares independientes.
 
 ### Stack
 - Language(s): Python (100%)
@@ -18,6 +18,10 @@ main_window_mgr.py       ventana principal y acciones de usuario
 action_panel_mgr.py      acciones contextuales para el archivo seleccionado
 action_toolbar.py        barra de acciones nativas
 selection_panel_mgr.py   selección y acciones contextuales de subcarpetas
+character_mgr.py         modelo de datos de Character
+character_service_mgr.py carga asíncrona Character dentro del proceso principal
+character_cache_mgr.py   persistencia de caché de metadatos y estadísticas
+character_metadata.py    lectura y formato de metadatos de carpetas
 divition_subfolder.py    división de carpetas en subcarpetas
 fast_image_viewer.py     visor de imágenes integrado
 pdf_task_mgr.py          diálogos y trabajadores de conversión
@@ -39,7 +43,9 @@ El sistema de plugins ya no se inicializa ni ejecuta plugins durante el arranque
 
 La captura de interfaz permanece en `MainWindow._capture_ui_render()` para uso de desarrollo y no se presenta como una acción para usuarios.
 
-En esta etapa, Character y Overworld todavía se administran mediante sus servicios anteriores. Su integración o retirada, así como la optimización de Watchdog, se realizará en etapas posteriores.
+**Character** ya se ejecuta dentro del proceso principal mediante un `QThreadPool` dedicado con un solo trabajador. Los cambios rápidos de año cancelan solicitudes obsoletas; las operaciones de movimiento y eliminación pausan la enumeración; al cerrar la aplicación se cancela y detiene el pool. La caché compartida con Propiedades se conserva. El antiguo proceso `character_service.pyw` y su cliente/servidor IPC fueron retirados. Durante el arranque se mantiene una limpieza de compatibilidad para detener una instancia de ese servicio que haya quedado activa desde una versión anterior.
+
+**Overworld** continúa como servicio independiente en esta etapa. Su retirada y la optimización de Watchdog corresponden a las etapas 3 y 4.
 
 ## Endpoint IPC local
 
