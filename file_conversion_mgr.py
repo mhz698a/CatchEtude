@@ -133,13 +133,13 @@ def _load_raster_image(source: Path) -> Tuple[Image.Image, dict]:
 
 
 def _write_ico(image: Image.Image, output_path: Path) -> Path:
-    _ensure_raster_codecs()
     """Write one ICO image at the source dimensions, capped at 256 px.
 
     Small source images are never enlarged and are not replaced by a bundle
     containing only conventional tiny icon variants. Larger images are reduced
     proportionally so their longest side is exactly 256 px.
     """
+    _ensure_raster_codecs()
     rgba = image.convert("RGBA")
     try:
         if rgba.width > 256 or rgba.height > 256:
