@@ -150,6 +150,14 @@ class TestCharacterLoadTask(unittest.TestCase):
 
 
 class TestCharacterDataService(unittest.TestCase):
+    def test_standalone_character_process_entry_point_is_retired(self):
+        import service_mgr
+
+        repository_root = Path(__file__).resolve().parents[1]
+        self.assertFalse(hasattr(service_mgr, "start_character_service"))
+        self.assertFalse(hasattr(service_mgr, "send_character_service_command"))
+        self.assertFalse((repository_root / "character_service.pyw").exists())
+
     def test_model_uses_in_process_service_without_local_sockets(self):
         model = CharacterListModel()
         try:
