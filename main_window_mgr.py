@@ -304,7 +304,15 @@ class MainWindow(QWidget):
         last_move = self.background_move_mgr._history.get_last_move()
         if last_move:
             dest_path = Path(last_move["dst"])
-            tooltip_text = f"{self.loc.get('btn_undo')}: {dest_path.name}"
+            metadata = last_move.get("meta") or {}
+            icon_change = metadata.get("character_icon_change")
+            if isinstance(icon_change, dict) and icon_change.get("file_moved", True) is False:
+                tooltip_text = (
+                    f"{self.loc.get('btn_undo')}: asignación de icono "
+                    f"{dest_path.name}"
+                )
+            else:
+                tooltip_text = f"{self.loc.get('btn_undo')}: {dest_path.name}"
             self.btn_undo.setToolTip(tooltip_text)
             self.btn_undo.setEnabled(True)
         else:
