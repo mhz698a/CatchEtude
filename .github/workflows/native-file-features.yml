@@ -135,6 +135,7 @@ jobs:
       - name: Compile native feature modules
         run: |
           python -m py_compile action_panel_mgr.py action_toolbar.py selection_panel_mgr.py catch_watchdog.pyw log_mgr.py log_viewer.py config.py localization.py pdf_task_mgr.py folder_properties_dialog.py overworld_cache_mgr.py tray_menu_mgr.py main_window_mgr.py pending_scheduler_mgr.py settings_dialog.pyw catchetude.pyw divition_subfolder.py fast_image_viewer.py pdf_task_mgr.py pdf_tools_mgr.py file_conversion_mgr.py character_mgr.py character_service_mgr.py character_cache_mgr.py character_metadata.py queue_panel_mgr.py service_mgr.py
+          python -m py_compile character_icon_change.py anuarysignature_client.py
       - name: Test native feature integration
         run: |
           python -m unittest discover -s tests -p "test_divition_and_queue.py" -v
@@ -156,6 +157,8 @@ jobs:
           python -m unittest discover -s tests -p "test_character_folder_sync.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_character_metadata.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_character_icon_change.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_folder_properties.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
