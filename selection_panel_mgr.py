@@ -694,7 +694,7 @@ class SelectionPanel(QWidget):
         start_directory = QStandardPaths.writableLocation(
             QStandardPaths.StandardLocation.PicturesLocation
         )
-        if not start_directory or not Path(start_directory).is_dir():
+        if not start_directory:
             start_directory = str(Path.home())
 
         picker = ImageGalleryDialog(
@@ -707,14 +707,6 @@ class SelectionPanel(QWidget):
             return
 
         source = Path(picker.selected_path).expanduser()
-        if not source.is_file():
-            QtWidgets.QMessageBox.warning(
-                self,
-                "Cambiar icono del personaje",
-                "La imagen seleccionada ya no está disponible.",
-            )
-            return
-
         reply = QtWidgets.QMessageBox.question(
             self,
             "Mover imagen al personaje",
