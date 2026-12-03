@@ -14,6 +14,7 @@ from character_icon_mgr import resolve_character_credential_path
 
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+MAX_ICON_BYTES = 25 * 1024 * 1024
 
 
 def _is_plain_file(path: Path) -> bool:
@@ -132,6 +133,11 @@ class CharacterIconMoveWorker(QThread):
                 payload["character_data"].get("icon_path") or ""
             )
             source_stat = source.stat()
+            if source_stat.st_size <= 0 or source_stat.st_size > MAX_ICON_BYTES:
+                raise ValueError(
+                    "El icono debe tener contenido y no superar los 25 MiB "
+                    "para poder respaldarse en Structure."
+                )
             destination = self._destination_for(source, folder)
 
             shutil.move(str(source), str(destination))
