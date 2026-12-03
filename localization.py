@@ -5,6 +5,7 @@ Módulo de Localización: gestiona las cadenas de la aplicación en varios idiom
 
 import json
 import logging
+import weakref
 import config
 from pathlib import Path
 from typing import Dict
@@ -122,6 +123,17 @@ STRINGS = {
         "decision_manager_config_unreadable": "No se guardaron los cambios porque no se pudo leer la configuración original. El archivo se conservó sin modificaciones. Detalle: {error}",
         "decision_manager_save_failed": "No se pudo guardar classifications.json. La configuración activa se restauró. Detalle: {error}",
         "decision_manager_saved_status": "Clasificaciones actualizadas.",
+        "settings_title": "Ajustes - CatchEtude",
+        "settings_language": "Idioma:",
+        "settings_undo_group": "Confirmación al deshacer",
+        "settings_confirm_undo": "Pedir confirmación antes de deshacer una acción",
+        "settings_save_button": "Guardar",
+        "settings_discard_button": "Descartar",
+        "undo_confirm_title": "Confirmar acción de deshacer",
+        "undo_confirm_message": "Vas a deshacer esta acción:",
+        "undo_confirm_undo": "Deshacer",
+        "undo_confirm_cancel": "Cancelar",
+        "tooltip_blur_level": "Intensidad del desenfoque (1-255)",
         "settings_schedule_group": "Programación de pendientes",
         "settings_schedule_enabled": "Programar pendientes",
         "settings_schedule_time": "Hora programada:",
@@ -363,6 +375,17 @@ STRINGS = {
         "decision_manager_config_unreadable": "Changes were not saved because the original configuration could not be read. The file was preserved unchanged. Details: {error}",
         "decision_manager_save_failed": "Could not save classifications.json. The active configuration was restored. Details: {error}",
         "decision_manager_saved_status": "Classifications updated.",
+        "settings_title": "Settings - CatchEtude",
+        "settings_language": "Language:",
+        "settings_undo_group": "Undo confirmation",
+        "settings_confirm_undo": "Ask for confirmation before undoing an action",
+        "settings_save_button": "Save",
+        "settings_discard_button": "Discard",
+        "undo_confirm_title": "Confirm undo",
+        "undo_confirm_message": "You are about to undo this action:",
+        "undo_confirm_undo": "Undo",
+        "undo_confirm_cancel": "Cancel",
+        "tooltip_blur_level": "Blur intensity (1-255)",
         "settings_schedule_group": "Pending schedule",
         "settings_schedule_enabled": "Schedule pendings",
         "settings_schedule_time": "Scheduled time:",
@@ -495,33 +518,56 @@ STRINGS = {
 
 class LocalizationManager:
     """
-    Manages the current language and provides translated strings.
-    Gestiona el idioma actual y proporciona cadenas traducidas.
+    Manages the current language and keeps every UI component in this process
+    synchronized when the language changes.
     """
+    _instances = weakref.WeakSet()
+
     def __init__(self):
         self.lang_path = config.LANG_PATH
         self.lang = self._load_lang()
-        
+        self._instances.add(self)
+        if not self.lang_path.exists():
+            self._save_lang()
+
     def _load_lang(self) -> str:
         if self.lang_path.exists():
             try:
-                with open(self.lang_path, 'r', encoding='utf-8') as f:
-                    config = json.load(f)
-                    return config.get("lang", "es")
+                with open(self.lang_path, "r", encoding="utf-8") as stream:
+                    data = json.load(stream)
+                language = data.get("lang", "es") if isinstance(data, dict) else "es"
+                return language if language in STRINGS else "es"
             except Exception:
                 logging.exception("Error loading language config")
         return "es"
 
     def _save_lang(self):
         try:
-            with open(self.lang_path, 'w', encoding='utf-8') as f:
-                json.dump({"lang": self.lang}, f, indent=4)
+            self.lang_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.lang_path, "w", encoding="utf-8") as stream:
+                json.dump({"lang": self.lang}, stream, indent=4)
         except Exception:
             logging.exception("Error saving language config")
 
+    def set_lang(self, language: str, *, persist: bool = True) -> bool:
+        if language not in STRINGS:
+            return False
+        for instance in tuple(self._instances):
+            instance.lang = language
+        self.lang = language
+        if persist:
+            self._save_lang()
+        return True
+
+    def reload_lang(self) -> str:
+        language = self._load_lang()
+        for instance in tuple(self._instances):
+            instance.lang = language
+        self.lang = language
+        return language
+
     def toggle_lang(self):
-        self.lang = "en" if self.lang == "es" else "es"
-        self._save_lang()
+        self.set_lang("en" if self.lang == "es" else "es")
 
     def get(self, key: str) -> str:
         return STRINGS.get(self.lang, STRINGS["es"]).get(key, key)

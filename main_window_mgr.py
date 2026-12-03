@@ -34,6 +34,7 @@ from ui_utils_mgr import load_stylesheet
 from fallback_utils import compute_destination
 from app_signals_mgr import AppSignals
 from localization import LocalizationManager
+from undo_confirmation_dialog import UndoConfirmationDialog
 from pending_scheduler_mgr import PendingScheduler
 from selection_panel_mgr import SelectionPanel
 from action_panel_mgr import ActionPanel
@@ -109,6 +110,7 @@ class MainWindow(QWidget):
         self._bulk_subfolder_name: Optional[str] = None
         
         self._hide_secure = False
+        self._confirm_undo = True
         self._post_action_mode = "none"
         self._pending_post_actions = {}
         self._batch_post_action_counter = 0
@@ -152,13 +154,23 @@ class MainWindow(QWidget):
 
     def _setup_settings_watcher(self):
         watched_paths = [str(config.SETTINGS_PATH)]
-        if config.CONFIG_PATH.exists():
-            watched_paths.append(str(config.CONFIG_PATH))
+        for path in (config.CONFIG_PATH, config.LANG_PATH):
+            if path.exists():
+                watched_paths.append(str(path))
 
         self._settings_watcher = QtCore.QFileSystemWatcher(watched_paths, self)
         self._settings_watcher.fileChanged.connect(self._on_settings_file_changed)
 
     def _on_settings_file_changed(self, path):
+        if Path(path) == config.LANG_PATH:
+            if (
+                config.LANG_PATH.exists()
+                and str(config.LANG_PATH) not in self._settings_watcher.files()
+            ):
+                self._settings_watcher.addPath(str(config.LANG_PATH))
+            QtCore.QTimer.singleShot(150, self._reload_language_settings)
+            return
+
         if Path(path) == config.CONFIG_PATH:
             # SettingsDialog runs in a separate process. Reload its schedule changes
             # before the next timer tick, and restore the watch after file replacement.
@@ -181,11 +193,25 @@ class MainWindow(QWidget):
         # Some changes might require more specific updates.
         self.selection_panel.refresh_classification_ui(force=True)
 
+    def _reload_language_settings(self):
+        try:
+            self.loc.reload_lang()
+            if (
+                config.LANG_PATH.exists()
+                and str(config.LANG_PATH) not in self._settings_watcher.files()
+            ):
+                self._settings_watcher.addPath(str(config.LANG_PATH))
+            self.retranslate_ui()
+            self._build_tray()
+        except Exception:
+            logging.exception("Failed to reload language settings")
+
     def _reload_pending_schedule_config(self):
         try:
             with config.CONFIG_PATH.open("r", encoding="utf-8") as stream:
                 data = json.load(stream)
 
+            self._confirm_undo = bool(data.get("confirm_undo", True))
             self._pending_auto_run_enabled = bool(data.get("auto_run_pendings", False))
             pending_time = QTime.fromString(
                 data.get("auto_run_pendings_time", "20:15"), "HH:mm"
@@ -203,18 +229,7 @@ class MainWindow(QWidget):
     def _build_ui(self):
         main_vbox = QVBoxLayout(self)
         
-        # Header Row
-        header_layout = QHBoxLayout()
-        
-        self.btn_lang = QPushButton(self.loc.get("lang_toggle"))
-        self.btn_lang.setFixedWidth(40)
-        self.btn_lang.setFixedHeight(25)
-        self.btn_lang.clicked.connect(self._on_lang_toggle)
-        
-        self.btn_undo = QPushButton(self.loc.get("btn_history"))
-        self.btn_undo.setFixedHeight(25)
-        self.btn_undo.clicked.connect(self._on_undo_clicked)
-        
+        # Secure-preview controls are placed at the right side of the status bar.
         self.hide_secure_cb = QCheckBox(self.loc.get("btn_secure"))
         self.hide_secure_cb.setFixedHeight(25)
         self.hide_secure_cb.setChecked(self._hide_secure)
@@ -224,16 +239,8 @@ class MainWindow(QWidget):
         self.blur_spinbox.setFixedHeight(25)
         self.blur_spinbox.setRange(1, 255)
         self.blur_spinbox.setValue(config.BLUR_LEVEL)
-        self.blur_spinbox.setToolTip("Nivel de difuminado (1-255)")
+        self.blur_spinbox.setToolTip(self.loc.get("tooltip_blur_level"))
         self.blur_spinbox.valueChanged.connect(self._on_blur_level_changed)
-
-        header_layout.addWidget(self.btn_lang)
-        header_layout.addWidget(self.btn_undo)
-        header_layout.addStretch()
-        header_layout.addWidget(self.hide_secure_cb)
-        header_layout.addWidget(self.blur_spinbox)
-        
-        main_vbox.addLayout(header_layout)
 
         # CENTRO
         root = QHBoxLayout()
@@ -268,6 +275,7 @@ class MainWindow(QWidget):
         self.action_panel.delete_clicked.connect(self._on_delete_clicked)
         self.action_panel.flat_folder_clicked.connect(self._on_flat_folder_clicked)
         self.action_panel.action_toolbar.reload_clicked.connect(self._on_reload_clicked)
+        self.action_panel.action_toolbar.undo_clicked.connect(self._on_undo_clicked)
         root.addWidget(self.action_panel)
 
         # Queue / Character Panel
@@ -284,6 +292,8 @@ class MainWindow(QWidget):
 
         self.status_bar = QStatusBar()
         self.status_bar.setSizeGripEnabled(False)
+        self.status_bar.addPermanentWidget(self.hide_secure_cb)
+        self.status_bar.addPermanentWidget(self.blur_spinbox)
         main_vbox.addWidget(self.status_bar)
         self.status_bar.showMessage("Listo", 2000) 
         self.status_bar.setStyleSheet(load_stylesheet("main_window.css"))
@@ -300,7 +310,20 @@ class MainWindow(QWidget):
         # Initial size adjustment
         self.resize(self.base_width + self.queue_panel.width(), self.base_height)
 
+    def _set_undo_enabled(self, enabled: bool) -> None:
+        action_panel = getattr(self, "action_panel", None)
+        toolbar = getattr(action_panel, "action_toolbar", None)
+        action = getattr(toolbar, "action_undo", None)
+        if action is not None:
+            action.setEnabled(bool(enabled))
+
     def _update_undo_button_tooltip(self):
+        action_panel = getattr(self, "action_panel", None)
+        toolbar = getattr(action_panel, "action_toolbar", None)
+        action = getattr(toolbar, "action_undo", None)
+        if action is None:
+            return
+
         last_move = self.background_move_mgr._history.get_last_move()
         if last_move:
             dest_path = Path(last_move["dst"])
@@ -313,11 +336,11 @@ class MainWindow(QWidget):
                 )
             else:
                 tooltip_text = f"{self.loc.get('btn_undo')}: {dest_path.name}"
-            self.btn_undo.setToolTip(tooltip_text)
-            self.btn_undo.setEnabled(True)
+            action.setToolTip(tooltip_text)
+            action.setEnabled(True)
         else:
-            self.btn_undo.setToolTip("")
-            self.btn_undo.setEnabled(False)
+            action.setToolTip("")
+            action.setEnabled(False)
 
     def show_status(self, text: str, ms: int = 5000):
         self.status_bar.showMessage(text, ms)
@@ -338,6 +361,7 @@ class MainWindow(QWidget):
             self._hide_secure = bool(data.get("hide_secure", False))
             self._post_action_mode = data.get("post_action_mode", "none")
             self._movings_minimized = bool(data.get("movings_minimized", False))
+            self._confirm_undo = bool(data.get("confirm_undo", True))
             self._pending_auto_run_enabled = bool(data.get("auto_run_pendings", False))
 
             pending_time = QTime.fromString(
@@ -363,6 +387,7 @@ class MainWindow(QWidget):
             data["hide_secure"] = self._hide_secure
             data["post_action_mode"] = self._post_action_mode
             data["movings_minimized"] = getattr(self, "_movings_minimized", False)
+            data["confirm_undo"] = getattr(self, "_confirm_undo", True)
             data["auto_run_pendings"] = getattr(self, "_pending_auto_run_enabled", False)
             data["auto_run_pendings_time"] = getattr(self, "_pending_auto_run_time", QTime(20, 15)).toString("HH:mm")
             with config.CONFIG_PATH.open('w', encoding='utf-8') as f:
@@ -692,19 +717,13 @@ class MainWindow(QWidget):
 
     def retranslate_ui(self):
         self.hide_secure_cb.setText(self.loc.get("btn_secure"))
-        self.btn_undo.setText(self.loc.get("btn_history"))
-        self.btn_lang.setText(self.loc.get("lang_toggle"))
+        self.blur_spinbox.setToolTip(self.loc.get("tooltip_blur_level"))
         self.selection_panel.retranslate_ui()
         self.action_panel.retranslate_ui()
         self.queue_panel.retranslate_ui()
         if hasattr(self, '_pending_dialog'):
             self._pending_dialog.retranslate_ui()
         self._update_undo_button_tooltip()
-
-    def _on_lang_toggle(self):
-        self.loc.toggle_lang()
-        self.retranslate_ui()
-        self._build_tray()
 
     def _on_delete_clicked(self):
         if not self.filepath or self.filepath.is_dir():
@@ -765,6 +784,31 @@ class MainWindow(QWidget):
         finally:
             self.queue_panel.resume_character_scanning()
 
+    def _request_undo(
+        self,
+        *,
+        select_first: bool = False,
+        show_dialog: bool = True,
+    ) -> None:
+        if (
+            self.background_move_mgr.undo_in_progress
+            or self._metadata_icon_undo_worker is not None
+        ):
+            return
+
+        entry = self.background_move_mgr._history.get_last_move()
+        if entry and self._confirm_undo:
+            dialog = UndoConfirmationDialog(
+                entry=entry,
+                hide_secure=self._hide_secure,
+                loc=self.loc,
+                parent=self,
+            )
+            if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+                return
+
+        self._start_undo(select_first=select_first, show_dialog=show_dialog)
+
     def _start_undo(self, *, select_first: bool = False, show_dialog: bool = True):
         if (
             self.background_move_mgr.undo_in_progress
@@ -781,7 +825,7 @@ class MainWindow(QWidget):
             self._undo_select_first_after_finish = select_first
             self._active_character_icon_undo_entry = dict(entry)
             self.queue_panel.pause_character_scanning()
-            self.btn_undo.setEnabled(False)
+            self._set_undo_enabled(False)
             worker = CharacterIconPathUndoWorker(
                 icon_change.get("credential_path", ""),
                 icon_change.get("old_icon_path", ""),
@@ -939,13 +983,13 @@ class MainWindow(QWidget):
 
 
     def _on_undo_clicked(self):
-        self._start_undo(show_dialog=True)
+        self._request_undo(show_dialog=True)
 
     def _on_context_undo_clicked(self):
-        self._start_undo(show_dialog=False)
+        self._request_undo(show_dialog=False)
 
     def _on_tray_undo_clicked(self):
-        self._start_undo(select_first=True, show_dialog=True)
+        self._request_undo(select_first=True, show_dialog=True)
 
     @QtCore.pyqtSlot(str, int)
     def _on_undo_started(self, source_path: str, total_bytes: int):
@@ -960,7 +1004,7 @@ class MainWindow(QWidget):
         progress.setAutoReset(False)
         progress.setValue(0)
         self._undo_progress_dialog = progress
-        self.btn_undo.setEnabled(False)
+        self._set_undo_enabled(False)
         progress.show()
 
     @QtCore.pyqtSlot(int)
@@ -976,7 +1020,7 @@ class MainWindow(QWidget):
             self._undo_progress_dialog = None
 
         self.queue_panel.resume_character_scanning()
-        self.btn_undo.setEnabled(True)
+        self._set_undo_enabled(True)
 
         if success:
             restore_credential = not self._metadata_icon_undo_applied
@@ -1570,7 +1614,7 @@ class MainWindow(QWidget):
         self.selection_panel.setEnabled(True)
         self.action_panel.action_toolbar.action_delete.setEnabled(enabled and bool(self.filepath))
         if not enabled:
-            self.btn_undo.setEnabled(False)
+            self._set_undo_enabled(False)
         else:
             self._update_undo_button_tooltip()
         self.selection_panel.set_subfolders_enabled(enabled)
