@@ -18,7 +18,7 @@ _UNSET_FINGERPRINT = object()
 
 DEFAULT_DECISIONS: list[dict[str, Any]] = [
  {"id":1,"name_key":"type_1","icon":"descargas.png","background_color":"","enabled":True,"order":1,"handler":"keep","year_mode":"none","folder_source":"none","requires_internal":False,"allow_create":False,"allow_rename":False,"allow_delete":False},
- {"id":2,"name_key":"type_2","icon":"me-gusta.png","background_color":"","enabled":True,"order":2,"handler":"move_to_subfolder","year_mode":"required","base_path":"{BASE_INTERNAL}/{year}","folder_contains":"{IMAGES_FOLDER}","folder_fallback":"{BASE_INTERNAL}/{year}/{year_prefix}. {IMAGES_FOLDER}","folder_source":"filesystem","requires_internal":True,"allow_create":True,"allow_rename":True,"allow_delete":True,"behaviour_second_line":"character_metadata"},
+ {"id":2,"name_key":"type_2","icon":"me-gusta.png","background_color":"","show_character_icons":True,"enabled":True,"order":2,"handler":"move_to_subfolder","year_mode":"required","base_path":"{BASE_INTERNAL}/{year}","folder_contains":"{IMAGES_FOLDER}","folder_fallback":"{BASE_INTERNAL}/{year}/{year_prefix}. {IMAGES_FOLDER}","folder_source":"filesystem","requires_internal":True,"allow_create":True,"allow_rename":True,"allow_delete":True,"behaviour_second_line":"character_metadata"},
  {"id":3,"name_key":"type_3","icon":"película.png","background_color":"","enabled":True,"order":3,"handler":"move_to_subfolder","year_mode":"required","base_path":"{BASE_INTERNAL}/{year}","folder_contains":"___[","folder_fallback":"{BASE_INTERNAL}/{year}","folder_source":"filesystem","requires_internal":True,"allow_create":True,"allow_rename":True,"allow_delete":True,"behaviour_second_line":"last_file"},
  {"id":4,"name_key":"type_4","icon":"música.png","background_color":"","enabled":True,"order":4,"handler":"move_to_subfolder","year_mode":"required","base_path":"{BASE_INTERNAL}/{year}","folder_contains":"{MUSIC_FOLDER}","folder_fallback":"{BASE_INTERNAL}/{year}/{year_prefix}. {MUSIC_FOLDER}","folder_source":"filesystem","requires_internal":True,"allow_create":True,"allow_rename":True,"allow_delete":True},
  {"id":5,"name_key":"type_5","icon":"aula-de-google.png","background_color":"","enabled":True,"order":5,"handler":"move_to_subfolder","year_mode":"none","base_path":"{ONEDRIVE_DOCS}","folder_source":"filesystem","requires_internal":False,"allow_create":True,"allow_rename":True,"allow_delete":True},
@@ -31,7 +31,7 @@ _OLD_DEFAULT_PATHS={2:"{BASE_INTERNAL}/{year}/{year_prefix}. album",4:"{BASE_INT
 _LEGACY_NAMES={1:"Keep in downloads",2:"Personajes",3:"Episodios",4:"Musica",5:"Academico",6:"Tramites"}
 
 class ClassificationRegistry:
-    SCHEMA_VERSION=3
+    SCHEMA_VERSION=4
     def __init__(self, settings_path: Path | None=None):
         self.settings_path=Path(settings_path if settings_path is not None else config.CLASSIFICATIONS_JSON_PATH)
         self.decisions: list[dict[str,Any]]=[]
@@ -111,6 +111,9 @@ class ClassificationRegistry:
         if str(decision.get("folder_source", "")).strip().casefold() == "onedrive":
             decision["folder_source"] = "filesystem"
 
+        if decision.get("behaviour_second_line") == "character_metadata":
+            decision.setdefault("show_character_icons", True)
+
         return decision
 
     def load_config(self):
@@ -179,7 +182,7 @@ class ClassificationRegistry:
                 or re.fullmatch(r"#[0-9A-Fa-f]{6}", background_color) is None
             ):
                 raise ValueError(f"background_color for decision {ident} must use #RRGGBB")
-            for flag in ("enabled","requires_internal","allow_create","allow_rename","allow_delete"):
+            for flag in ("enabled","requires_internal","allow_create","allow_rename","allow_delete","show_character_icons"):
                 if flag in d and not isinstance(d[flag],bool):
                     raise ValueError(f"{flag} for decision {ident} must be boolean")
 
