@@ -66,6 +66,7 @@ class SelectionPanel(QWidget):
     linear_docs_action_clicked = QtCore.pyqtSignal(str)
     undo_clicked = QtCore.pyqtSignal()
     status_requested = QtCore.pyqtSignal(str)
+    character_icon_changed = QtCore.pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -79,6 +80,7 @@ class SelectionPanel(QWidget):
         self._episode_list_workers = set()
         self._character_icon_scanner = None
         self._character_icon_workers = set()
+        self._character_icon_change_workers = set()
         self._sub_scan_generation = 0
         self._active_subfolder_base: Path | None = None
         self._last_loaded_type = None
@@ -660,6 +662,132 @@ class SelectionPanel(QWidget):
                 worker.wait()
         self._character_icon_workers.clear()
 
+
+    def _change_character_icon(
+        self,
+        character_folder: Path,
+        folder_name: str,
+        year: int | None,
+        decision_id: int,
+        display_base: Path,
+    ) -> None:
+        """Move a selected image into the canonical character folder and update JSON."""
+        from PyQt6.QtCore import QStandardPaths
+        from character_icon_change import CharacterIconMoveWorker
+
+        credential = resolve_character_credential_path(character_folder)
+        if credential is None:
+            QtWidgets.QMessageBox.warning(
+                self,
+                "Cambiar icono del personaje",
+                "No se encontró una credencial JSON válida para este personaje.",
+            )
+            return
+
+        start_directory = QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.PicturesLocation
+        )
+        if not start_directory or not Path(start_directory).is_dir():
+            start_directory = str(Path.home())
+
+        source_path, _selected_filter = QtWidgets.QFileDialog.getOpenFileName(
+            self,
+            "Seleccionar imagen para mover al personaje",
+            start_directory,
+            "Imágenes (*.png *.jpg *.jpeg *.webp *.gif *.bmp)",
+        )
+        if not source_path:
+            return
+
+        source = Path(source_path).expanduser()
+        if not source.is_file():
+            QtWidgets.QMessageBox.warning(
+                self,
+                "Cambiar icono del personaje",
+                "La imagen seleccionada ya no está disponible.",
+            )
+            return
+
+        reply = QtWidgets.QMessageBox.question(
+            self,
+            "Mover imagen al personaje",
+            "La imagen seleccionada se moverá a la carpeta del personaje y "
+            "se actualizará icon_path en su credencial.\n\n"
+            f"Origen: {source}\nDestino: {character_folder}\n\n"
+            "El movimiento quedará registrado para poder deshacerlo.",
+            QtWidgets.QMessageBox.StandardButton.Yes
+            | QtWidgets.QMessageBox.StandardButton.No,
+            QtWidgets.QMessageBox.StandardButton.No,
+        )
+        if reply != QtWidgets.QMessageBox.StandardButton.Yes:
+            return
+
+        worker = CharacterIconMoveWorker(
+            source,
+            character_folder,
+            decision_id,
+            display_base,
+            self,
+        )
+        self._character_icon_change_workers.add(worker)
+        worker.completed.connect(self.character_icon_changed.emit)
+        worker.failed.connect(
+            lambda message: self.status_requested.emit(
+                "No se pudo cambiar el icono: " + str(message)
+            )
+        )
+        worker.finished.connect(
+            lambda current=worker: self._finish_character_icon_change(current)
+        )
+        self.status_requested.emit("Moviendo imagen y actualizando la credencial…")
+        worker.start()
+
+    def _finish_character_icon_change(self, worker) -> None:
+        self._character_icon_change_workers.discard(worker)
+        worker.deleteLater()
+
+    def refresh_character_icon(
+        self,
+        folder_name: str,
+        decision_id: int,
+        display_base: str | Path | None = None,
+    ) -> None:
+        """Reload one visible thumbnail after its credential JSON has changed."""
+        if self._selected_type_id() != int(decision_id):
+            return
+        base = (
+            Path(display_base)
+            if display_base is not None
+            else self._active_subfolder_base
+        )
+        if base is None:
+            return
+        decision = self.classification_registry.get_decision(int(decision_id))
+        if (
+            not decision
+            or decision.get("behaviour_second_line") != "character_metadata"
+            or not decision.get("show_character_icons", True)
+        ):
+            return
+
+        for worker in tuple(self._character_icon_workers):
+            worker.abort()
+        self._sub_scan_generation += 1
+        self._character_icon_scanner = None
+        try:
+            from character_icon_mgr import _read_character_credential_data
+            _read_character_credential_data.cache_clear()
+        except Exception:
+            pass
+
+        self._start_character_icon_scan(
+            base,
+            [str(folder_name)],
+            self._sub_scan_generation,
+            int(decision_id),
+        )
+
+
     def _on_empty_create_folder_clicked(self):
         decision = self.get_current_decision()
         if not decision or not decision.get("allow_create", False):
@@ -710,6 +838,7 @@ class SelectionPanel(QWidget):
                 icon_source_folder = None
 
         act_open_character_icon = None
+        act_change_character_icon = None
         character_icon_path = None
         is_encoded_character = (
             character_metadata_enabled
@@ -730,6 +859,12 @@ class SelectionPanel(QWidget):
                 self.loc.get("menu_open_character_icon")
             )
             act_open_character_icon.setEnabled(character_icon_path is not None)
+            act_change_character_icon = menu.addAction(
+                "Cambiar icono del personaje (mover imagen)"
+            )
+            act_change_character_icon.setEnabled(
+                icon_source_folder is not None and has_source_credential
+            )
             menu.addSeparator()
 
         galleryanuary_path = str(getattr(config, "GALLERYANUARY_PATH", "") or "").strip()
@@ -786,6 +921,17 @@ class SelectionPanel(QWidget):
                     self.loc.get("menu_open_character_icon"),
                     str(exc),
                 )
+        elif (
+            act_change_character_icon is not None
+            and action == act_change_character_icon
+        ):
+            self._change_character_icon(
+                icon_source_folder,
+                name,
+                year,
+                int(decision.get("id")),
+                base,
+            )
         elif act_galleryanuary is not None and action == act_galleryanuary:
             self._open_with_galleryanuary(target_folder)
         elif act_create is not None and action == act_create:
