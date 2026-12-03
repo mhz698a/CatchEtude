@@ -20,6 +20,9 @@ on:
       - "tests/test_character_folder_sync.py"
       - "localization.py"
       - "tests/test_decision_editor_model.py"
+      - "tests/test_decision_dispatcher.py"
+      - "tests/test_decision_manager_dialog.py"
+      - "tests/test_character_icon_mgr.py"
       - "tests/test_character_metadata.py"
       - ".github/workflows/classification-manager-tests.yml"
   pull_request:
@@ -44,6 +47,7 @@ on:
       - "classification_registry.py"
       - "decision_manager_dialog.py"
       - "tests/test_decision_editor_model.py"
+      - "tests/test_decision_dispatcher.py"
       - "tests/test_decision_manager_dialog.py"
       - "tests/test_character_metadata.py"
       - "tests/test_character_icon_mgr.py"
