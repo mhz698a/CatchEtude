@@ -590,8 +590,12 @@ class SelectionPanel(QWidget):
 
         # The primary character tree has canonical folder names. Avoid probing
         # unrelated folders there; dependent trees only map matching folder names.
+        uses_primary_source = (
+            decision_id != PRIMARY_CHARACTER_DECISION_ID
+            and decision.get("use_primary_character_icons", False)
+        )
         candidate_names = folder_names
-        if decision_id == PRIMARY_CHARACTER_DECISION_ID:
+        if decision_id == PRIMARY_CHARACTER_DECISION_ID or uses_primary_source:
             candidate_names = [
                 name for name in folder_names if is_character_folder_name(name)
             ]
@@ -693,18 +697,27 @@ class SelectionPanel(QWidget):
 
         menu = QtWidgets.QMenu(self)
         act_open = menu.addAction(self.loc.get("menu_open_folder"))
-        icon_source_base = self._character_icon_source_base(decision, base)
-        icon_source_folder = (
-            icon_source_base / name if icon_source_base is not None else None
+        character_metadata_enabled = (
+            decision.get("behaviour_second_line") == "character_metadata"
         )
-        if icon_source_folder is not None and not icon_source_folder.is_dir():
-            icon_source_folder = None
+        icon_source_folder = None
+        if character_metadata_enabled:
+            icon_source_base = self._character_icon_source_base(decision, base)
+            icon_source_folder = (
+                icon_source_base / name if icon_source_base is not None else None
+            )
+            if icon_source_folder is not None and not icon_source_folder.is_dir():
+                icon_source_folder = None
 
         act_open_character_icon = None
         character_icon_path = None
-        is_encoded_character = is_character_metadata_folder(decision, name)
+        is_encoded_character = (
+            character_metadata_enabled
+            and is_character_metadata_folder(decision, name)
+        )
         has_source_credential = (
-            icon_source_folder is not None
+            character_metadata_enabled
+            and icon_source_folder is not None
             and resolve_character_credential_path(icon_source_folder) is not None
         )
         if is_encoded_character or has_source_credential:
