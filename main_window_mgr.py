@@ -143,6 +143,8 @@ class MainWindow(QWidget):
         self._setup_settings_watcher()
 
         self._active_character_icon_undo_entry = None
+        self._metadata_icon_undo_worker = None
+        self._metadata_icon_undo_applied = False
         self.anuarysignature_sync_client = AnuarySignatureSyncClient(self)
         self.anuarysignature_sync_client.status_changed.connect(
             lambda message: self.show_status(message, 8000)
@@ -756,7 +758,32 @@ class MainWindow(QWidget):
             self.queue_panel.resume_character_scanning()
 
     def _start_undo(self, *, select_first: bool = False, show_dialog: bool = True):
-        if self.background_move_mgr.undo_in_progress:
+        if (
+            self.background_move_mgr.undo_in_progress
+            or self._metadata_icon_undo_worker is not None
+        ):
+            return
+
+        entry = self.background_move_mgr._history.get_last_move()
+        metadata = (entry or {}).get("meta") or {}
+        icon_change = metadata.get("character_icon_change")
+        if isinstance(icon_change, dict) and icon_change.get("file_moved", True) is False:
+            from character_icon_change import CharacterIconPathUndoWorker
+
+            self._undo_select_first_after_finish = select_first
+            self._active_character_icon_undo_entry = dict(entry)
+            self.queue_panel.pause_character_scanning()
+            self.btn_undo.setEnabled(False)
+            worker = CharacterIconPathUndoWorker(
+                icon_change.get("credential_path", ""),
+                icon_change.get("old_icon_path", ""),
+                self,
+            )
+            self._metadata_icon_undo_worker = worker
+            worker.completed.connect(self._on_metadata_icon_path_undo_completed)
+            worker.finished.connect(self._clear_metadata_icon_undo_worker)
+            self.show_status("Restaurando el icono anterior…", 5000)
+            worker.start()
             return
 
         self._undo_select_first_after_finish = select_first
@@ -771,6 +798,32 @@ class MainWindow(QWidget):
             else:
                 self.show_status(self.loc.get("msg_nothing_to_undo"), 5000)
 
+
+    @QtCore.pyqtSlot(bool, str)
+    def _on_metadata_icon_path_undo_completed(
+        self,
+        success: bool,
+        message: str,
+    ) -> None:
+        entry = self._active_character_icon_undo_entry
+        if success and isinstance(entry, dict):
+            if not self.background_move_mgr._history.remove_entry(entry):
+                logging.warning(
+                    "Icon path was restored, but its history entry was already absent."
+                )
+            self._metadata_icon_undo_applied = True
+        else:
+            self._active_character_icon_undo_entry = None
+
+        target = str((entry or {}).get("src") or "")
+        self._on_undo_finished(bool(success), target, str(message or ""))
+
+    def _clear_metadata_icon_undo_worker(self) -> None:
+        worker = self.sender()
+        if worker is not None:
+            if self._metadata_icon_undo_worker is worker:
+                self._metadata_icon_undo_worker = None
+            worker.deleteLater()
 
     @QtCore.pyqtSlot(object)
     def _on_character_icon_changed(self, result: dict) -> None:
@@ -797,10 +850,17 @@ class MainWindow(QWidget):
                 result["folder_name"],
                 int(result.get("year") or 0),
             )
-            self.show_status(
-                "Icono actualizado. El movimiento quedó registrado para deshacerlo.",
-                7000,
-            )
+            if result.get("file_moved", True):
+                status = (
+                    "Imagen movida a la carpeta del personaje. "
+                    "El cambio quedó registrado para deshacerlo."
+                )
+            else:
+                status = (
+                    "Imagen interna asignada sin mover el archivo. "
+                    "El cambio quedó registrado para deshacerlo."
+                )
+            self.show_status(status, 7000)
         except Exception as error:
             logging.exception("Could not finalize the character icon change")
             QtWidgets.QMessageBox.critical(
@@ -820,7 +880,10 @@ class MainWindow(QWidget):
         entry = getattr(self.background_move_mgr, "_undo_entry", None)
         self._active_character_icon_undo_entry = dict(entry) if entry else None
 
-    def _restore_character_icon_after_undo(self) -> None:
+    def _restore_character_icon_after_undo(
+        self,
+        restore_credential: bool = True,
+    ) -> None:
         entry = self._active_character_icon_undo_entry
         self._active_character_icon_undo_entry = None
         if not isinstance(entry, dict):
@@ -836,7 +899,8 @@ class MainWindow(QWidget):
         decision_id = int(change.get("decision_id") or 0)
         year = int(change.get("year") or 0)
         try:
-            restore_character_icon_path(credential_path, old_icon_path)
+            if restore_credential:
+                restore_character_icon_path(credential_path, old_icon_path)
             self.selection_panel.refresh_character_icon(
                 folder_name,
                 decision_id,
@@ -903,7 +967,11 @@ class MainWindow(QWidget):
         self.btn_undo.setEnabled(True)
 
         if success:
-            self._restore_character_icon_after_undo()
+            restore_credential = not self._metadata_icon_undo_applied
+            self._metadata_icon_undo_applied = False
+            self._restore_character_icon_after_undo(
+                restore_credential=restore_credential
+            )
             if self._undo_select_first_after_finish:
                 with self.state_manager._lock:
                     queue_list = list(self.state_manager._queue_list)
