@@ -157,7 +157,7 @@ class TestDecisionDispatcher(unittest.TestCase):
         self.assertEqual(custom["base_path"], "D:/Custom")
 
         saved = json.loads(self.config_path.read_text(encoding="utf-8"))
-        self.assertEqual(saved["schema_version"], 4)
+        self.assertEqual(saved["schema_version"], 5)
 
     def test_episode_default_declares_folder_contains_and_secondary_line(self):
         episode=ClassificationRegistry(self.config_path).get_decision(3)
