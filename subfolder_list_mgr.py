@@ -3,7 +3,7 @@ Module for managing a list of buttons for fast file movement.
 Módulo para gestionar una lista de botones para el movimiento rápido de archivos.
 """
 
-from PyQt6 import QtWidgets, QtCore
+from PyQt6 import QtWidgets, QtCore, QtGui
 from PyQt6.QtWidgets import QScroller, QScrollerProperties
 from ui_utils_mgr import load_stylesheet
 
@@ -107,6 +107,16 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
         super().__init__(parent)
         self.setWidgetResizable(True)
         self.container = QtWidgets.QWidget()
+        self._background_targets = (self.viewport(), self.container)
+        self._default_background_palettes = {
+            id(widget): QtGui.QPalette(widget.palette())
+            for widget in self._background_targets
+        }
+        self._default_background_auto_fill = {
+            id(widget): widget.autoFillBackground()
+            for widget in self._background_targets
+        }
+        self._background_color = None
         self.setMaximumHeight(430)
         self.setMinimumHeight(300)
         self.layout = QtWidgets.QVBoxLayout(self.container)
@@ -130,6 +140,30 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
         self._buttons = {} # name -> SubfolderButton
         self._empty_button = None
         
+
+    def set_background_color(self, color: str | None) -> bool:
+        """Apply a classification color to the list surface without recoloring its buttons."""
+        normalized = str(color or "").strip()
+        qcolor = QtGui.QColor(normalized) if normalized else QtGui.QColor()
+        if normalized and not qcolor.isValid():
+            return False
+
+        self._background_color = normalized or None
+        for widget in self._background_targets:
+            if qcolor.isValid():
+                palette = widget.palette()
+                palette.setColor(QtGui.QPalette.ColorRole.Base, qcolor)
+                palette.setColor(QtGui.QPalette.ColorRole.Window, qcolor)
+                widget.setPalette(palette)
+                widget.setAutoFillBackground(True)
+            else:
+                widget.setPalette(self._default_background_palettes[id(widget)])
+                widget.setAutoFillBackground(
+                    self._default_background_auto_fill[id(widget)]
+                )
+            widget.update()
+        self.viewport().update()
+        return True
 
     def clear(self):
         """Removes all buttons from the list."""
