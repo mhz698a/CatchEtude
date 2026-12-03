@@ -758,7 +758,7 @@ class SelectionPanel(QWidget):
         decision_id: int,
         display_base: str | Path | None = None,
     ) -> None:
-        """Reload one visible thumbnail after its credential JSON has changed."""
+        """Reload one visible thumbnail without cancelling the active folder scan."""
         if self._selected_type_id() != int(decision_id):
             return
         base = (
@@ -776,22 +776,34 @@ class SelectionPanel(QWidget):
         ):
             return
 
-        for worker in tuple(self._character_icon_workers):
-            worker.abort()
-        self._sub_scan_generation += 1
-        self._character_icon_scanner = None
+        source_base = self._character_icon_source_base(decision, base)
+        if source_base is None:
+            return
+        character_folders = build_character_icon_scan_folders(
+            [str(folder_name)],
+            source_base,
+        )
+        if not character_folders:
+            return
+
         try:
             from character_icon_mgr import _read_character_credential_data
             _read_character_credential_data.cache_clear()
         except Exception:
             pass
 
-        self._start_character_icon_scan(
-            base,
-            [str(folder_name)],
+        worker = CharacterIconScanWorker(
+            character_folders,
             self._sub_scan_generation,
             int(decision_id),
+            self,
         )
+        worker.icon_ready.connect(self._on_character_icon_ready)
+        worker.finished.connect(self._on_character_icon_scan_finished)
+        self._character_icon_workers.add(worker)
+        if self._character_icon_scanner is None:
+            self._character_icon_scanner = worker
+        worker.start()
 
 
     def _on_empty_create_folder_clicked(self):
