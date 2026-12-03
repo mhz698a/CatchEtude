@@ -13,76 +13,26 @@ import json
 import logging
 import threading
 from pathlib import Path
+from functools import lru_cache
 
 from PyQt6 import QtCore, QtGui
 
-from character_metadata import parse_character_folder_metadata
+from character_metadata import is_character_folder_name, parse_character_folder_metadata
 
 
 ICON_SIZE = 40
 ICON_CACHE_READ_SIZE = 96
 
 
-def resolve_character_credential_path(character_folder: str | Path) -> Path | None:
-    """Find a readable character credential, even when the folder name is noncanonical.
-
-    Character metadata classifications may point to different folder trees whose
-    directory names are not encoded in the standard character format. The
-    character_data object inside __*.json is the reliable identity check.
-    """
-    folder = Path(character_folder).expanduser()
-    if not folder.is_dir():
-        return None
-
-    metadata = parse_character_folder_metadata(folder.name)
-    character_name = str(metadata.get("name") or "").strip()
-    candidates: list[Path] = []
-
-    if character_name and character_name != "_":
-        expected = folder / f"__{character_name}__.json"
-        if expected.is_file():
-            candidates.append(expected)
-
+@lru_cache(maxsize=1024)
+def _read_character_credential_data(
+    credential_path: str,
+    modified_ns: int,
+    file_size: int,
+) -> dict | None:
+    """Cache parsed credentials by file identity; mtime/size changes invalidate it."""
     try:
-        candidates.extend(
-            path
-            for path in sorted(
-                (path for path in folder.glob("__*.json") if path.is_file()),
-                key=lambda path: path.name.casefold(),
-            )
-            if path not in candidates
-        )
-    except OSError:
-        return None
-
-    for credential_path in candidates:
-        try:
-            payload = json.loads(credential_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-            logging.debug(
-                "Could not read character credential: %s",
-                credential_path,
-                exc_info=True,
-            )
-            continue
-
-        character_data = (
-            payload.get("character_data") if isinstance(payload, dict) else None
-        )
-        if isinstance(character_data, dict):
-            return credential_path
-
-    return None
-
-
-def resolve_character_icon_path(character_folder: str | Path) -> Path | None:
-    """Resolve the icon referenced by a character credential JSON."""
-    credential_path = resolve_character_credential_path(character_folder)
-    if credential_path is None:
-        return None
-
-    try:
-        payload = json.loads(credential_path.read_text(encoding="utf-8"))
+        payload = json.loads(Path(credential_path).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         logging.debug(
             "Could not read character credential: %s",
@@ -92,8 +42,72 @@ def resolve_character_icon_path(character_folder: str | Path) -> Path | None:
         return None
 
     character_data = payload.get("character_data") if isinstance(payload, dict) else None
-    if not isinstance(character_data, dict):
+    return character_data if isinstance(character_data, dict) else None
+
+
+def _resolve_character_credential(
+    character_folder: str | Path,
+) -> tuple[Path, dict] | None:
+    """Prefer the name-derived JSON, using a directory scan only as fallback."""
+    folder = Path(character_folder).expanduser()
+    if not folder.is_dir():
         return None
+
+    metadata = parse_character_folder_metadata(folder.name)
+    character_name = str(metadata.get("name") or "").strip()
+    preferred = (
+        folder / f"__{character_name}__.json"
+        if character_name and character_name != "_"
+        else None
+    )
+
+    def read_candidate(path: Path) -> dict | None:
+        try:
+            stat = path.stat()
+            canonical_path = str(path.resolve())
+        except OSError:
+            return None
+        return _read_character_credential_data(
+            canonical_path, stat.st_mtime_ns, stat.st_size
+        )
+
+    if preferred is not None and preferred.is_file():
+        data = read_candidate(preferred)
+        if data is not None:
+            return preferred, data
+
+    # Noncanonical directory names and missing preferred JSON use the fallback.
+    try:
+        fallback_candidates = sorted(
+            (
+                path for path in folder.glob("__*.json")
+                if path.is_file() and path != preferred
+            ),
+            key=lambda path: path.name.casefold(),
+        )
+    except OSError:
+        return None
+
+    for candidate in fallback_candidates:
+        data = read_candidate(candidate)
+        if data is not None:
+            return candidate, data
+
+    return None
+
+
+def resolve_character_credential_path(character_folder: str | Path) -> Path | None:
+    """Find a credential containing character_data, regardless of folder naming."""
+    resolved = _resolve_character_credential(character_folder)
+    return resolved[0] if resolved is not None else None
+
+
+def resolve_character_icon_path(character_folder: str | Path) -> Path | None:
+    """Resolve the icon using the credential data already read into memory."""
+    resolved = _resolve_character_credential(character_folder)
+    if resolved is None:
+        return None
+    credential_path, character_data = resolved
 
     raw_icon_path = str(character_data.get("icon_path") or "").strip()
     if not raw_icon_path:
@@ -109,6 +123,25 @@ def resolve_character_icon_path(character_folder: str | Path) -> Path | None:
         return None
 
     return icon_path if icon_path.is_file() else None
+
+
+def build_character_icon_scan_folders(
+    folder_names: list[str],
+    source_base: str | Path,
+) -> list[Path]:
+    """Map visible folder names to matching directories in the selected icon source."""
+    source_root = Path(source_base)
+    result: list[Path] = []
+    for name in folder_names:
+        if not name or Path(name).name != name:
+            continue
+        source_folder = source_root / name
+        try:
+            if source_folder.is_dir():
+                result.append(source_folder)
+        except OSError:
+            continue
+    return result
 
 
 def load_character_icon_image(
