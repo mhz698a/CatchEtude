@@ -154,6 +154,7 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
         self._background_color = None
         self.setMaximumHeight(430)
         self.setMinimumHeight(300)
+        self.setMinimumWidth(330)
         self.layout = QtWidgets.QVBoxLayout(self.container)
         self.layout.setContentsMargins(0, 0, 0, 0)
         self.layout.setSpacing(2)

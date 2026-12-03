@@ -97,7 +97,7 @@ class MainWindow(QWidget):
         
         self._real_close = False
         
-        self.base_width = 860
+        self.base_width = 890
         self.base_height = 580
         self.setMinimumSize(self.base_width, self.base_height)
         
