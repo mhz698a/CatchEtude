@@ -10,6 +10,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 import config
 from classification_registry import ClassificationRegistry
 from decision_dispatcher import DecisionDispatcher
+from character_folder_sync import PRIMARY_CHARACTER_DECISION_ID
 from decision_editor_model import (
     DecisionEditorModel,
     validate_decision_configuration,
@@ -389,6 +390,10 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             self.loc.get("decision_manager_show_character_icons")
         )
         self.show_character_icons_cb.setChecked(True)
+        self.use_primary_character_icons_cb = QtWidgets.QCheckBox(
+            self.loc.get("decision_manager_use_primary_character_icons")
+        )
+        self.use_primary_character_icons_cb.setChecked(False)
         self.behavior_note = QtWidgets.QLabel(
             self.loc.get("decision_manager_behavior_note")
         )
@@ -399,6 +404,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         form.addRow("", self.allow_rename_cb)
         form.addRow("", self.allow_delete_cb)
         form.addRow("", self.show_character_icons_cb)
+        form.addRow("", self.use_primary_character_icons_cb)
         form.addRow("", self.behavior_note)
         self.editor_tabs.addTab(tab, self.loc.get("decision_manager_tab_behavior"))
 
@@ -407,6 +413,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         self.allow_rename_cb.toggled.connect(self._on_form_changed)
         self.allow_delete_cb.toggled.connect(self._on_form_changed)
         self.show_character_icons_cb.toggled.connect(self._on_form_changed)
+        self.use_primary_character_icons_cb.toggled.connect(self._on_form_changed)
 
     def _on_second_line_changed(self, *args) -> None:
         self._on_form_changed()
@@ -546,6 +553,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             self._background_color = None
             self._refresh_background_color_controls()
             self.show_character_icons_cb.setChecked(True)
+            self.use_primary_character_icons_cb.setChecked(False)
             self.handler_value.setText("—")
             self._update_editor_capabilities(None)
             self._loading_editor = False
@@ -586,6 +594,9 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         self.allow_delete_cb.setChecked(bool(decision.get("allow_delete", False)))
         self.show_character_icons_cb.setChecked(
             bool(decision.get("show_character_icons", True))
+        )
+        self.use_primary_character_icons_cb.setChecked(
+            bool(decision.get("use_primary_character_icons", False))
         )
         self._refresh_details()
         self._update_editor_capabilities(decision)
@@ -634,6 +645,24 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         )
         self.show_character_icons_cb.setVisible(character_metadata)
         self.show_character_icons_cb.setEnabled(character_metadata)
+
+        primary_decision = self.model.get_decision(
+            PRIMARY_CHARACTER_DECISION_ID
+        )
+        primary_available = bool(
+            primary_decision
+            and primary_decision.get("behaviour_second_line") == "character_metadata"
+            and primary_decision.get("handler") == "move_to_subfolder"
+            and primary_decision.get("folder_source") == "filesystem"
+        )
+        can_use_primary_icons = (
+            character_metadata
+            and decision is not None
+            and decision.get("id") != PRIMARY_CHARACTER_DECISION_ID
+            and primary_available
+        )
+        self.use_primary_character_icons_cb.setVisible(can_use_primary_icons)
+        self.use_primary_character_icons_cb.setEnabled(can_use_primary_icons)
         self.preview_button.setEnabled(is_folder or is_linear)
         self.preview_year.setEnabled(is_folder or is_linear)
 
@@ -712,6 +741,14 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             fields["show_character_icons"] = (
                 self.show_character_icons_cb.isChecked()
                 if secondary_behavior == "character_metadata" else None
+            )
+            fields["use_primary_character_icons"] = (
+                self.use_primary_character_icons_cb.isChecked()
+                if (
+                    secondary_behavior == "character_metadata"
+                    and decision.get("id") != PRIMARY_CHARACTER_DECISION_ID
+                )
+                else None
             )
             fields["allow_create"] = (
                 self.allow_create_cb.isChecked() if source == "filesystem" else False
