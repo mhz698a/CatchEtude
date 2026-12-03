@@ -678,7 +678,6 @@ class SelectionPanel(QWidget):
         display_base: Path,
     ) -> None:
         """Move a selected image into the canonical character folder and update JSON."""
-        from PyQt6.QtCore import QStandardPaths
         from character_icon_change import CharacterIconMoveWorker
         from image_picker_dialog import ImageGalleryDialog
 
@@ -691,15 +690,11 @@ class SelectionPanel(QWidget):
             )
             return
 
-        start_directory = QStandardPaths.writableLocation(
-            QStandardPaths.StandardLocation.PicturesLocation
-        )
-        if not start_directory:
-            start_directory = str(Path.home())
-
+        # Start in the selected character's own folder; the gallery worker
+        # enumerates it off the UI thread and does not recurse.
         picker = ImageGalleryDialog(
             self,
-            start_directory=start_directory,
+            start_directory=character_folder,
         )
         if picker.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return
@@ -707,13 +702,31 @@ class SelectionPanel(QWidget):
             return
 
         source = Path(picker.selected_path).expanduser()
+        source_is_internal = (
+            os.path.normcase(os.path.abspath(str(source.parent)))
+            == os.path.normcase(os.path.abspath(str(character_folder)))
+        )
+        if source_is_internal:
+            confirmation_text = (
+                "La imagen ya está dentro de la carpeta del personaje. "
+                "Se conservará el archivo y solo se actualizará icon_path.\n\n"
+                f"Imagen: {source}\nCarpeta: {character_folder}\n\n"
+                "El cambio quedará registrado para poder deshacerlo."
+            )
+            confirmation_title = "Asignar imagen interna"
+        else:
+            confirmation_text = (
+                "La imagen seleccionada se moverá a la carpeta del personaje "
+                "y se actualizará icon_path en su credencial.\n\n"
+                f"Origen: {source}\nDestino: {character_folder}\n\n"
+                "El movimiento quedará registrado para poder deshacerlo."
+            )
+            confirmation_title = "Mover imagen al personaje"
+
         reply = QtWidgets.QMessageBox.question(
             self,
-            "Mover imagen al personaje",
-            "La imagen seleccionada se moverá a la carpeta del personaje y "
-            "se actualizará icon_path en su credencial.\n\n"
-            f"Origen: {source}\nDestino: {character_folder}\n\n"
-            "El movimiento quedará registrado para poder deshacerlo.",
+            confirmation_title,
+            confirmation_text,
             QtWidgets.QMessageBox.StandardButton.Yes
             | QtWidgets.QMessageBox.StandardButton.No,
             QtWidgets.QMessageBox.StandardButton.No,
