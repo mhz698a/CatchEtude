@@ -15,6 +15,8 @@ La aplicación principal se ejecuta con PyQt6. Las funcionalidades integradas de
 ```text
 catchetude.pyw           punto de entrada y ciclo de vida de la aplicación
 main_window_mgr.py       ventana principal y acciones de usuario
+pending_scheduler_mgr.py programador diario de pendientes
+settings_dialog.pyw      ajustes generales y programación de pendientes
 action_panel_mgr.py      acciones contextuales para el archivo seleccionado
 action_toolbar.py        barra de acciones nativas
 selection_panel_mgr.py   selección y acciones contextuales de subcarpetas
@@ -42,6 +44,7 @@ Las herramientas de archivos se implementan directamente como módulos nativos d
 - **Divition SubFolder**: acción del menú contextual de subcarpetas. Ejecuta los movimientos mediante un `QThread` del proceso principal.
 - **Fast Image Viewer**: acción contextual para imágenes. Reutiliza una ventana dentro del proceso principal; si existe, migra la geometría guardada por versiones antiguas en `AppData/CatchEtude/plugins-config` y desde entonces usa `fast-image-viewer.json`.
 - **PDF Tools**: conversiones y operaciones PDF disponibles desde el menú de conversión de la bandeja y desde las acciones contextuales compatibles. Los motores pesados se importan únicamente cuando se solicita una tarea y se ejecutan en un trabajador secundario.
+- **Schedule pendings**: la programación diaria y su hora se configuran desde Settings. Cuando llega la hora, CatchEtude pregunta si debe tratar los pendientes; al elegir «No, omitir hoy», no se ejecutan y la consulta se posterga hasta el siguiente día programado. La acción manual de la bandeja sigue disponible independientemente de esta programación.
 
 La infraestructura de extensiones de terceros fue retirada: CatchEtude ya no incluye administrador, host, runner, registry, API, plantillas ni directorio de plugins. Las funcionalidades que permanecen están implementadas en los módulos nativos descritos arriba. No se eliminan configuraciones históricas del usuario; únicamente se conserva la lectura puntual de la geometría antigua del visor para migrarla al archivo propio de la función.
 
