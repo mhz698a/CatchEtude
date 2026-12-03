@@ -15,8 +15,8 @@ from typing import Callable, Optional
 from PyQt6 import QtCore, QtGui, QtWidgets
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QPushButton, QFileDialog,
-    QHBoxLayout, QVBoxLayout, QMessageBox, QStatusBar, 
-    QCheckBox, QTimeEdit, QSpinBox
+    QHBoxLayout, QVBoxLayout, QMessageBox, QStatusBar,
+    QCheckBox, QSpinBox
 )
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtCore import Qt, QTime
@@ -139,20 +139,54 @@ class MainWindow(QWidget):
         self._setup_settings_watcher()
 
     def _setup_settings_watcher(self):
-        self._settings_watcher = QtCore.QFileSystemWatcher([str(config.SETTINGS_PATH)], self)
+        watched_paths = [str(config.SETTINGS_PATH)]
+        if config.CONFIG_PATH.exists():
+            watched_paths.append(str(config.CONFIG_PATH))
+
+        self._settings_watcher = QtCore.QFileSystemWatcher(watched_paths, self)
         self._settings_watcher.fileChanged.connect(self._on_settings_file_changed)
 
     def _on_settings_file_changed(self, path):
+        if Path(path) == config.CONFIG_PATH:
+            # SettingsDialog runs in a separate process. Reload its schedule changes
+            # before the next timer tick, and restore the watch after file replacement.
+            if (
+                config.CONFIG_PATH.exists()
+                and str(config.CONFIG_PATH) not in self._settings_watcher.files()
+            ):
+                self._settings_watcher.addPath(str(config.CONFIG_PATH))
+            QtCore.QTimer.singleShot(150, self._reload_pending_schedule_config)
+            return
+
         logging.info(f"Settings file changed: {path}. Reloading...")
         config.apply_settings()
-        
-        # QFileSystemWatcher might lose the file after it's overwritten by some editors
+
+        # QFileSystemWatcher might lose the file after it's overwritten by some editors.
         if str(config.SETTINGS_PATH) not in self._settings_watcher.files():
             self._settings_watcher.addPath(str(config.SETTINGS_PATH))
 
         self.retranslate_ui()
-        # Some changes might require more specific updates
+        # Some changes might require more specific updates.
         self.selection_panel.refresh_classification_ui(force=True)
+
+    def _reload_pending_schedule_config(self):
+        try:
+            with config.CONFIG_PATH.open("r", encoding="utf-8") as stream:
+                data = json.load(stream)
+
+            self._pending_auto_run_enabled = bool(data.get("auto_run_pendings", False))
+            pending_time = QTime.fromString(
+                data.get("auto_run_pendings_time", "20:15"), "HH:mm"
+            )
+            self._pending_auto_run_time = (
+                pending_time if pending_time.isValid() else QTime(20, 15)
+            )
+        except Exception:
+            logging.exception("Failed to reload pending schedule settings")
+            # A malformed or unreadable setting must never leave automatic execution enabled.
+            self._pending_auto_run_enabled = False
+
+        self._apply_pending_schedule_state()
 
     def _build_ui(self):
         main_vbox = QVBoxLayout(self)
@@ -181,23 +215,11 @@ class MainWindow(QWidget):
         self.blur_spinbox.setToolTip("Nivel de difuminado (1-255)")
         self.blur_spinbox.valueChanged.connect(self._on_blur_level_changed)
 
-        self.chk_auto_run_pendings = QCheckBox()
-        self.chk_auto_run_pendings.setFixedHeight(25)
-        self.chk_auto_run_pendings.toggled.connect(self._on_pending_schedule_changed)
-
-        self.time_auto_run_pendings = QTimeEdit()
-        self.time_auto_run_pendings.setDisplayFormat("HH:mm")
-        self.time_auto_run_pendings.setFixedHeight(25)
-        self.time_auto_run_pendings.setFixedWidth(80)
-        self.time_auto_run_pendings.timeChanged.connect(self._on_pending_schedule_changed)
-        
         header_layout.addWidget(self.btn_lang)
         header_layout.addWidget(self.btn_undo)
         header_layout.addStretch()
         header_layout.addWidget(self.hide_secure_cb)
         header_layout.addWidget(self.blur_spinbox)
-        header_layout.addWidget(self.chk_auto_run_pendings)
-        header_layout.addWidget(self.time_auto_run_pendings)
         
         main_vbox.addLayout(header_layout)
 
@@ -254,7 +276,7 @@ class MainWindow(QWidget):
         self.retranslate_ui()
         self._update_undo_button_tooltip()
         
-        self._pending_scheduler = PendingScheduler(self._run_pendings, self)
+        self._pending_scheduler = PendingScheduler(self._on_scheduled_pendings_due, self)
         self._apply_pending_schedule_state()
         
         if hasattr(self, "_movings_minimized"):
@@ -278,22 +300,36 @@ class MainWindow(QWidget):
         self.status_bar.showMessage(text, ms)
     
     def _load_config(self):
+        data = {}
+        self._hide_secure = False
+        self._post_action_mode = "none"
+        self._movings_minimized = False
+        self._pending_auto_run_enabled = False
+        self._pending_auto_run_time = QTime(20, 15)
+
         try:
             if config.CONFIG_PATH.exists():
-                with config.CONFIG_PATH.open('r', encoding='utf-8') as f:
-                    data = json.load(f)
-                self._hide_secure = data.get("hide_secure", False)
-                self._post_action_mode = data.get("post_action_mode", "none")
-                self._movings_minimized = data.get("movings_minimized", False)
-                
-                self._pending_auto_run_enabled = data.get("auto_run_pendings", False)
-                pending_time_str = data.get("auto_run_pendings_time", "20:15")
-                self._pending_auto_run_time = QTime.fromString(pending_time_str, "HH:mm")
-                if not self._pending_auto_run_time.isValid():
-                    self._pending_auto_run_time = QTime(20, 15)
-                
+                with config.CONFIG_PATH.open("r", encoding="utf-8") as stream:
+                    data = json.load(stream)
+
+            self._hide_secure = bool(data.get("hide_secure", False))
+            self._post_action_mode = data.get("post_action_mode", "none")
+            self._movings_minimized = bool(data.get("movings_minimized", False))
+            self._pending_auto_run_enabled = bool(data.get("auto_run_pendings", False))
+
+            pending_time = QTime.fromString(
+                data.get("auto_run_pendings_time", "20:15"), "HH:mm"
+            )
+            self._pending_auto_run_time = (
+                pending_time if pending_time.isValid() else QTime(20, 15)
+            )
         except Exception:
             logging.exception("Failed to load config")
+
+        # Ensure the config file exists so SettingsDialog can update it and
+        # QFileSystemWatcher can observe changes even on a first-run installation.
+        if not config.CONFIG_PATH.exists():
+            self._save_config()
 
     def _save_config(self):
         try:
@@ -316,34 +352,13 @@ class MainWindow(QWidget):
         self._save_config()
 
     def _apply_pending_schedule_state(self):
-        if not hasattr(self, "chk_auto_run_pendings") or not hasattr(self, "time_auto_run_pendings"):
+        if self._pending_scheduler is None:
             return
 
-        self.chk_auto_run_pendings.blockSignals(True)
-        self.time_auto_run_pendings.blockSignals(True)
-
-        self.chk_auto_run_pendings.setChecked(self._pending_auto_run_enabled)
-        self.time_auto_run_pendings.setTime(self._pending_auto_run_time)
-
-        self.chk_auto_run_pendings.blockSignals(False)
-        self.time_auto_run_pendings.blockSignals(False)
-
-        if self._pending_scheduler is not None:
-            self._pending_scheduler.configure(
-                self.chk_auto_run_pendings.isChecked(),
-                self.time_auto_run_pendings.time(),
-            )
-
-    def _on_pending_schedule_changed(self, *args):
-        self._pending_auto_run_enabled = self.chk_auto_run_pendings.isChecked()
-        self._pending_auto_run_time = self.time_auto_run_pendings.time()
-        self._save_config()
-
-        if self._pending_scheduler is not None:
-            self._pending_scheduler.configure(
-                self._pending_auto_run_enabled,
-                self._pending_auto_run_time,
-            )
+        self._pending_scheduler.configure(
+            self._pending_auto_run_enabled,
+            self._pending_auto_run_time,
+        )
 
     def _on_secure_changed(self, state):
         self._hide_secure = (state == Qt.CheckState.Checked.value or state is True)
@@ -654,7 +669,6 @@ class MainWindow(QWidget):
 
     def retranslate_ui(self):
         self.hide_secure_cb.setText(self.loc.get("btn_secure"))
-        self.chk_auto_run_pendings.setText("Shedule Pendings")
         self.btn_undo.setText(self.loc.get("btn_history"))
         self.btn_lang.setText(self.loc.get("lang_toggle"))
         self.selection_panel.retranslate_ui()
@@ -1176,6 +1190,34 @@ class MainWindow(QWidget):
     def _on_order_pending_clicked(self):
         folder = QFileDialog.getExistingDirectory(self, "Select Folder to Process", str(config.DOWNLOADS))
         if folder: self._process_pending_folder(Path(folder))
+
+    def _on_scheduled_pendings_due(self):
+        if self._closing or not self._pending_auto_run_enabled:
+            return
+
+        self.raise_()
+        self.activateWindow()
+
+        prompt = QtWidgets.QMessageBox(self)
+        prompt.setIcon(QtWidgets.QMessageBox.Icon.Question)
+        prompt.setWindowTitle(self.loc.get("pending_schedule_prompt_title"))
+        prompt.setText(self.loc.get("pending_schedule_prompt"))
+
+        run_button = prompt.addButton(
+            self.loc.get("pending_schedule_yes"),
+            QtWidgets.QMessageBox.ButtonRole.AcceptRole,
+        )
+        skip_button = prompt.addButton(
+            self.loc.get("pending_schedule_skip"),
+            QtWidgets.QMessageBox.ButtonRole.RejectRole,
+        )
+        prompt.setDefaultButton(skip_button)
+        prompt.exec()
+
+        if prompt.clickedButton() is run_button:
+            self._run_pendings()
+        else:
+            self.show_status(self.loc.get("pending_schedule_skipped"), 8000)
 
     def _run_pendings(self):
         CREATE_NO_WINDOW = 0x08000000
