@@ -702,10 +702,15 @@ class SelectionPanel(QWidget):
             return
 
         source = Path(picker.selected_path).expanduser()
-        source_is_internal = (
-            os.path.normcase(os.path.abspath(str(source.parent)))
-            == os.path.normcase(os.path.abspath(str(character_folder)))
-        )
+        source_path = os.path.normcase(os.path.abspath(str(source)))
+        character_root = os.path.normcase(os.path.abspath(str(character_folder)))
+        try:
+            source_is_internal = (
+                os.path.commonpath((source_path, character_root))
+                == character_root
+            )
+        except ValueError:
+            source_is_internal = False
         if source_is_internal:
             confirmation_text = (
                 "La imagen ya está dentro de la carpeta del personaje. "
