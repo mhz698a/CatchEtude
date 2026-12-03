@@ -659,3 +659,302 @@ class SelectionPanel(QWidget):
             act_delete = menu.addAction(self.loc.get("menu_delete_folder"))
 
         menu.addSeparator()
+        act_move_open_file = menu.addAction(self.loc.get("menu_move_and_open_file"))
+        act_move_open_folder = menu.addAction(self.loc.get("menu_move_and_open_folder"))
+        act_move_all_open_folder = menu.addAction(self.loc.get("menu_move_all_and_open_folder"))
+        menu.addSeparator()
+        act_hide_temporal = menu.addAction(self.loc.get("menu_hide_temporal"))
+        menu.addSeparator()
+        act_move_and_secure = menu.addAction(self.loc.get("menu_move_and_active_secure"))
+        menu.addSeparator()
+        act_properties = menu.addAction(self.loc.get("menu_properties"))
+        act_undo = menu.addAction(self.loc.get("tray_undo"))
+        action = menu.exec(pos)
+
+        if action == act_open:
+            os.startfile(target_folder)
+        elif act_galleryanuary is not None and action == act_galleryanuary:
+            self._open_with_galleryanuary(target_folder)
+        elif act_create is not None and action == act_create:
+            self._handle_create_folder(base)
+        elif action == act_move_all:
+            self.move_all_in_folder_clicked.emit(name)
+        elif action == act_copy_to_folder:
+            self.copy_to_subfolder_clicked.emit(str(target_folder))
+        elif action == act_divide:
+            from divition_subfolder import divide_subfolder
+            divide_subfolder(target_folder, self.window())
+        elif act_rename is not None and action == act_rename:
+            self._handle_rename_folder(target_folder)
+        elif act_sync_characters is not None and action == act_sync_characters:
+            self._synchronize_character_folder(
+                name, year, decision["id"], base
+            )
+        elif act_delete is not None and action == act_delete:
+            self._handle_delete_folder(target_folder)
+        elif action == act_move_open_file:
+            self.move_and_open_file_clicked.emit(name)
+        elif action == act_move_open_folder:
+            self.move_and_open_folder_clicked.emit(name)
+        elif action == act_move_all_open_folder:
+            self.move_all_and_open_folder_clicked.emit(name)
+        elif action == act_hide_temporal:
+            self.hide_temporal_clicked.emit()
+        elif action == act_move_and_secure:
+            self.move_and_enable_secure_clicked.emit(name)
+        elif action == act_properties:
+            self._show_folder_properties(target_folder, name)
+        elif action == act_undo:
+            self.undo_clicked.emit()
+        else:
+            return
+
+    def _open_with_galleryanuary(self, target_folder: Path):
+        configured_path = str(getattr(config, "GALLERYANUARY_PATH", "") or "").strip()
+        if not configured_path:
+            return
+
+        executable = Path(os.path.expandvars(configured_path)).expanduser()
+        if not executable.is_file():
+            QtWidgets.QMessageBox.warning(
+                self,
+                "GalleryAnuary",
+                f"No se encontró el ejecutable o script configurado:\\n{executable}",
+            )
+            return
+
+        command = [str(executable), str(target_folder.resolve())]
+        if executable.suffix.lower() in {".py", ".pyw"}:
+            command.insert(0, sys.executable)
+
+        try:
+            subprocess.Popen(command, cwd=str(executable.parent), close_fds=True)
+        except Exception as exc:
+            logging.exception("Error opening folder with GalleryAnuary")
+            QtWidgets.QMessageBox.critical(
+                self,
+                "GalleryAnuary",
+                f"No se pudo iniciar GalleryAnuary:\\n{exc}",
+            )
+
+
+    def _show_folder_properties(self, target_folder: Path, name: str):
+        from folder_properties_dialog import FolderPropertiesDialog
+        decision = self.get_current_decision() or {}
+        secondary = decision.get("behaviour_second_line")
+        year = self.list_year.current_year()
+        overworld_year = year if secondary == "overworld_metadata" else None
+        char_entry = None
+        if secondary == "character_metadata" and hasattr(self.window(), "queue_panel"):
+            target_path = os.path.normcase(os.path.abspath(str(target_folder)))
+            for character in self.window().queue_panel.get_characters():
+                character_path = os.path.normcase(
+                    os.path.abspath(str(character.path))
+                )
+                if character_path == target_path:
+                    char_entry = character
+                    break
+        dialog = FolderPropertiesDialog(target_folder,char_entry=char_entry,parent=self,loc=self.loc,overworld_year=overworld_year)
+        dialog.exec()
+    def _is_folder_empty(self, path: Path) -> bool:
+        try:
+            with os.scandir(path) as it:
+                for entry in it:
+                    if entry.name.lower() not in ('desktop.ini', 'thumbs.db'):
+                        return False
+            return True
+        except Exception:
+            return False
+
+
+    def _handle_create_folder(self, base_path: Path):
+        name, ok = QtWidgets.QInputDialog.getText(
+            self, self.loc.get("dlg_create_title"), self.loc.get("dlg_create_label")
+        )
+        if ok and name:            
+            new_path = base_path / name
+            try:
+                new_path.mkdir(parents=True, exist_ok=True)
+                self.refresh_classification_ui(force=True)
+                self.folder_structure_changed.emit()
+            except Exception:
+                logging.exception(f"Failed to create folder: {new_path}")
+
+    def _show_character_folder_sync_report(self, report):
+        message = self.loc.get("status_character_folder_sync").format(
+            created=len(report.created),
+            renamed=len(report.renamed),
+            existing=len(report.existing),
+            failed=report.failed_count,
+        )
+        for detail in report.conflicts + report.errors:
+            logging.warning("Character folder synchronization issue: %s", detail)
+        self.status_requested.emit(message)
+
+    def _synchronize_character_folder(
+        self, folder_name: str, year: int | None, source_decision_id: int,
+        source_base: Path,
+    ):
+        if year is None:
+            self.status_requested.emit(
+                self.loc.get("status_character_folder_sync_requires_year")
+            )
+            return
+
+        try:
+            report = sync_character_folder_to_others(
+                self.classification_registry,
+                self.decision_dispatcher,
+                year,
+                folder_name,
+                source_decision_id,
+                source_base,
+            )
+        except (OSError, ValueError) as exc:
+            logging.exception("Could not synchronize character folder %s", folder_name)
+            self.status_requested.emit(
+                self.loc.get("status_character_folder_sync_failed").format(error=exc)
+            )
+            return
+
+        self._show_character_folder_sync_report(report)
+        self.refresh_classification_ui(force=True)
+        self.folder_structure_changed.emit()
+
+    def _handle_rename_folder(self, folder_path: Path):
+        name, ok = QtWidgets.QInputDialog.getText(
+            self, self.loc.get("dlg_rename_title"), self.loc.get("dlg_rename_label"),
+            text=folder_path.name
+        )
+        if not ok or not name:
+            return
+
+        decision = self.get_current_decision() or {}
+        # Only folders that already follow the character naming convention
+        # propagate their rename. Generic folders still keep their metadata
+        # second line but do not participate in character synchronization.
+        is_character_folder = is_character_metadata_folder(
+            decision, folder_path.name
+        )
+        year = self.list_year.current_year() if is_character_folder else None
+        if is_character_folder:
+            try:
+                name = validate_character_folder_name(name)
+            except ValueError:
+                self.status_requested.emit(
+                    self.loc.get("status_character_folder_sync_invalid_name")
+                )
+                return
+            if year is None:
+                self.status_requested.emit(
+                    self.loc.get("status_character_folder_sync_requires_year")
+                )
+                return
+
+        old_name = folder_path.name
+        if name == old_name:
+            return
+
+        new_path = folder_path.parent / name
+        try:
+            folder_path.rename(new_path)
+        except Exception as exc:
+            logging.exception("Failed to rename folder: %s -> %s", folder_path, new_path)
+            self.status_requested.emit(
+                self.loc.get("status_character_folder_rename_failed").format(error=exc)
+            )
+            return
+
+        if is_character_folder:
+            try:
+                report = sync_renamed_character_folder(
+                    self.classification_registry,
+                    self.decision_dispatcher,
+                    year,
+                    old_name,
+                    name,
+                    decision["id"],
+                    folder_path.parent,
+                )
+                self._show_character_folder_sync_report(report)
+            except Exception as exc:
+                logging.exception("Folder was renamed but synchronization failed: %s", new_path)
+                self.status_requested.emit(
+                    self.loc.get("status_character_folder_sync_failed").format(error=exc)
+                )
+
+        self.refresh_classification_ui(force=True)
+        self.folder_structure_changed.emit()
+
+    def _handle_delete_folder(self, folder_path: Path):
+        res = QtWidgets.QMessageBox.question(
+            self, self.loc.get("dlg_delete_title"), self.loc.get("dlg_delete_confirm"),
+            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No
+        )
+        if res == QtWidgets.QMessageBox.StandardButton.Yes:
+            try:
+                if delete_to_recycle_bin(folder_path):
+                    self.refresh_classification_ui(force=True)
+                else:
+                    # Fallback to shutil if recycle bin fails for some reason
+                    shutil.rmtree(folder_path)
+                    self.refresh_classification_ui(force=True)
+                self.folder_structure_changed.emit()
+            except Exception:
+                logging.exception(f"Failed to delete folder: {folder_path}")
+
+    def set_keep_mode(self, enabled: bool):
+        self.list_type.setEnabled(not enabled)
+        if enabled:
+            self.list_year.setEnabled(False)
+            self.list_sub.setEnabled(False)
+        else:
+            self.refresh_classification_ui()
+
+
+    def _type_icon_for(self, decision: dict) -> QIcon:
+        icon_name = decision.get("icon")
+        if icon_name:
+            path = Path(config.APP_DIR) / "assets" / str(icon_name)
+            if path.is_file():
+                return QIcon(str(path))
+        return self._app_icon
+
+    def _fill_type_list(self, selected_type_id: int | None = None):
+        active = self.classification_registry.get_active_decisions()
+        active_ids = {d["id"] for d in active}
+        if selected_type_id is None and self.list_type.currentRow() >= 0:
+            selected_type_id = self._selected_type_id()
+        if selected_type_id is None:
+            selected_type_id = active[0]["id"] if active else 0
+        if selected_type_id not in active_ids and selected_type_id != 0:
+            selected_type_id = active[0]["id"] if active else 0
+
+        recent_path = Path(config.APP_DIR) / "assets" / "recently.png"
+        recent_icon = QIcon(str(recent_path)) if recent_path.is_file() else self._app_icon
+        self.list_type.blockSignals(True)
+        self.list_type.clear()
+        recent = QListWidgetItem(recent_icon, "")
+        recent.setData(QtCore.Qt.ItemDataRole.UserRole, 0)
+        recent.setToolTip(self.loc.get("btn_recently"))
+        self.list_type.addItem(recent)
+
+        selected_row = 0 if selected_type_id == 0 else None
+        for decision in active:
+            type_id = decision["id"]
+            label = self.classification_registry.get_decision_name(decision,self.loc.current_lang(),self.loc)
+            item = QListWidgetItem(self._type_icon_for(decision), "")
+            item.setData(QtCore.Qt.ItemDataRole.UserRole, type_id)
+            item.setToolTip(label)
+            self.list_type.addItem(item)
+            if type_id == selected_type_id:
+                selected_row = self.list_type.count()-1
+
+        if selected_row is None:
+            selected_row = 1 if self.list_type.count()>1 else 0
+        self.list_type.setCurrentRow(selected_row)
+        if selected_type_id in active_ids:
+            self._last_non_recent_type_id = selected_type_id
+        elif getattr(self, "_last_non_recent_type_id", None) not in active_ids:
+            self._last_non_recent_type_id = active[0]["id"] if active else None
+        self.list_type.blockSignals(False)
