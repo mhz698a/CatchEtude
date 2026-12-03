@@ -145,16 +145,35 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         self.name_edit.setMaxLength(120)
         self.icon_combo = QtWidgets.QComboBox()
         self._populate_icon_combo()
+        self._background_color: str | None = None
+        self.background_color_button = QtWidgets.QPushButton()
+        self.background_color_button.clicked.connect(self._choose_background_color)
+        self.background_color_clear_button = QtWidgets.QPushButton(
+            self.loc.get("decision_manager_clear_color")
+        )
+        self.background_color_clear_button.clicked.connect(
+            self._clear_background_color
+        )
+        color_controls = QtWidgets.QWidget()
+        color_row = QtWidgets.QHBoxLayout(color_controls)
+        color_row.setContentsMargins(0, 0, 0, 0)
+        color_row.setSpacing(6)
+        color_row.addWidget(self.background_color_button, 1)
+        color_row.addWidget(self.background_color_clear_button)
         self.handler_value = QtWidgets.QLabel("—")
         self.handler_note = QtWidgets.QLabel()
         self.handler_note.setWordWrap(True)
         form.addRow(self.loc.get("decision_manager_name"), self.name_edit)
         form.addRow(self.loc.get("decision_manager_icon"), self.icon_combo)
+        form.addRow(
+            self.loc.get("decision_manager_background_color"), color_controls
+        )
         form.addRow(self.loc.get("decision_manager_handler"), self.handler_value)
         form.addRow("", self.handler_note)
         self.editor_tabs.addTab(tab, self.loc.get("decision_manager_tab_general"))
         self.name_edit.textChanged.connect(self._on_form_changed)
         self.icon_combo.currentIndexChanged.connect(self._on_form_changed)
+        self._refresh_background_color_controls()
 
     def _populate_icon_combo(self) -> None:
         self.icon_combo.clear()
@@ -165,6 +184,48 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         for asset in sorted(assets_dir.iterdir(), key=lambda path: path.name.casefold()):
             if asset.is_file() and asset.suffix.lower() in {".png", ".ico"}:
                 self.icon_combo.addItem(QtGui.QIcon(str(asset)), asset.stem, asset.name)
+
+    def _refresh_background_color_controls(self) -> None:
+        color_text = self._background_color or ""
+        if color_text:
+            color = QtGui.QColor(color_text)
+            foreground = "#000000" if color.lightness() >= 128 else "#FFFFFF"
+            self.background_color_button.setText(color_text.upper())
+            self.background_color_button.setStyleSheet(
+                "QPushButton {"
+                f"background-color: {color.name()}; color: {foreground};"
+                "border: 1px solid palette(mid); padding: 5px 12px;}"
+            )
+        else:
+            self.background_color_button.setText(
+                self.loc.get("decision_manager_choose_color")
+            )
+            self.background_color_button.setStyleSheet("")
+        self.background_color_clear_button.setEnabled(bool(color_text))
+
+    def _choose_background_color(self) -> None:
+        initial = (
+            QtGui.QColor(self._background_color)
+            if self._background_color
+            else self.palette().color(QtGui.QPalette.ColorRole.Base)
+        )
+        selected = QtWidgets.QColorDialog.getColor(
+            initial,
+            self,
+            self.loc.get("decision_manager_background_color"),
+        )
+        if not selected.isValid():
+            return
+        self._background_color = selected.name(QtGui.QColor.NameFormat.HexRgb).upper()
+        self._refresh_background_color_controls()
+        self._on_form_changed()
+
+    def _clear_background_color(self) -> None:
+        if self._background_color is None:
+            return
+        self._background_color = None
+        self._refresh_background_color_controls()
+        self._on_form_changed()
 
     def _add_variable_menu(
         self,
@@ -470,12 +531,16 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         self._current_editor_id = decision.get("id") if decision else None
         if decision is None:
             self.name_edit.clear()
+            self._background_color = None
+            self._refresh_background_color_controls()
             self.handler_value.setText("—")
             self._update_editor_capabilities(None)
             self._loading_editor = False
             return
 
         self.name_edit.setText(self._decision_name(decision))
+        self._background_color = str(decision.get("background_color") or "").strip() or None
+        self._refresh_background_color_controls()
         icon_name = str(decision.get("icon") or "")
         icon_index = self.icon_combo.findData(icon_name)
         if icon_index < 0 and icon_name:
@@ -529,6 +594,10 @@ class DecisionManagerDialog(QtWidgets.QDialog):
 
         self.name_edit.setEnabled(decision is not None)
         self.icon_combo.setEnabled(decision is not None)
+        self.background_color_button.setEnabled(decision is not None)
+        self.background_color_clear_button.setEnabled(
+            decision is not None and bool(self._background_color)
+        )
         self.year_mode_combo.setEnabled(is_folder)
         self.base_path_edit.setEnabled(is_folder or is_linear)
         self.folder_source_combo.setEnabled(is_folder)
@@ -589,6 +658,9 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         icon = self.icon_combo.currentData() or None
         if icon != (decision.get("icon") or None):
             fields["icon"] = icon
+        background_color = self._background_color or None
+        if background_color != (decision.get("background_color") or None):
+            fields["background_color"] = background_color
         if handler == "keep":
             return fields
 
