@@ -1,8 +1,12 @@
 from pathlib import Path
 
-from PyQt6 import QtGui
+import os
 
-from image_picker_dialog import ImageGalleryWorker
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PyQt6 import QtGui, QtWidgets
+
+from image_picker_dialog import ImageGalleryDialog, ImageGalleryWorker
 
 
 def test_image_gallery_worker_loads_thumbnails_without_recursing(tmp_path):
@@ -28,3 +32,19 @@ def test_image_gallery_worker_loads_thumbnails_without_recursing(tmp_path):
     assert nested_image.resolve() not in paths
     image_items = [item for item in found if not item[2]]
     assert image_items and not image_items[0][3].isNull()
+
+
+
+def test_image_gallery_opens_in_the_requested_character_folder(tmp_path):
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    character_folder = tmp_path / "2025" / "22. album" / "Demo"
+    character_folder.mkdir(parents=True)
+
+    dialog = ImageGalleryDialog(start_directory=character_folder)
+    try:
+        assert dialog.current_directory == Path(os.path.abspath(character_folder))
+    finally:
+        dialog.reject()
+        for worker in tuple(dialog._workers):
+            worker.wait(3000)
+        app.processEvents()
