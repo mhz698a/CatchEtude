@@ -54,6 +54,16 @@ class TestPendingScheduler(unittest.TestCase):
         self.assertEqual(callback_threads, [current_thread])
         scheduler._timer.stop()
 
+    def test_main_window_does_not_discard_scheduler_reference_after_build(self):
+        main_window_path = Path(__file__).resolve().parents[1] / "main_window_mgr.py"
+        source = main_window_path.read_text(encoding="utf-8")
+
+        self.assertIn(
+            "self._pending_scheduler = PendingScheduler(",
+            source,
+        )
+        self.assertNotIn("self._pending_scheduler = None", source)
+
 
 class TestPendingScheduleSettingsDialog(unittest.TestCase):
     @classmethod
