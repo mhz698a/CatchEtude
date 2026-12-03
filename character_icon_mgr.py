@@ -17,7 +17,7 @@ from functools import lru_cache
 
 from PyQt6 import QtCore, QtGui
 
-from character_metadata import is_character_folder_name, parse_character_folder_metadata
+from character_metadata import parse_character_folder_metadata
 
 
 ICON_SIZE = 40
