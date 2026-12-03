@@ -227,6 +227,7 @@ class SelectionPanel(QWidget):
         return f'{recent["name"]} — {classification}'
     def _populate_recent_subfolders(self):
         """Display the MRU folders directly in the subfolder list."""
+        self.list_sub.set_background_color(None)
         self._cancel_subfolder_scans()
         self._last_loaded_type = None
         self._last_loaded_year = None
@@ -324,6 +325,9 @@ class SelectionPanel(QWidget):
 
     def refresh_classification_ui(self, force=False):
         decision = self.get_current_decision()
+        self.list_sub.set_background_color(
+            decision.get("background_color") if decision else None
+        )
         if decision is None:
             self.list_sub.clear()
             self.list_sub.setEnabled(False)
