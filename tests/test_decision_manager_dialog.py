@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 
 from classification_registry import ClassificationRegistry
 from decision_manager_dialog import DecisionManagerDialog
@@ -66,6 +66,31 @@ class TestDecisionManagerDialog(unittest.TestCase):
         saved = next(item for item in stored["decisions"] if item["id"] == 3)
         self.assertEqual(saved["name"]["es"], "Series")
         self.assertEqual(saved["behaviour_second_line"], "last_file")
+
+    def test_background_color_is_chosen_and_persisted(self):
+        self.dialog.list_widget.setCurrentRow(self._row_for_id(2))
+        selected = QtGui.QColor("#336699")
+        with patch.object(QtWidgets.QColorDialog, "getColor", return_value=selected):
+            self.dialog.background_color_button.click()
+
+        self.assertEqual(self.dialog._background_color, "#336699")
+        self.dialog._save()
+        updated = self.registry.get_decision(2)
+        self.assertEqual(updated["background_color"], "#336699")
+        stored = json.loads(self.config_path.read_text(encoding="utf-8"))
+        saved = next(item for item in stored["decisions"] if item["id"] == 2)
+        self.assertEqual(saved["background_color"], "#336699")
+
+    def test_background_color_can_be_cleared_from_manager(self):
+        self.dialog.list_widget.setCurrentRow(self._row_for_id(2))
+        selected = QtGui.QColor("#336699")
+        with patch.object(QtWidgets.QColorDialog, "getColor", return_value=selected):
+            self.dialog.background_color_button.click()
+        self.dialog.background_color_clear_button.click()
+        self.assertIsNone(self.dialog._background_color)
+
+        self.dialog._save()
+        self.assertNotIn("background_color", self.registry.get_decision(2))
 
     def test_path_preview_does_not_create_directories(self):
         self.dialog.list_widget.setCurrentRow(self._row_for_id(3))
