@@ -751,7 +751,11 @@ class SelectionPanel(QWidget):
         worker.finished.connect(
             lambda current=worker: self._finish_character_icon_change(current)
         )
-        self.status_requested.emit("Moviendo imagen y actualizando la credencial…")
+        self.status_requested.emit(
+            "Asignando imagen interna…"
+            if source_is_internal
+            else "Moviendo imagen y actualizando la credencial…"
+        )
         worker.start()
 
     def _finish_character_icon_change(self, worker) -> None:
