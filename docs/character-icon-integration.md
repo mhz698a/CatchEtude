@@ -10,9 +10,7 @@ El JSON se actualiza mediante escritura temporal y reemplazo atómico. La propie
 
 ## Historial de deshacer
 
-La operación se registra en el historial de movimientos e incluye el archivo de origen, el destino y el valor anterior de icon_path. Al deshacer:
-- se devuelve el archivo a su ubicación original mediante el flujo de deshacer existente;
-- se restaura el valor anterior de icon_path;
+La operación se registra en el historial e incluye la ruta de la imagen y el valor anterior de icon_path. Si la imagen ya estaba dentro de la carpeta del personaje, no se mueve ni se renombra y el deshacer restaura solo icon_path en un worker. Si venía de otra carpeta, se devuelve a su ubicación original mediante el flujo de deshacer existente y se restaura icon_path.
 - se refresca la miniatura de la clasificación activa;
 - se notifica el estado restaurado a AnuarySignature.
 
