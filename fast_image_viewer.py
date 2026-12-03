@@ -1,27 +1,11 @@
-# /// catch-etude-plugin
-# [plugin]
-# id = "catchetude.fast-image-viewer"
-# name = "Fast Image Viewer"
-# version = "1.0.0"
-# api_version = 1
-# capabilities = ["ui_action"]
-# events = []
-#
-# [[action_buttons]]
-# id = "btn_fast_image_viewer"
-# label = "View"
-# command = "view_image"
-# file_extensions = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".svg"]
-# /// end catch-etude-plugin
-
 """
-Fast Image Viewer Plugin for CatchEtude.
-Displays an interactive image viewer window with scroll zoom, slider control, and saved window geometry.
+Native Fast Image Viewer for CatchEtude.
+Displays images in the current application process with zoom and saved window geometry.
 """
 
 import json
 import os
-import sys
+import shutil
 from pathlib import Path
 
 from PyQt6 import QtCore, QtGui, QtWidgets
@@ -42,9 +26,8 @@ from PyQt6.QtWidgets import (
 class FastImageViewerWindow(QMainWindow):
     """Interactive Image Viewer Window with zoom slider and wheel controls."""
 
-    def __init__(self, plugin_id: str):
-        super().__init__()
-        self.plugin_id = plugin_id
+    def __init__(self, parent=None):
+        super().__init__(parent)
         self.config_file = self._get_config_path()
 
         self.zoom_level = 100  # percentage
@@ -55,10 +38,22 @@ class FastImageViewerWindow(QMainWindow):
         self._load_window_settings()
 
     def _get_config_path(self) -> Path:
-        appdata = Path(os.getenv("APPDATA", Path.home()))
-        config_dir = appdata / "CatchEtude" / "plugins-config"
+        """Use a feature-owned settings file and migrate existing viewer geometry."""
+        appdata = Path(os.getenv("APPDATA", Path.home() / "AppData" / "Roaming"))
+        config_dir = appdata / "CatchEtude"
         config_dir.mkdir(parents=True, exist_ok=True)
-        return config_dir / f"{self.plugin_id}.json"
+        config_file = config_dir / "fast-image-viewer.json"
+
+        legacy_file = (
+            config_dir / "plugins-config" / "catchetude.fast-image-viewer.json"
+        )
+        if not config_file.exists() and legacy_file.is_file():
+            try:
+                shutil.copy2(legacy_file, config_file)
+            except OSError:
+                # The viewer can still use defaults when legacy settings cannot be copied.
+                pass
+        return config_file
 
     def _build_ui(self):
         self.setWindowTitle("Fast Image Viewer")
@@ -216,6 +211,12 @@ class FastImageViewerWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._save_window_settings()
+        # The window is reused after closing, but a hidden viewer must not keep
+        # a potentially large decoded image resident in memory.
+        self.scene.clear()
+        self.pixmap_item = None
+        self.lbl_info.setText("No image loaded")
+        self.setWindowTitle("Fast Image Viewer")
         super().closeEvent(event)
 
     def resizeEvent(self, event):
@@ -224,38 +225,32 @@ class FastImageViewerWindow(QMainWindow):
         super().resizeEvent(event)
 
 
-viewer_window = None
+SUPPORTED_IMAGE_EXTENSIONS = {
+    ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp",
+    ".tif", ".tiff", ".svg",
+}
+
+_viewer_window: FastImageViewerWindow | None = None
 
 
-def run_plugin(ctx):
-    ctx.log("INFO", "Fast Image Viewer plugin initialized.")
+def open_image_viewer(file_path: Path | str, parent=None):
+    """Open or reuse the single native image viewer window."""
+    global _viewer_window
 
-    def on_view_image(args):
-        global viewer_window
-        paths = (args or {}).get("paths", [])
-        if not paths:
-            ctx.log("WARNING", "No paths provided for view_image command.")
-            return
+    path = Path(file_path)
+    if not path.is_file():
+        QtWidgets.QMessageBox.warning(
+            parent,
+            "Fast Image Viewer",
+            f"No se encontró el archivo de imagen:\n{path}",
+        )
+        return None
 
-        file_path = Path(paths[0])
-        ctx.log("INFO", f"Opening Fast Image Viewer for {file_path}")
+    if _viewer_window is None:
+        _viewer_window = FastImageViewerWindow(parent)
 
-        if viewer_window is None or not viewer_window.isVisible():
-            viewer_window = FastImageViewerWindow(ctx.plugin_id)
-
-        viewer_window.load_image(file_path)
-        viewer_window.show()
-        viewer_window.raise_()
-        viewer_window.activateWindow()
-
-    ctx.on_command("view_image", on_view_image)
-
-    def on_stop():
-        global viewer_window
-        if viewer_window is not None:
-            viewer_window.close()
-            viewer_window = None
-        ctx.log("INFO", "Fast Image Viewer plugin stopping.")
-
-    ctx.on_stop(on_stop)
-    ctx.emit_ready()
+    _viewer_window.load_image(path)
+    _viewer_window.show()
+    _viewer_window.raise_()
+    _viewer_window.activateWindow()
+    return _viewer_window

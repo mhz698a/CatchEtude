@@ -8,8 +8,8 @@ from drag_label_widget import DragLabel
 
 class ActionToolBar(QToolBar):
     """
-    Barra de herramientas superior con acciones principales y acciones dinámicas de plugins.
-    Las acciones dinámicas se registran como QAction para que QToolBar gestione sus botones.
+    Barra de herramientas superior con acciones principales y acciones nativas de archivo.
+    Las acciones de funcionalidades integradas se registran como QAction para que QToolBar gestione sus botones.
     """
     reload_clicked = QtCore.pyqtSignal()
     open_clicked = QtCore.pyqtSignal()
@@ -20,8 +20,8 @@ class ActionToolBar(QToolBar):
     def __init__(self, parent=None):
         super().__init__("Action ToolBar", parent)
         self.loc = LocalizationManager()
-        self._dynamic_actions: list[QtGui.QAction] = []
-        self._dynamic_separator: QtGui.QAction | None = None
+        self._feature_actions: list[QtGui.QAction] = []
+        self._feature_separator: QtGui.QAction | None = None
         self._build_ui()
 
     def _build_ui(self):
@@ -56,32 +56,32 @@ class ActionToolBar(QToolBar):
         self.action_edit_metadata.triggered.connect(self.edit_metadata_clicked.emit)
         self.action_edit_metadata.setVisible(False)
 
-    def clear_dynamic_actions(self):
-        """Remove plugin actions and their optional menus from the toolbar."""
-        for action in self._dynamic_actions:
+    def clear_feature_actions(self):
+        """Remove native file-feature actions and their optional menus from the toolbar."""
+        for action in self._feature_actions:
             menu = action.menu()
             if menu is not None:
                 action.setMenu(None)
                 menu.deleteLater()
             self.removeAction(action)
             action.deleteLater()
-        self._dynamic_actions.clear()
+        self._feature_actions.clear()
 
-        if self._dynamic_separator is not None:
-            self.removeAction(self._dynamic_separator)
-            self._dynamic_separator.deleteLater()
-            self._dynamic_separator = None
+        if self._feature_separator is not None:
+            self.removeAction(self._feature_separator)
+            self._feature_separator.deleteLater()
+            self._feature_separator = None
 
-    def add_dynamic_action(self, text: str) -> QtGui.QAction:
-        """Append a plugin QAction to this toolbar and return it for configuration."""
-        if not self._dynamic_actions:
-            self._dynamic_separator = self.addSeparator()
+    def add_feature_action(self, text: str) -> QtGui.QAction:
+        """Append a native file-feature QAction to this toolbar and return it for configuration."""
+        if not self._feature_actions:
+            self._feature_separator = self.addSeparator()
         action = self.addAction(text)
-        action.setProperty("catchEtudeDynamicAction", True)
-        self._dynamic_actions.append(action)
+        action.setProperty("catchEtudeFeatureAction", True)
+        self._feature_actions.append(action)
         return action
 
-    def set_dynamic_action_menu(self, action: QtGui.QAction, menu: QtWidgets.QMenu):
+    def set_feature_action_menu(self, action: QtGui.QAction, menu: QtWidgets.QMenu):
         """Attach a native QMenu to an action and use an instant-popup tool button."""
         menu.setParent(self)
         action.setMenu(menu)

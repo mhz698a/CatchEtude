@@ -22,7 +22,6 @@ from classification_mgr import EpisodeSubfolderListWorker, SubfolderScanner
 from utils import is_internal_available, delete_to_recycle_bin
 from years_selector import YearsTableWidget
 from episode_cache_mgr import EpisodeCacheManager
-from overworld_ipc_mgr import OverworldServiceClient
 from subfolder_queue_addmore import populate_add_to_queue_menu
 from ui_utils_mgr import load_stylesheet
 from classification_registry import ClassificationRegistry
@@ -58,9 +57,8 @@ class SelectionPanel(QWidget):
     undo_clicked = QtCore.pyqtSignal()
     status_requested = QtCore.pyqtSignal(str)
 
-    def __init__(self, parent=None, plugin_mgr=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.plugin_mgr = plugin_mgr
         self.loc = LocalizationManager()
         self._app_icon = QIcon(config.ICON_PATH)
         self.classification_registry = ClassificationRegistry()
@@ -71,12 +69,6 @@ class SelectionPanel(QWidget):
         self._episode_list_workers = set()
         self._sub_scan_generation = 0
         self._active_subfolder_base: Path | None = None
-        self._overworld_client = OverworldServiceClient(self)
-        self._overworld_client.result_ready.connect(self._on_overworld_result)
-        self._overworld_client.finished_ready.connect(
-            lambda gen: setattr(self, "_overworld_refresh_pending", False)
-        )
-        self._overworld_generation = 0
         self._last_loaded_type = None
         self._last_loaded_year = None
         self._recent_subfolders = []
@@ -446,25 +438,15 @@ class SelectionPanel(QWidget):
                 self.list_sub.add_subfolders(subs)
                 self.list_sub.setEnabled(True)
                 if secondary == "character_metadata":
-                    # Metadata is encoded in each folder name. Parse it for the
-                    # actual decision path so non-character folders never remain
-                    # stuck on a placeholder while the character service scans
-                    # its separate character library.
+                    # Metadata is encoded in each folder name. Parse the active
+                    # classification directly so non-character folders never
+                    # remain stuck on a placeholder while the async model loads.
                     for folder_name in subs:
                         self.list_sub.update_button(
                             folder_name,
                             format_character_metadata_line(folder_name, year),
                             "",
                         )
-                if secondary == "overworld_metadata":
-                    if getattr(self, "_overworld_refresh_pending", False):
-                        self.subfolders_refreshed.emit()
-                        return
-                    self._overworld_refresh_pending = True
-                    self._overworld_generation += 1
-                    self._overworld_client.request_overworld(
-                        year=year, base_path=str(base), generation=self._overworld_generation
-                    )
                 self.subfolders_refreshed.emit()
                 return
             if decision.get("allow_create", False):
@@ -562,12 +544,7 @@ class SelectionPanel(QWidget):
         menu.addSeparator()
         act_move_all = menu.addAction(self.loc.get("menu_move_all_in_folder"))
         act_copy_to_folder = menu.addAction("Crear una copia para esta carpeta")
-        plugin_actions = []
-        if self.plugin_mgr:
-            for btn_def in self.plugin_mgr.get_ui_action_buttons():
-                if btn_def.get("target") in ("directory", "subfolder"):
-                    a = menu.addAction(btn_def.get("label", "Plugin Action"))
-                    plugin_actions.append((a, btn_def["plugin_id"], btn_def.get("command")))
+        act_divide = menu.addAction(self.loc.get("menu_divide_subfolder"))
 
         act_create = menu.addAction(self.loc.get("menu_create_folder")) if decision.get("allow_create", False) else None
         act_rename = menu.addAction(self.loc.get("menu_rename_folder")) if decision.get("allow_rename", False) else None
@@ -609,6 +586,9 @@ class SelectionPanel(QWidget):
             self.move_all_in_folder_clicked.emit(name)
         elif action == act_copy_to_folder:
             self.copy_to_subfolder_clicked.emit(str(target_folder))
+        elif action == act_divide:
+            from divition_subfolder import divide_subfolder
+            divide_subfolder(target_folder, self.window())
         elif act_rename is not None and action == act_rename:
             self._handle_rename_folder(target_folder)
         elif act_sync_characters is not None and action == act_sync_characters:
@@ -632,10 +612,8 @@ class SelectionPanel(QWidget):
         elif action == act_undo:
             self.undo_clicked.emit()
         else:
-            for plugin_action, plugin_id, command in plugin_actions:
-                if action == plugin_action and command and self.plugin_mgr:
-                    self.plugin_mgr.invoke_command(plugin_id, command, {"paths": [str(target_folder)]})
-                    break
+            return
+
     def _open_with_galleryanuary(self, target_folder: Path):
         configured_path = str(getattr(config, "GALLERYANUARY_PATH", "") or "").strip()
         if not configured_path:
@@ -694,13 +672,6 @@ class SelectionPanel(QWidget):
             return False
 
 
-    def _on_overworld_result(self, name: str, line2: str = "", line3: str = ""):
-        self._overworld_refresh_pending = False
-        decision = self.get_current_decision()
-        if not decision or decision.get("behaviour_second_line") != "overworld_metadata":
-            return
-        self.list_sub.update_button(name, line2, line3)
-        
     def _handle_create_folder(self, base_path: Path):
         name, ok = QtWidgets.QInputDialog.getText(
             self, self.loc.get("dlg_create_title"), self.loc.get("dlg_create_label")

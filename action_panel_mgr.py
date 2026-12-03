@@ -18,6 +18,8 @@ from shell_video_thumbnail_pyqt6 import get_shell_thumbnail_pixmap, should_use_s
 from drag_label_widget import DragLabel
 from rename_dialog import RenameDialog
 from action_toolbar import ActionToolBar
+from fast_image_viewer import open_image_viewer, SUPPORTED_IMAGE_EXTENSIONS
+from pdf_task_mgr import run_pdf_task
 
 class ActionPanel(QWidget):
     """
@@ -113,7 +115,7 @@ class ActionPanel(QWidget):
             self.action_toolbar.action_flat_folder.setVisible(True)
             self.action_toolbar.action_delete.setEnabled(False)
             self._update_metadata_button_visibility()
-            self._update_dynamic_plugin_buttons()
+            self._update_native_file_actions()
             return
 
         self.action_toolbar.action_flat_folder.setVisible(False)
@@ -123,7 +125,7 @@ class ActionPanel(QWidget):
         self.load_preview()
         self.action_toolbar.set_file(p)
         self._update_metadata_button_visibility()
-        self._update_dynamic_plugin_buttons()
+        self._update_native_file_actions()
 
     def _update_folder_info_label(self):
         if not self.filepath:
@@ -372,77 +374,84 @@ class ActionPanel(QWidget):
         self.action_toolbar.action_flat_folder.setVisible(False)
         self.action_toolbar.action_delete.setEnabled(False)
         self._update_metadata_button_visibility()
-        self._update_dynamic_plugin_buttons()
+        self._update_native_file_actions()
 
-    def _update_dynamic_plugin_buttons(self):
-        """Inject matching plugin actions directly into ActionToolBar."""
-        import sys
-
-        self.action_toolbar.clear_dynamic_actions()
-        if not self.filepath:
+    def _update_native_file_actions(self):
+        """Show built-in file actions based on the currently selected file."""
+        self.action_toolbar.clear_feature_actions()
+        if not self.filepath or not self.filepath.is_file():
             return
 
-        plugin_mgr = getattr(sys.modules.get("__main__"), "plugin_mgr", None)
-        if not plugin_mgr:
-            return
+        path = self.filepath
+        ext = path.suffix.lower()
 
-        buttons_def = plugin_mgr.get_ui_action_buttons()
-        ext = self.filepath.suffix.lower()
-        is_directory = self.filepath.is_dir()
-
-        for btn_def in buttons_def:
-            btn_target = btn_def.get("target", "file")
-            if btn_target == "subfolder":
-                continue
-            if is_directory and btn_target != "directory":
-                continue
-            if not is_directory and btn_target == "directory":
-                continue
-
-            extensions = btn_def.get("file_extensions")
-            if extensions and ext not in [value.lower() for value in extensions]:
-                continue
-
-            plugin_id = btn_def.get("plugin_id")
-            if not plugin_id:
-                logging.warning("Skipping plugin UI action without plugin_id: %s", btn_def)
-                continue
-
-            menu_items = btn_def.get("menu_items") or []
-            command = btn_def.get("command")
-            action = self.action_toolbar.add_dynamic_action(
-                btn_def.get("label", "Action")
+        if ext in SUPPORTED_IMAGE_EXTENSIONS:
+            view_action = self.action_toolbar.add_feature_action("View")
+            view_action.setToolTip("Abrir en Fast Image Viewer")
+            view_action.triggered.connect(
+                lambda checked=False, selected=path:
+                    open_image_viewer(selected, self.window())
             )
-            action.setEnabled(bool(menu_items or command))
-            action.setToolTip(btn_def.get("tooltip", btn_def.get("label", "Action")))
 
-            if menu_items:
-                menu = QtWidgets.QMenu(self.action_toolbar)
-                for item in menu_items:
-                    menu_action = menu.addAction(item.get("label", "Item"))
-                    menu_command = item.get("command", "")
-                    menu_action.setEnabled(bool(menu_command))
-                    menu_action.triggered.connect(
-                        lambda checked=False, pid=plugin_id, cmd=menu_command, mgr=plugin_mgr:
-                            self._invoke_plugin_command(mgr, pid, cmd)
-                    )
-                self.action_toolbar.set_dynamic_action_menu(action, menu)
-            elif command:
-                action.triggered.connect(
-                    lambda checked=False, pid=plugin_id, cmd=command, mgr=plugin_mgr:
-                        self._invoke_plugin_command(mgr, pid, cmd)
+        def add_menu(label, commands):
+            action = self.action_toolbar.add_feature_action(label)
+            menu = QtWidgets.QMenu(self.action_toolbar)
+            for item_label, task_type, title in commands:
+                item_action = menu.addAction(item_label)
+                item_action.triggered.connect(
+                    lambda checked=False, task=task_type, task_title=title, selected=path:
+                        run_pdf_task(self.window(), task, [selected], task_title)
                 )
+            self.action_toolbar.set_feature_action_menu(action, menu)
+            return action
 
-    def _invoke_plugin_command(self, plugin_mgr, plugin_id: str, command: str):
-        """Invoke a contextual plugin action with the selected queue file.
+        if ext == ".pdf":
+            add_menu("Gestionar PDF", [
+                ("Páginas a JPG", "pdf_to_jpeg", "Páginas a JPG"),
+                ("Extraer imágenes de PDF", "extract_images", "Extraer imágenes de PDF"),
+            ])
 
-        UI action buttons are shown for a concrete file, so the host must pass that
-        file to the plugin.  Without this context, plugins can only fall back to
-        showing their own file picker, which defeats the purpose of the button.
-        """
-        if not self.filepath:
-            return
-        plugin_mgr.invoke_command(plugin_id, command, {"paths": [str(self.filepath)]})
+        raster_extensions = {
+            ".png", ".apng", ".jpg", ".jpeg", ".jpe", ".jfif", ".webp",
+            ".bmp", ".dib", ".tif", ".tiff", ".gif", ".ico", ".icns",
+            ".cur", ".avif", ".heic", ".heif", ".jp2", ".j2k", ".j2c",
+            ".jpc", ".jpf", ".jpx", ".dds", ".pcx", ".msp", ".tga",
+            ".ppm", ".pbm", ".pgm", ".pnm", ".psd", ".eps", ".ps",
+            ".xbm", ".xpm", ".sgi", ".ras", ".rgb", ".rgba", ".bw",
+            ".im", ".fli", ".flc", ".qoi",
+        }
+        if ext in raster_extensions:
+            add_menu("Convertir imagen", [
+                ("Imagen a ICO", "images_to_ico", "Imágenes a ICO"),
+                ("Imagen a PNG", "images_to_png", "Imágenes a PNG"),
+                ("Imagen a JPG", "images_to_jpg", "Imágenes a JPG"),
+            ])
+
+        elif ext == ".svg":
+            add_menu("Convertir SVG", [
+                ("SVG a PNG", "svg_to_png", "SVG a PNG"),
+                ("SVG a ICO", "svg_to_ico", "SVG a ICO"),
+            ])
+
+        audio_extensions = {
+            ".mp3", ".wav", ".wave", ".flac", ".ogg", ".oga", ".opus",
+            ".spx", ".m4a", ".m4b", ".m4p", ".aac", ".wma", ".aiff",
+            ".aif", ".aifc", ".ape", ".mpc", ".wv", ".tta", ".mka",
+            ".3gp", ".amr", ".ac3", ".dts", ".au", ".snd", ".caf",
+            ".ra", ".rm", ".voc", ".tak", ".dsf", ".dff",
+        }
+        if ext in audio_extensions:
+            add_menu("Convertir audio", [
+                ("Audio a MP3", "audio_to_mp3", "Audio a MP3"),
+            ])
+
+        word_extensions = {
+            ".doc", ".docx", ".docm", ".dot", ".dotx", ".dotm", ".rtf",
+        }
+        if ext in word_extensions:
+            add_menu("Word a PDF", [
+                ("Convertir a PDF", "word_to_pdf", "Word a PDF"),
+            ])
 
     def _show_delete_menu(self):
         if not self.filepath:

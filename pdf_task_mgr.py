@@ -3,13 +3,10 @@ GUI Runner and Non-Modal Progress Dialog for PDF Operations in CatchEtude.
 Ejecutor GUI y diálogo de progreso no modal para operaciones de PDF en CatchEtude.
 """
 
-import importlib.util
 import logging
 import shutil
-import sys
 import tempfile
 import time
-from importlib.machinery import SourceFileLoader
 from pathlib import Path
 from typing import List, Optional
 
@@ -20,35 +17,7 @@ import config
 from utils import resolve_duplicate
 
 
-def _load_private_library(module_name: str, filename: str):
-    """Load a plugin-private helper from this directory without adding root modules."""
-    existing = sys.modules.get(module_name)
-    if existing is not None:
-        return existing
-
-    library_path = Path(__file__).with_name(filename)
-    loader = SourceFileLoader(module_name, str(library_path))
-    spec = importlib.util.spec_from_loader(module_name, loader)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"Could not load plugin library: {library_path}")
-
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module_name] = module
-    try:
-        spec.loader.exec_module(module)
-    except Exception:
-        sys.modules.pop(module_name, None)
-        raise
-    return module
-
-
-pdf_tools_mgr = _load_private_library(
-    "catchetude_pdf_tools_mgr", "pdf_tools_mgr.pylib"
-)
-file_conversion_mgr = _load_private_library(
-    "catchetude_file_conversion_mgr", "file_conversion_mgr.pylib"
-)
-
+# Conversion engines are imported inside PDFWorkerThread.run() only when a task is requested.
 
 # A non-modal QDialog is not kept alive by Qt after the local Python reference
 # disappears.  Keep active tasks here until their dialog is destroyed.
@@ -98,6 +67,12 @@ class PDFWorkerThread(QThread):
         try:
             warnings: List[str] = []
             produced_temp_files: List[Path] = []
+            if self.task_type in {"imgs_to_pdf", "pdf_to_jpeg", "extract_images", "merge_pdfs"}:
+                import pdf_tools_mgr
+                file_conversion_mgr = None
+            else:
+                import file_conversion_mgr
+                pdf_tools_mgr = None
 
             def _progress(cur, tot, message=None, indeterminate=False):
                 detail = message or f"Procesando {self.task_type}…"
@@ -176,11 +151,40 @@ class PDFWorkerThread(QThread):
 
             if self._is_cancelled:
                 self.cancelled.emit()
-            else:
-                self.finished_success.emit(produced_temp_files, warnings)
+                return
+
+            # Publish completed outputs from the worker thread. A cross-volume
+            # move may copy large files and must never block CatchEtude's UI.
+            published_files: List[Path] = []
+            if produced_temp_files:
+                downloads_dir = Path(config.DOWNLOADS)
+                downloads_dir.mkdir(parents=True, exist_ok=True)
+                total_outputs = len(produced_temp_files)
+                _progress(0, total_outputs, "Guardando resultados en Descargas…", True)
+
+                for index, source_path in enumerate(produced_temp_files, start=1):
+                    if not source_path.exists():
+                        continue
+                    try:
+                        destination_path = resolve_duplicate(
+                            downloads_dir / source_path.name
+                        )
+                        shutil.move(str(source_path), str(destination_path))
+                        published_files.append(destination_path)
+                    except Exception as exc:
+                        logging.exception("Failed to publish conversion output %s", source_path)
+                        warnings.append(f"{source_path.name}: no se pudo guardar en Descargas: {exc}")
+                    _progress(
+                        index,
+                        total_outputs,
+                        f"Guardando resultados ({index}/{total_outputs})…",
+                        False,
+                    )
+
+            self.finished_success.emit(published_files, warnings)
 
         except InterruptedError:
-            logging.info("PDF worker process cancelled by user")
+            logging.info("PDF task cancelled by user")
             self.cancelled.emit()
         except Exception as e:
             logging.exception("Error executing PDF task in worker thread")
@@ -258,7 +262,7 @@ class PDFProgressDialog(QtWidgets.QDialog):
         self.worker.cancelled.connect(self._on_cancelled)
         # Result signals can be delivered just before QThread has fully exited.
         # Closing this dialog in a result slot would then destroy its child
-        # worker prematurely and abort the plugin process ("QThread: Destroyed
+        # worker prematurely and abort the host application ("QThread: Destroyed
         # while thread is still running").
         self.worker.finished.connect(self._close_after_worker_finished)
         self.show()
@@ -281,6 +285,8 @@ class PDFProgressDialog(QtWidgets.QDialog):
         indeterminate: bool = False,
     ):
         self.lbl_status.setText(message)
+        if message.startswith("Guardando resultados en Descargas"):
+            self.btn_cancel.setEnabled(False)
         if indeterminate:
             self.progress_bar.setRange(0, 0)
             return
@@ -291,21 +297,10 @@ class PDFProgressDialog(QtWidgets.QDialog):
             self.progress_bar.setValue(value)
 
     @pyqtSlot(list, list)
-    def _on_finished_success(self, temp_files: List[Path], warnings: List[str]):
-        downloads_dir = config.DOWNLOADS
-        downloads_dir.mkdir(parents=True, exist_ok=True)
-
-        moved_count = 0
-        for src_path in temp_files:
-            if not src_path.exists():
-                continue
-            dest_candidate = downloads_dir / src_path.name
-            dest_path = resolve_duplicate(dest_candidate)
-            try:
-                shutil.move(str(src_path), str(dest_path))
-                moved_count += 1
-            except Exception as e:
-                logging.exception(f"Failed to move {src_path} to downloads: {e}")
+    def _on_finished_success(self, output_files: List[Path], warnings: List[str]):
+        # Outputs have already been moved to Downloads by PDFWorkerThread.
+        # The GUI thread only updates the dialog and releases temporary storage.
+        moved_count = sum(1 for output_path in output_files if Path(output_path).is_file())
 
         if self.worker:
             self.worker.cleanup_temp()
@@ -409,3 +404,102 @@ def run_pdf_task(
     dialog.destroyed.connect(lambda *_: _ACTIVE_PDF_DIALOGS.discard(dialog))
     dialog.start_task(dpi=dpi)
     return dialog
+
+
+# Native task definitions consumed directly by CatchEtude's tray menu.
+PDF_TASK_DEFINITIONS = {
+    "imgs_to_pdf": {
+        "label": "IMGs a PDF",
+        "title": "IMGs a PDF",
+        "file_filter": "Imágenes (*.jpg *.jpeg *.png *.webp *.bmp *.tif *.tiff)",
+        "dialog_title": "Seleccionar imágenes",
+    },
+    "pdf_to_jpeg": {
+        "label": "PDF a JPEG",
+        "title": "Páginas a JPG",
+        "file_filter": "Archivos PDF (*.pdf)",
+        "dialog_title": "Seleccionar PDFs",
+    },
+    "extract_images": {
+        "label": "Extraer imágenes de PDF",
+        "title": "Extraer imágenes de PDF",
+        "file_filter": "Archivos PDF (*.pdf)",
+        "dialog_title": "Seleccionar PDFs",
+    },
+    "merge_pdfs": {
+        "label": "Unir PDFs",
+        "title": "Unir PDFs",
+        "file_filter": "Archivos PDF (*.pdf)",
+        "dialog_title": "Seleccionar PDFs",
+    },
+    "images_to_ico": {
+        "label": "Imagen a ICO",
+        "title": "Imágenes a ICO",
+        "file_filter": "Todos los archivos (*)",
+        "dialog_title": "Seleccionar imágenes",
+    },
+    "images_to_png": {
+        "label": "Imagen a PNG",
+        "title": "Imágenes a PNG",
+        "file_filter": "Todos los archivos (*)",
+        "dialog_title": "Seleccionar imágenes",
+    },
+    "images_to_jpg": {
+        "label": "Imagen a JPG",
+        "title": "Imágenes a JPG",
+        "file_filter": "Todos los archivos (*)",
+        "dialog_title": "Seleccionar imágenes",
+    },
+    "svg_to_png": {
+        "label": "SVG a PNG",
+        "title": "SVG a PNG",
+        "file_filter": "Archivos SVG (*.svg)",
+        "dialog_title": "Seleccionar SVG",
+    },
+    "svg_to_ico": {
+        "label": "SVG a ICO",
+        "title": "SVG a ICO",
+        "file_filter": "Archivos SVG (*.svg)",
+        "dialog_title": "Seleccionar SVG",
+    },
+    "audio_to_mp3": {
+        "label": "Audio a MP3",
+        "title": "Audio a MP3",
+        "file_filter": "Todos los archivos (*)",
+        "dialog_title": "Seleccionar archivos de audio",
+    },
+    "word_to_pdf": {
+        "label": "Word a PDF",
+        "title": "Word a PDF",
+        "file_filter": "Documentos Word (*.doc *.docx *.docm *.dot *.dotx *.dotm *.rtf)",
+        "dialog_title": "Seleccionar documentos Word",
+    },
+}
+
+
+def run_pdf_task_from_dialog(
+    parent_widget: Optional[QtWidgets.QWidget],
+    task_type: str,
+):
+    """Open the appropriate multi-file picker and launch a native background task."""
+    from PyQt6.QtWidgets import QFileDialog
+
+    definition = PDF_TASK_DEFINITIONS.get(task_type)
+    if definition is None:
+        raise ValueError(f"Unsupported PDF task type: {task_type}")
+
+    files, _selected_filter = QFileDialog.getOpenFileNames(
+        parent_widget,
+        definition["dialog_title"],
+        str(config.DOWNLOADS),
+        definition["file_filter"],
+    )
+    if not files:
+        return None
+
+    return run_pdf_task(
+        parent_widget,
+        task_type,
+        [Path(file_path) for file_path in files],
+        definition["title"],
+    )

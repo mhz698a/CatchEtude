@@ -1,22 +1,67 @@
 """
-File conversion engine for CatchEtude's PDF Tools plugin.
+File conversion engine integrated into CatchEtude.
 Supports raster/SVG image conversions, audio-to-MP3 and Word-to-PDF.
 """
+
+from __future__ import annotations
 
 import copy
 import logging
 import subprocess
+import threading
 from pathlib import Path
 from typing import Callable, Optional, List, Tuple
 
-from PIL import Image, ImageOps
-from pillow_heif import register_heif_opener
 
-# Register HEIC/HEIF decoders for the same Pillow conversion pipeline.
-register_heif_opener(thumbnails=False)
-from PyQt6.QtCore import QRectF, QSize, Qt
-from PyQt6.QtGui import QImage, QPainter
-from PyQt6.QtSvg import QSvgRenderer
+# Keep image and SVG stacks unloaded for audio/Word-only conversion sessions.
+Image = None
+ImageOps = None
+QRectF = None
+QSize = None
+Qt = None
+QImage = None
+QPainter = None
+QSvgRenderer = None
+
+_CODEC_IMPORT_LOCK = threading.Lock()
+_RASTER_CODECS_READY = False
+_SVG_CODECS_READY = False
+
+
+def _ensure_raster_codecs() -> None:
+    global Image, ImageOps, _RASTER_CODECS_READY
+    if _RASTER_CODECS_READY:
+        return
+    with _CODEC_IMPORT_LOCK:
+        if _RASTER_CODECS_READY:
+            return
+        from PIL import Image as PILImage, ImageOps as PILImageOps
+        from pillow_heif import register_heif_opener
+
+        register_heif_opener(thumbnails=False)
+        Image = PILImage
+        ImageOps = PILImageOps
+        _RASTER_CODECS_READY = True
+
+
+def _ensure_svg_codecs() -> None:
+    global QRectF, QSize, Qt, QImage, QPainter, QSvgRenderer, _SVG_CODECS_READY
+    if _SVG_CODECS_READY:
+        return
+    with _CODEC_IMPORT_LOCK:
+        if _SVG_CODECS_READY:
+            return
+        from PyQt6.QtCore import QRectF as QtQRectF, QSize as QtQSize, Qt as QtNamespace
+        from PyQt6.QtGui import QImage as QtQImage, QPainter as QtQPainter
+        from PyQt6.QtSvg import QSvgRenderer as QtSvgRenderer
+
+        QRectF = QtQRectF
+        QSize = QtQSize
+        Qt = QtNamespace
+        QImage = QtQImage
+        QPainter = QtQPainter
+        QSvgRenderer = QtSvgRenderer
+        _SVG_CODECS_READY = True
 
 
 CancelCheck = Optional[Callable[[], bool]]
@@ -79,6 +124,7 @@ def _run_batch(
 
 
 def _load_raster_image(source: Path) -> Tuple[Image.Image, dict]:
+    _ensure_raster_codecs()
     with Image.open(source) as opened:
         opened.seek(0)  # Animated images are converted from their first frame.
         image = ImageOps.exif_transpose(opened).copy()
@@ -93,6 +139,7 @@ def _write_ico(image: Image.Image, output_path: Path) -> Path:
     containing only conventional tiny icon variants. Larger images are reduced
     proportionally so their longest side is exactly 256 px.
     """
+    _ensure_raster_codecs()
     rgba = image.convert("RGBA")
     try:
         if rgba.width > 256 or rgba.height > 256:
@@ -156,6 +203,7 @@ def _convert_raster_to_jpg(source: Path, output_dir: Path) -> Path:
 
 
 def _svg_to_image(source: Path, max_dimension: Optional[int] = None) -> QImage:
+    _ensure_svg_codecs()
     renderer = QSvgRenderer(str(source))
     if not renderer.isValid():
         raise ValueError("El archivo SVG no es válido o no se pudo interpretar.")
@@ -198,6 +246,7 @@ def _convert_svg_to_png(source: Path, output_dir: Path) -> Path:
 
 
 def _convert_svg_to_ico(source: Path, output_dir: Path) -> Path:
+    _ensure_raster_codecs()
     rendered = _svg_to_image(source, max_dimension=1024)
     try:
         buffer = rendered.bits()
@@ -657,7 +706,7 @@ def run_file_conversion(
     cancel_check: CancelCheck = None,
     progress_cb: ProgressCallback = None,
 ) -> Tuple[List[Path], List[str]]:
-    """Dispatch a plugin task to the correct converter."""
+    """Dispatch a native CatchEtude conversion task to the correct converter."""
     converters = {
         "images_to_ico": images_to_ico,
         "images_to_png": images_to_png,

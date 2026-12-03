@@ -17,10 +17,10 @@ from utils import run_in_threadpool
 from state_manager import StateManager
 from watcher_mgr import WatcherThread
 from app_signals_mgr import AppSignals
-from log_mgr import setup_logging
+from log_mgr import setup_logging, consume_previous_crash_report
 from service_mgr import (
     ensure_single_instance, add_to_startup, crash_handler, start_watchdog,
-    start_character_service, start_overworld_service, stop_parallel_services
+    stop_parallel_services
 )
 import config
 from main_window_mgr import MainWindow
@@ -28,7 +28,6 @@ from PyQt6 import QtCore
 from PyQt6.QtCore import qInstallMessageHandler
 
 DEBUGER = False
-plugin_mgr = None
 
 def qt_handler(mode, context, message):
     logging.error("QT: %s", message)
@@ -60,20 +59,13 @@ def main():
     # Ensure single instance
     mutex = ensure_single_instance()
 
-    # Setup logging
+    # Setup logging and consume a report left by a previous crash.
     setup_logging(config.LOG_PATH)
-
-    # Initialize Plugin Manager
-    global plugin_mgr
-    from plugin_manager import PluginManager
-    plugin_mgr = PluginManager()
-    plugin_mgr.start_enabled_plugins()
+    previous_crash_report = consume_previous_crash_report(config.CRASH_REPORT_PATH)
 
     try:
         # Start background services
         start_watchdog()
-        start_character_service()
-        start_overworld_service()
 
         # Initialize State and Signals
         state_manager = StateManager()
@@ -84,13 +76,20 @@ def main():
         watcher = WatcherThread(state_manager.enqueue_file)
         state_manager.recent_path_handler = watcher.watch_candidate
 
+        win = None
+
         def _cleanup_services():
+            if win is not None:
+                try:
+                    win.queue_panel.shutdown_character_scanning()
+                except Exception:
+                    logging.exception("Failed to stop in-process Character scanning")
             try:
-                plugin_mgr.shutdown()
-            except Exception:
-                logging.exception("Failed to shutdown plugin manager")
-            try:
-                stop_parallel_services(timeout=10.0)
+                stop_parallel_services(
+                timeout=10.0,
+                include_legacy_character=False,
+                include_legacy_overworld=False,
+            )
             except Exception:
                 logging.exception("Failed to stop parallel services during shutdown")
             try:
@@ -101,39 +100,10 @@ def main():
 
         app.aboutToQuit.connect(_cleanup_services)
 
-        # Notify plugins that app started
-        plugin_mgr.publish_event("app_started", {})
-
-        # Connect signals for plugins
-        def _on_file_detected(file_path):
-            p = Path(file_path) if isinstance(file_path, str) else file_path
-            plugin_mgr.publish_event("file_detected", {
-                "name": p.name,
-                "path": str(p),
-            })
-
-        signals.file_detected.connect(_on_file_detected)
-
-        # Create Main Window
-        win = MainWindow(state_manager, signals, plugin_mgr=plugin_mgr)
-        def _refresh_plugin_actions(*_args):
-            # Tray entries and contextual action buttons have independent UI
-            # lifecycles; refresh both when a plugin becomes available.
-            win.tray_mgr.build_tray()
-            win.action_panel._update_dynamic_plugin_buttons()
-
-        plugin_mgr.plugin_state_changed.connect(_refresh_plugin_actions)
-        plugin_mgr.plugins_reloaded.connect(_refresh_plugin_actions)
-
-        def _on_move_finished(src, dst, ok, msg, src_meta, decision):
-            if ok:
-                plugin_mgr.publish_event("move_finished", {
-                    "src": str(src),
-                    "dst": str(dst),
-                    "category": str(decision.get("movement_type", "")),
-                })
-
-        win.background_move_mgr.move_finished.connect(_on_move_finished)
+        # The application now exposes built-in file features directly.
+        win = MainWindow(state_manager, signals)
+        if previous_crash_report:
+            win._show_logs()
 
         # Begin monitoring after MainWindow has connected all queue-related signals.
         watcher.start()
@@ -148,10 +118,6 @@ def main():
 
         initial_scan_timer.timeout.connect(_scan_downloads_when_watcher_is_ready)
         initial_scan_timer.start()
-
-        # Start Thread Reporter for Main App
-        from log_mgr import start_thread_reporter
-        start_thread_reporter("Main App", win)
 
         # Maintenance timers
         maintenance_timer = QtCore.QTimer()
@@ -170,16 +136,6 @@ def main():
             add_to_startup(config.APP_NAME, mypath, True)
         except Exception:
             logging.exception("add_to_startup failed")
-
-        try:
-            if config.CRASH_REPORT_PATH.exists():
-                config.CRASH_REPORT_PATH.unlink()
-        except FileNotFoundError:
-            deleted = 1  # File already deleted, expected
-        except PermissionError:
-            logging.warning(f"Cannot delete crash report (permission denied): {config.CRASH_REPORT_PATH}")
-        except Exception as e:
-            logging.warning(f"Failed to delete crash report: {e}")
 
         sys.exit(app.exec())
 

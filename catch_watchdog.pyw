@@ -1,219 +1,252 @@
 """
-Watchdog and Log Service for CatchEtude.
-Servicio de Vigilancia y Registros para CatchEtude.
+Lightweight external process monitor for CatchEtude.
+Monitor externo y ligero del proceso principal de CatchEtude.
 """
-
-import logging
-import sys
-import os
-import json
-import time
-import win32event
-import win32api
 import ctypes
-import subprocess
+import json
+import logging
+from logging.handlers import RotatingFileHandler
+import os
 from pathlib import Path
-from PyQt6 import QtCore, QtWidgets, QtNetwork
-from PyQt6.QtGui import QIcon
-from log_viewer import LogViewerWindow, _watchdog_thread_logs
+import subprocess
+import sys
+import threading
+
+import win32api
+import win32event
+from PyQt6 import QtCore, QtNetwork
+
 import config
 
-def log_watchdog(message: str):
-    import threading
-    t_name = threading.current_thread().name
-    _watchdog_thread_logs[t_name] = message
-    print(message)
-
 WATCHDOG_NAME = "CatchEtudeWatchdog"
-LOG_SERVER_NAME = "CatchEtudeLogServer"
+# Retain the historical local socket name for upgrade/shutdown compatibility.
+CONTROL_SERVER_NAME = "CatchEtudeLogServer"
 ERROR_ALREADY_EXISTS = 183
+MONITOR_POLL_MS = 250
+
+
+def _configure_watchdog_logging() -> None:
+    """Write bounded diagnostics without creating a GUI or forwarding app logs."""
+    logger = logging.getLogger("watchdog")
+    logger.setLevel(logging.INFO)
+    if any(getattr(handler, "_catch_etude_watchdog", False) for handler in logger.handlers):
+        return
+    handler = RotatingFileHandler(
+        Path(config.LOG_DIR) / "watchdog.log",
+        maxBytes=1024 * 1024,
+        backupCount=2,
+        encoding="utf-8",
+    )
+    handler._catch_etude_watchdog = True
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s: %(message)s"))
+    logger.addHandler(handler)
+
+
+def log_watchdog(message: str) -> None:
+    logging.getLogger("watchdog").info("%s", message)
 
 
 class ProcessMonitorThread(QtCore.QThread):
-    def __init__(self, service):
-        super().__init__()
-        self.service = service
+    """Wait for the main application mutex using bounded, cancellable waits."""
 
-    def run(self):
-        self.service._monitor_process()
+    main_process_terminated = QtCore.pyqtSignal()
+
+    def __init__(self, stop_event: threading.Event, parent=None):
+        super().__init__(parent)
+        self._stop_event = stop_event
+
+    def run(self) -> None:
+        handle = None
+        try:
+            handle = win32event.OpenMutex(
+                win32event.SYNCHRONIZE, False, config.APP_NAME
+            )
+        except Exception as exc:
+            if not self._stop_event.is_set():
+                log_watchdog(f"Main application mutex is unavailable: {exc}")
+                self.main_process_terminated.emit()
+            return
+
+        try:
+            wait_abandoned = getattr(win32event, "WAIT_ABANDONED_0", 0x80)
+            while not self._stop_event.is_set():
+                result = win32event.WaitForSingleObject(handle, MONITOR_POLL_MS)
+                if result == win32event.WAIT_TIMEOUT:
+                    continue
+                if result in (win32event.WAIT_OBJECT_0, wait_abandoned):
+                    if not self._stop_event.is_set():
+                        log_watchdog("Main process mutex released; process terminated.")
+                        self.main_process_terminated.emit()
+                    return
+                if not self._stop_event.is_set():
+                    log_watchdog(f"Unexpected mutex wait result {result}; restarting.")
+                    self.main_process_terminated.emit()
+                return
+        except Exception:
+            if not self._stop_event.is_set():
+                logging.getLogger("watchdog").exception(
+                    "Error while monitoring the main application mutex"
+                )
+                self.main_process_terminated.emit()
+        finally:
+            if handle:
+                try:
+                    win32api.CloseHandle(handle)
+                except Exception:
+                    logging.getLogger("watchdog").exception(
+                        "Could not close the main application mutex handle"
+                    )
 
 
 class WatchdogService(QtCore.QObject):
+    """Control endpoint and automatic restart for unexpected main-process exits."""
+
     def __init__(self):
         super().__init__()
-        self.log_viewer = LogViewerWindow()
-        self.log_viewer.setWindowTitle("CatchEtude - Watchdog & Logs")
-        self.log_viewer.setWindowIcon(QIcon(config.ICON_PATH))
-        
-        self.server = QtNetwork.QLocalServer(self)
-        self.server.newConnection.connect(self._on_new_connection)
-        QtNetwork.QLocalServer.removeServer(LOG_SERVER_NAME)
-        if not self.server.listen(LOG_SERVER_NAME):
-            log_watchdog(f"Server could not start: {self.server.errorString()}")
-        
-        self.monitor_thread = ProcessMonitorThread(self)
-        self.monitor_thread.start()
-
         self._closing = False
         self._restart_sent = False
+        self._stop_event = threading.Event()
+
+        self.server = QtNetwork.QLocalServer(self)
+        self.server.newConnection.connect(self._on_new_connection)
+        QtNetwork.QLocalServer.removeServer(CONTROL_SERVER_NAME)
+        if not self.server.listen(CONTROL_SERVER_NAME):
+            log_watchdog(
+                f"Watchdog control endpoint could not start: {self.server.errorString()}"
+            )
+
+        self.monitor_thread = ProcessMonitorThread(self._stop_event, self)
+        self.monitor_thread.main_process_terminated.connect(
+            self._on_main_process_terminated
+        )
+        self.monitor_thread.start()
+
         app = QtCore.QCoreApplication.instance()
         if app is not None:
             app.aboutToQuit.connect(self._cleanup)
+        log_watchdog("Watchdog started; monitoring CatchEtude.")
 
-    def _on_new_connection(self):
-        socket = self.server.nextPendingConnection()
-        socket.readyRead.connect(lambda: self._read_socket(socket))
+    def _on_new_connection(self) -> None:
+        while self.server.hasPendingConnections():
+            socket = self.server.nextPendingConnection()
+            socket.readyRead.connect(lambda current=socket: self._read_socket(current))
+            socket.disconnected.connect(socket.deleteLater)
 
-    def _read_socket(self, socket):
-        data = socket.readAll().data().decode('utf-8')
+    def _send_response(self, socket, status: str) -> None:
         try:
-            msg = json.loads(data)
-            cmd = msg.get("cmd")
-            if cmd == "log":
-                level = msg.get("level")
-                logger_name = msg.get("logger", "")
-                content = msg.get("message", "")
-                if logger_name.startswith("overworld") and level not in ("WARN", "WARNING", "ERROR", "CRITICAL"):
-                    level = "OVERWORLD"
-                elif logger_name.startswith("plugin") or level == "PLUGINS" or "[Plugin:" in content:
-                    level = "PLUGINS"
-                self.log_viewer.add_log(level, content)
-            elif cmd == "threads":
-                process_name = msg.get("process")
-                threads_list = msg.get("threads", [])
-                self.log_viewer.update_process_threads(process_name, threads_list)
-            elif cmd == "show":
-                self.log_viewer.show()
-                self.log_viewer.raise_()
-                self.log_viewer.activateWindow()
-            elif cmd == "quit":
-                log_watchdog("Watchdog Service: Quit request received. Sending OK response.")
-                # 1. Responder al cliente que todo está listo antes de apagar
-                socket.write(json.dumps({"status": "ok"}).encode('utf-8'))
-                socket.flush()
-                # 2. Desconectarse, limpiar y cerrar el loop de Qt
-                socket.disconnectFromServer()
+            socket.write(json.dumps({"status": status}).encode("utf-8"))
+            socket.waitForBytesWritten(250)
+        except Exception:
+            logging.getLogger("watchdog").exception(
+                "Could not send a Watchdog control response"
+            )
+        finally:
+            socket.disconnectFromServer()
+
+    def _read_socket(self, socket) -> None:
+        raw = socket.readAll().data().decode("utf-8", errors="replace")
+        try:
+            message = json.loads(raw)
+            command = message.get("cmd")
+            if command == "ping":
+                self._send_response(socket, "ok")
+                return
+            if command == "quit":
+                log_watchdog("Received orderly shutdown request.")
+                self._send_response(socket, "ok")
                 self._cleanup()
                 QtCore.QCoreApplication.quit()
-                return  # Salimos de inmediato para no repetir el disconnect posterior
-            elif cmd == "update_pid":
-                # Deprecated but kept for compatibility during transition
-                pass
-        except Exception as e:
-            log_watchdog(f"Error reading socket: {e}")
-        socket.disconnectFromServer()
+                return
+            log_watchdog(f"Ignoring unsupported control command: {command!r}")
+            self._send_response(socket, "unsupported")
+        except (json.JSONDecodeError, AttributeError, TypeError):
+            log_watchdog("Received an invalid control message.")
+            self._send_response(socket, "invalid")
+        except Exception:
+            logging.getLogger("watchdog").exception(
+                "Error processing a Watchdog control message"
+            )
+            self._send_response(socket, "error")
 
-    def _monitor_process(self):
-        log_watchdog(f"Monitoring main app via Mutex: {config.APP_NAME}")
-        
-        while True:
-            try:
-                handle = win32event.OpenMutex(win32event.SYNCHRONIZE, False, config.APP_NAME)
-                if handle:
-                    # Use WaitForSingleObject to wait efficiently until the mutex is released (app terminates)
-                    win32event.WaitForSingleObject(handle, win32event.INFINITE)
-                    win32api.CloseHandle(handle)
-                    # Main app terminated
-                    break
-                else:
-                    # Main app not running yet, wait and try again
-                    time.sleep(1)
-            except Exception as e:
-                logging.debug(f"Mutex check failed (app likely closed): {e}")
-                # Mutex does not exist or cannot be opened, app is likely closed
-                break
-            
-        # Exit Service
-        log_watchdog("Main process terminated (Mutex signal).")
-        self._handle_termination()
+    @QtCore.pyqtSlot()
+    def _on_main_process_terminated(self) -> None:
+        if self._closing or self._restart_sent:
+            return
+        log_watchdog("Unexpected main process termination detected.")
         self._launch_restart()
-            
         self._cleanup()
         QtCore.QCoreApplication.quit()
 
-    def _handle_termination(self):
-        if config.CRASH_REPORT_PATH.exists():
-            try:
-                crash_data = config.CRASH_REPORT_PATH.read_text(encoding='utf-8')
-                self.log_viewer.add_log("ERROR", f"CRASH DETECTED IN MAIN PROCESS:\n{crash_data}")
-                
-                try:
-                    if config.CRASH_REPORT_PATH.exists():
-                        config.CRASH_REPORT_PATH.unlink()
-                except FileNotFoundError:
-                    deleted = 1
-                except PermissionError:
-                    logging.warning(f"Cannot delete old crash report: {config.CRASH_REPORT_PATH}")
-                except Exception as e:
-                    logging.warning(f"Error deleting crash report: {e}")
-                
-                # Show window on crash
-                QtCore.QMetaObject.invokeMethod(self.log_viewer, "show", QtCore.Qt.ConnectionType.QueuedConnection)
-            except Exception as e:
-                print(f"Error reading crash report: {e}")
-
-    def _cleanup(self):
+    def _cleanup(self) -> None:
         if self._closing:
             return
         self._closing = True
+        self._stop_event.set()
         try:
             if self.server.isListening():
                 self.server.close()
-        except Exception as e:
-            logging.debug(f"Error closing server during cleanup: {e}")
-    
+        except Exception:
+            logging.getLogger("watchdog").exception(
+                "Could not close the Watchdog control endpoint"
+            )
         try:
-            QtNetwork.QLocalServer.removeServer(LOG_SERVER_NAME)
-        except Exception as e:
-            logging.debug(f"Error removing server from registry: {e}")
+            QtNetwork.QLocalServer.removeServer(CONTROL_SERVER_NAME)
+        except Exception:
+            logging.getLogger("watchdog").exception(
+                "Could not remove the Watchdog control endpoint"
+            )
+        if self.monitor_thread.isRunning() and not self.monitor_thread.wait(1500):
+            log_watchdog("Monitor thread did not stop within 1.5 seconds.")
+        log_watchdog("Watchdog stopped.")
 
     def _pythonw_executable(self) -> str:
-        exe = Path(sys.executable)
-        if exe.name.lower() == "python.exe":
-            candidate = exe.with_name("pythonw.exe")
+        executable = Path(sys.executable)
+        if executable.name.lower() == "python.exe":
+            candidate = executable.with_name("pythonw.exe")
             if candidate.exists():
                 return str(candidate)
         return sys.executable
 
-    def _launch_restart(self):
+    def _launch_restart(self) -> None:
         if self._restart_sent:
             return
         self._restart_sent = True
-
         try:
-            # No cambiar a py sin permisos del autor
             main_script = str(Path(__file__).resolve().parent / "catchetude.pyw")
-
             subprocess.Popen(
-                [self._pythonw_executable(), config.RESTART_APP_DIR, str(os.getpid()), main_script],
+                [
+                    self._pythonw_executable(),
+                    config.RESTART_APP_DIR,
+                    str(os.getpid()),
+                    main_script,
+                ],
                 creationflags=0x00000010,
             )
-            print("Restart helper launched.")
+            log_watchdog("Restart helper launched.")
         except Exception:
-            print("Failed to launch restart helper")
+            logging.getLogger("watchdog").exception("Failed to launch restart helper")
 
-def main():
-    # Set AppUserModelID for Windows Taskbar icon grouping
+
+def main() -> None:
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(config.MYAPPID)
-    except OSError as e:
-        logging.debug(f"Failed to set AppUserModelID (Windows integration): {e}")
-    except Exception as e:
-        logging.debug(f"Unexpected error setting AppUserModelID: {e}")
+    except Exception:
+        logging.getLogger("watchdog").debug(
+            "Could not set the Watchdog AppUserModelID", exc_info=True
+        )
 
-    app = QtWidgets.QApplication(sys.argv)
-    app.setWindowIcon(QIcon(config.ICON_PATH))
-    app.setQuitOnLastWindowClosed(False)
-
-    # Ensure single instance
+    _configure_watchdog_logging()
     mutex = win32event.CreateMutex(None, False, WATCHDOG_NAME)
     if win32api.GetLastError() == ERROR_ALREADY_EXISTS:
-        # If already running, and we have a "show" arg, signal it?
-        # For now, just exit.
+        win32api.CloseHandle(mutex)
         return
-    
+
+    app = QtCore.QCoreApplication(sys.argv)
     service = WatchdogService()
-    sys.exit(app.exec())
+    exit_code = app.exec()
+    service._cleanup()
+    sys.exit(exit_code)
+
 
 if __name__ == "__main__":
     main()

@@ -15,8 +15,8 @@ from typing import Callable, Optional
 from PyQt6 import QtCore, QtGui, QtWidgets
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QPushButton, QFileDialog,
-    QHBoxLayout, QVBoxLayout, QMessageBox, QStatusBar, 
-    QCheckBox, QTimeEdit, QSpinBox
+    QHBoxLayout, QVBoxLayout, QMessageBox, QStatusBar,
+    QCheckBox, QSpinBox
 )
 from PyQt6.QtNetwork import QLocalServer, QLocalSocket
 from PyQt6.QtCore import Qt, QTime
@@ -39,12 +39,13 @@ from selection_panel_mgr import SelectionPanel
 from action_panel_mgr import ActionPanel
 from queue_panel_mgr import QueuePanel
 from queue_rename_dialog import QueueRenameDialog
-from service_mgr import send_character_service_command
 from pending_dialog import PendingDialog
 from temporary_hide_banner_mgr import TemporaryHideBanner
 from background_move_mgr import BackgroundMoveManager
 from tray_menu_mgr import TrayMenuManager
 from duplication_mgr import _DuplicateDeleteWorker, _QueueFileCopyWorker
+from log_mgr import log_signals
+from log_viewer import LogViewerWindow
 
 
 class _FlattenOperationSignals(QtCore.QObject):
@@ -57,13 +58,14 @@ class MainWindow(QWidget):
     Main UI window for CatchEtude.
     Ventana principal de la interfaz de CatchEtude.
     """
-    def __init__(self, state_manager: StateManager, signals: AppSignals, plugin_mgr=None):
+    def __init__(self, state_manager: StateManager, signals: AppSignals):
         super().__init__()
         self.state_manager = state_manager
         self.signals = signals
-        self.plugin_mgr = plugin_mgr
         self.loc = LocalizationManager()
-        
+        self.log_viewer = LogViewerWindow()
+        log_signals.new_log.connect(self.log_viewer.enqueue_log)
+
         self.background_move_mgr = BackgroundMoveManager(self.state_manager, self)
         self.background_move_mgr.move_started.connect(self._on_background_move_started)
         self.background_move_mgr.move_progress.connect(self._on_background_move_progress)
@@ -131,26 +133,61 @@ class MainWindow(QWidget):
         self._year_load_timer.timeout.connect(self._load_characters_for_year)
         self._pending_year = None
         self._char_load_generation = 0
-        
-        self._pending_scheduler = None
-        
+
+        # _build_ui() already creates and configures PendingScheduler.
+        # Do not reset its reference here: that would leave a live timer
+        # whose enabled state could no longer be updated from Settings.
         self._setup_settings_watcher()
 
     def _setup_settings_watcher(self):
-        self._settings_watcher = QtCore.QFileSystemWatcher([str(config.SETTINGS_PATH)], self)
+        watched_paths = [str(config.SETTINGS_PATH)]
+        if config.CONFIG_PATH.exists():
+            watched_paths.append(str(config.CONFIG_PATH))
+
+        self._settings_watcher = QtCore.QFileSystemWatcher(watched_paths, self)
         self._settings_watcher.fileChanged.connect(self._on_settings_file_changed)
 
     def _on_settings_file_changed(self, path):
+        if Path(path) == config.CONFIG_PATH:
+            # SettingsDialog runs in a separate process. Reload its schedule changes
+            # before the next timer tick, and restore the watch after file replacement.
+            if (
+                config.CONFIG_PATH.exists()
+                and str(config.CONFIG_PATH) not in self._settings_watcher.files()
+            ):
+                self._settings_watcher.addPath(str(config.CONFIG_PATH))
+            QtCore.QTimer.singleShot(150, self._reload_pending_schedule_config)
+            return
+
         logging.info(f"Settings file changed: {path}. Reloading...")
         config.apply_settings()
-        
-        # QFileSystemWatcher might lose the file after it's overwritten by some editors
+
+        # QFileSystemWatcher might lose the file after it's overwritten by some editors.
         if str(config.SETTINGS_PATH) not in self._settings_watcher.files():
             self._settings_watcher.addPath(str(config.SETTINGS_PATH))
 
         self.retranslate_ui()
-        # Some changes might require more specific updates
+        # Some changes might require more specific updates.
         self.selection_panel.refresh_classification_ui(force=True)
+
+    def _reload_pending_schedule_config(self):
+        try:
+            with config.CONFIG_PATH.open("r", encoding="utf-8") as stream:
+                data = json.load(stream)
+
+            self._pending_auto_run_enabled = bool(data.get("auto_run_pendings", False))
+            pending_time = QTime.fromString(
+                data.get("auto_run_pendings_time", "20:15"), "HH:mm"
+            )
+            self._pending_auto_run_time = (
+                pending_time if pending_time.isValid() else QTime(20, 15)
+            )
+        except Exception:
+            logging.exception("Failed to reload pending schedule settings")
+            # A malformed or unreadable setting must never leave automatic execution enabled.
+            self._pending_auto_run_enabled = False
+
+        self._apply_pending_schedule_state()
 
     def _build_ui(self):
         main_vbox = QVBoxLayout(self)
@@ -179,23 +216,11 @@ class MainWindow(QWidget):
         self.blur_spinbox.setToolTip("Nivel de difuminado (1-255)")
         self.blur_spinbox.valueChanged.connect(self._on_blur_level_changed)
 
-        self.chk_auto_run_pendings = QCheckBox()
-        self.chk_auto_run_pendings.setFixedHeight(25)
-        self.chk_auto_run_pendings.toggled.connect(self._on_pending_schedule_changed)
-
-        self.time_auto_run_pendings = QTimeEdit()
-        self.time_auto_run_pendings.setDisplayFormat("HH:mm")
-        self.time_auto_run_pendings.setFixedHeight(25)
-        self.time_auto_run_pendings.setFixedWidth(80)
-        self.time_auto_run_pendings.timeChanged.connect(self._on_pending_schedule_changed)
-        
         header_layout.addWidget(self.btn_lang)
         header_layout.addWidget(self.btn_undo)
         header_layout.addStretch()
         header_layout.addWidget(self.hide_secure_cb)
         header_layout.addWidget(self.blur_spinbox)
-        header_layout.addWidget(self.chk_auto_run_pendings)
-        header_layout.addWidget(self.time_auto_run_pendings)
         
         main_vbox.addLayout(header_layout)
 
@@ -203,7 +228,7 @@ class MainWindow(QWidget):
         root = QHBoxLayout()
         
         # Selection Panel
-        self.selection_panel = SelectionPanel(plugin_mgr=self.plugin_mgr)
+        self.selection_panel = SelectionPanel()
         self.selection_panel.subfolder_clicked.connect(self._move_to_subfolder)
         self.selection_panel.copy_to_subfolder_clicked.connect(
             self._copy_selected_queue_files_to_subfolder
@@ -252,7 +277,7 @@ class MainWindow(QWidget):
         self.retranslate_ui()
         self._update_undo_button_tooltip()
         
-        self._pending_scheduler = PendingScheduler(self._run_pendings, self)
+        self._pending_scheduler = PendingScheduler(self._on_scheduled_pendings_due, self)
         self._apply_pending_schedule_state()
         
         if hasattr(self, "_movings_minimized"):
@@ -276,22 +301,36 @@ class MainWindow(QWidget):
         self.status_bar.showMessage(text, ms)
     
     def _load_config(self):
+        data = {}
+        self._hide_secure = False
+        self._post_action_mode = "none"
+        self._movings_minimized = False
+        self._pending_auto_run_enabled = False
+        self._pending_auto_run_time = QTime(20, 15)
+
         try:
             if config.CONFIG_PATH.exists():
-                with config.CONFIG_PATH.open('r', encoding='utf-8') as f:
-                    data = json.load(f)
-                self._hide_secure = data.get("hide_secure", False)
-                self._post_action_mode = data.get("post_action_mode", "none")
-                self._movings_minimized = data.get("movings_minimized", False)
-                
-                self._pending_auto_run_enabled = data.get("auto_run_pendings", False)
-                pending_time_str = data.get("auto_run_pendings_time", "20:15")
-                self._pending_auto_run_time = QTime.fromString(pending_time_str, "HH:mm")
-                if not self._pending_auto_run_time.isValid():
-                    self._pending_auto_run_time = QTime(20, 15)
-                
+                with config.CONFIG_PATH.open("r", encoding="utf-8") as stream:
+                    data = json.load(stream)
+
+            self._hide_secure = bool(data.get("hide_secure", False))
+            self._post_action_mode = data.get("post_action_mode", "none")
+            self._movings_minimized = bool(data.get("movings_minimized", False))
+            self._pending_auto_run_enabled = bool(data.get("auto_run_pendings", False))
+
+            pending_time = QTime.fromString(
+                data.get("auto_run_pendings_time", "20:15"), "HH:mm"
+            )
+            self._pending_auto_run_time = (
+                pending_time if pending_time.isValid() else QTime(20, 15)
+            )
         except Exception:
             logging.exception("Failed to load config")
+
+        # Ensure the config file exists so SettingsDialog can update it and
+        # QFileSystemWatcher can observe changes even on a first-run installation.
+        if not config.CONFIG_PATH.exists():
+            self._save_config()
 
     def _save_config(self):
         try:
@@ -314,34 +353,13 @@ class MainWindow(QWidget):
         self._save_config()
 
     def _apply_pending_schedule_state(self):
-        if not hasattr(self, "chk_auto_run_pendings") or not hasattr(self, "time_auto_run_pendings"):
+        if self._pending_scheduler is None:
             return
 
-        self.chk_auto_run_pendings.blockSignals(True)
-        self.time_auto_run_pendings.blockSignals(True)
-
-        self.chk_auto_run_pendings.setChecked(self._pending_auto_run_enabled)
-        self.time_auto_run_pendings.setTime(self._pending_auto_run_time)
-
-        self.chk_auto_run_pendings.blockSignals(False)
-        self.time_auto_run_pendings.blockSignals(False)
-
-        if self._pending_scheduler is not None:
-            self._pending_scheduler.configure(
-                self.chk_auto_run_pendings.isChecked(),
-                self.time_auto_run_pendings.time(),
-            )
-
-    def _on_pending_schedule_changed(self, *args):
-        self._pending_auto_run_enabled = self.chk_auto_run_pendings.isChecked()
-        self._pending_auto_run_time = self.time_auto_run_pendings.time()
-        self._save_config()
-
-        if self._pending_scheduler is not None:
-            self._pending_scheduler.configure(
-                self._pending_auto_run_enabled,
-                self._pending_auto_run_time,
-            )
+        self._pending_scheduler.configure(
+            self._pending_auto_run_enabled,
+            self._pending_auto_run_time,
+        )
 
     def _on_secure_changed(self, state):
         self._hide_secure = (state == Qt.CheckState.Checked.value or state is True)
@@ -652,7 +670,6 @@ class MainWindow(QWidget):
 
     def retranslate_ui(self):
         self.hide_secure_cb.setText(self.loc.get("btn_secure"))
-        self.chk_auto_run_pendings.setText("Shedule Pendings")
         self.btn_undo.setText(self.loc.get("btn_history"))
         self.btn_lang.setText(self.loc.get("lang_toggle"))
         self.selection_panel.retranslate_ui()
@@ -681,7 +698,7 @@ class MainWindow(QWidget):
         missing_count = 0
         failed_sources = []
 
-        send_character_service_command("pause")
+        self.queue_panel.pause_character_scanning()
         try:
             for source in dict.fromkeys(selected_sources):
                 if source.is_dir():
@@ -724,16 +741,16 @@ class MainWindow(QWidget):
             self.show_status(" ".join(status_parts), 6000)
 
         finally:
-            send_character_service_command("resume")
+            self.queue_panel.resume_character_scanning()
 
     def _start_undo(self, *, select_first: bool = False, show_dialog: bool = True):
         if self.background_move_mgr.undo_in_progress:
             return
 
         self._undo_select_first_after_finish = select_first
-        send_character_service_command("pause")
+        self.queue_panel.pause_character_scanning()
         if not self.background_move_mgr.start_undo_last_move():
-            send_character_service_command("resume")
+            self.queue_panel.resume_character_scanning()
             self._undo_select_first_after_finish = False
             if show_dialog:
                 QtWidgets.QMessageBox.information(
@@ -779,7 +796,7 @@ class MainWindow(QWidget):
             self._undo_progress_dialog.deleteLater()
             self._undo_progress_dialog = None
 
-        send_character_service_command("resume")
+        self.queue_panel.resume_character_scanning()
         self.btn_undo.setEnabled(True)
 
         if success:
@@ -915,22 +932,6 @@ class MainWindow(QWidget):
             self.show_status(
                 self.loc.get("decision_manager_saved_status"), 5000
             )
-
-    def _show_plugin_manager(self):
-        if hasattr(self, "_plugin_dialog") and self._plugin_dialog is not None and self._plugin_dialog.isVisible():
-            self._plugin_dialog.raise_()
-            self._plugin_dialog.activateWindow()
-            return
-
-        from plugin_manager_dialog import PluginManagerDialog
-        # Find global plugin_mgr if present, or create local reference
-        plugin_mgr = getattr(sys.modules["__main__"], "plugin_mgr", None)
-        if not plugin_mgr:
-            from plugin_manager import PluginManager
-            plugin_mgr = PluginManager()
-
-        self._plugin_dialog = PluginManagerDialog(plugin_mgr, self.loc, self)
-        self._plugin_dialog.show()
 
     def _open_last_chosen(self):
         last_move = self.background_move_mgr._history.get_last_move()
@@ -1108,13 +1109,10 @@ class MainWindow(QWidget):
         return "move", resolve_duplicate(candidate)
 
     def _show_logs(self):
-        socket = QLocalSocket()
-        socket.connectToServer("CatchEtudeLogServer")
-        if socket.waitForConnected(100):
-            data = json.dumps({"cmd": "show"})
-            socket.write(data.encode('utf-8'))
-            socket.waitForBytesWritten(100)
-            socket.disconnectFromServer()
+        self.log_viewer.flush_pending_logs()
+        self.log_viewer.show()
+        self.log_viewer.raise_()
+        self.log_viewer.activateWindow()
 
     def _open_settings_dialog(self):
         settings_script = Path(__file__).resolve().parent / "settings_dialog.pyw"
@@ -1193,6 +1191,33 @@ class MainWindow(QWidget):
     def _on_order_pending_clicked(self):
         folder = QFileDialog.getExistingDirectory(self, "Select Folder to Process", str(config.DOWNLOADS))
         if folder: self._process_pending_folder(Path(folder))
+
+    def _on_scheduled_pendings_due(self):
+        if self._closing or not self._pending_auto_run_enabled:
+            return
+
+        self._bring_and_center()
+
+        prompt = QtWidgets.QMessageBox(self)
+        prompt.setIcon(QtWidgets.QMessageBox.Icon.Question)
+        prompt.setWindowTitle(self.loc.get("pending_schedule_prompt_title"))
+        prompt.setText(self.loc.get("pending_schedule_prompt"))
+
+        run_button = prompt.addButton(
+            self.loc.get("pending_schedule_yes"),
+            QtWidgets.QMessageBox.ButtonRole.AcceptRole,
+        )
+        skip_button = prompt.addButton(
+            self.loc.get("pending_schedule_skip"),
+            QtWidgets.QMessageBox.ButtonRole.RejectRole,
+        )
+        prompt.setDefaultButton(skip_button)
+        prompt.exec()
+
+        if prompt.clickedButton() is run_button:
+            self._run_pendings()
+        else:
+            self.show_status(self.loc.get("pending_schedule_skipped"), 8000)
 
     def _run_pendings(self):
         CREATE_NO_WINDOW = 0x08000000
@@ -1792,7 +1817,7 @@ class MainWindow(QWidget):
         batch_post_action_id = self._register_batch_post_action(
             config.CONFLICTS, post_action, len(tasks)
         )
-        send_character_service_command("pause")
+        self.queue_panel.pause_character_scanning()
         for source, destination, source_meta in tasks:
             decision = {
                 "action": "keep",
@@ -1866,7 +1891,7 @@ class MainWindow(QWidget):
         batch_post_action_id = self._register_batch_post_action(
             dest_dir, post_action, len(tasks)
         )
-        send_character_service_command("pause")
+        self.queue_panel.pause_character_scanning()
         for source, destination, source_meta in tasks:
             decision = {
                 "action": "move_custom",
@@ -2163,9 +2188,9 @@ class MainWindow(QWidget):
 
                 scheduled_count += 1
                 try:
-                    send_character_service_command("pause")
+                    self.queue_panel.pause_character_scanning()
                 except Exception:
-                    logging.exception("Could not pause character service for selected move: %s", source)
+                    logging.exception("Could not pause character scanning for selected move: %s", source)
         finally:
             self.filepath = None
             self.action_panel.clear()
@@ -2250,9 +2275,9 @@ class MainWindow(QWidget):
         if self._closing:
             return
         logging.info(f"[MainWindow][finish-boundary] background finish received: {src} -> {dst} ok={ok} msg={msg}")
-        logging.info("[MainWindow][finish-boundary] resume character service start")
-        send_character_service_command("resume")
-        logging.info("[MainWindow][finish-boundary] resume character service done")
+        logging.info("[MainWindow][finish-boundary] resume native character scanning start")
+        self.queue_panel.resume_character_scanning()
+        logging.info("[MainWindow][finish-boundary] resume native character scanning done")
         logging.info(f"[MainWindow][finish-boundary] remove moving UI item start: {src}")
         self.queue_panel.queue_movings_widget.remove_movement(src)
         logging.info(f"[MainWindow][finish-boundary] remove moving UI item done: {src}")
@@ -2306,7 +2331,7 @@ class MainWindow(QWidget):
             return
         
         self.action_panel.suspend_preview_loading(src)
-        send_character_service_command("pause")
+        self.queue_panel.pause_character_scanning()
 
         try:
             src_stat = src.stat()
@@ -2318,7 +2343,7 @@ class MainWindow(QWidget):
             
         except Exception:
             logging.exception(f"Error in _start_move_task for {src}")
-            send_character_service_command("resume")
+            self.queue_panel.resume_character_scanning()
             self.state_manager.discard_active_file()
             self.action_panel.clear()
             return
@@ -2328,6 +2353,7 @@ class MainWindow(QWidget):
 
         if not self.state_manager.start_background_move(src):
             logging.warning(f"StateManager failed to start background move for {src}")
+            self.queue_panel.resume_character_scanning()
             return
 
         self.filepath = None

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+import logging
 from PyQt6 import QtCore
-from utils import run_in_threadpool
 from typing import Callable
 
 
@@ -42,5 +42,10 @@ class PendingScheduler(QtCore.QObject):
             now.hour() == self._scheduled_time.hour()
             and now.minute() == self._scheduled_time.minute()
         ):
+            # Invoke synchronously on the Qt thread. The callback may display a
+            # confirmation dialog, and must not be queued to a worker thread.
             self._last_fired_date = today
-            run_in_threadpool(self._trigger)
+            try:
+                self._trigger()
+            except Exception:
+                logging.exception("Scheduled pending callback failed")

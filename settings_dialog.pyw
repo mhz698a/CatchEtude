@@ -1,13 +1,16 @@
+import json
 import logging
 import sys
 import ctypes
 from PyQt6.QtWidgets import (
-    QApplication, QDialog, QVBoxLayout, QHBoxLayout, 
-    QLabel, QLineEdit, QPushButton, QFormLayout, QScrollArea, QWidget
+    QApplication, QDialog, QVBoxLayout, QHBoxLayout,
+    QLabel, QLineEdit, QPushButton, QFormLayout, QScrollArea, QWidget,
+    QGroupBox, QCheckBox, QTimeEdit, QMessageBox
 )
 from PyQt6.QtGui import QIcon
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTime
 import config
+from localization import LocalizationManager
 
 class SettingsDialog(QDialog):
     def __init__(self):
@@ -17,13 +20,25 @@ class SettingsDialog(QDialog):
         self.setMinimumWidth(800)
         
         self.settings = config.load_settings()
+        self.app_config = self._load_app_config()
+        self.loc = LocalizationManager()
         self.inputs = {}
-        
+
         self.init_ui()
         
+    def _load_app_config(self):
+        try:
+            if config.CONFIG_PATH.exists():
+                with config.CONFIG_PATH.open("r", encoding="utf-8") as stream:
+                    data = json.load(stream)
+                    return data if isinstance(data, dict) else {}
+        except Exception:
+            logging.exception("Failed to load CatchEtude app config for SettingsDialog")
+        return {}
+
     def init_ui(self):
         layout = QVBoxLayout(self)
-        
+
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll_content = QWidget()
@@ -44,7 +59,39 @@ class SettingsDialog(QDialog):
             
         scroll.setWidget(scroll_content)
         layout.addWidget(scroll)
-        
+
+        schedule_group = QGroupBox(self.loc.get("settings_schedule_group"))
+        schedule_layout = QFormLayout(schedule_group)
+
+        self.schedule_pendings_checkbox = QCheckBox(
+            self.loc.get("settings_schedule_enabled")
+        )
+        self.schedule_pendings_checkbox.setChecked(
+            bool(self.app_config.get("auto_run_pendings", False))
+        )
+
+        self.schedule_pendings_time = QTimeEdit()
+        self.schedule_pendings_time.setDisplayFormat("HH:mm")
+        schedule_time = QTime.fromString(
+            self.app_config.get("auto_run_pendings_time", "20:15"), "HH:mm"
+        )
+        self.schedule_pendings_time.setTime(
+            schedule_time if schedule_time.isValid() else QTime(20, 15)
+        )
+        self.schedule_pendings_time.setEnabled(
+            self.schedule_pendings_checkbox.isChecked()
+        )
+        self.schedule_pendings_checkbox.toggled.connect(
+            self.schedule_pendings_time.setEnabled
+        )
+
+        schedule_layout.addRow(self.schedule_pendings_checkbox)
+        schedule_layout.addRow(
+            QLabel(self.loc.get("settings_schedule_time")),
+            self.schedule_pendings_time,
+        )
+        layout.addWidget(schedule_group)
+
         buttons_layout = QHBoxLayout()
         btn_save = QPushButton("Guardar")
         btn_save.clicked.connect(self.save)
@@ -60,17 +107,39 @@ class SettingsDialog(QDialog):
         new_settings = {}
         for key, line_edit in self.inputs.items():
             value = line_edit.text()
-            # Try to preserve types (int for BLUR_LEVEL)
-            if isinstance(config.DEFAULT_SETTINGS[key], int):
+            # bool is a subclass of int, so preserve boolean settings first.
+            default_value = config.DEFAULT_SETTINGS[key]
+            if isinstance(default_value, bool):
+                value = value.strip().lower() == "true"
+            elif isinstance(default_value, int):
                 try:
                     value = int(value)
                 except ValueError:
                     logging.debug("Int Value is not int value")
-            elif isinstance(config.DEFAULT_SETTINGS[key], bool):
-                value = (value.strip().lower() == "true")
             new_settings[key] = value
-            
-        config.save_settings(new_settings)
+
+        try:
+            config.save_settings(new_settings)
+
+            app_config = self._load_app_config()
+            app_config["auto_run_pendings"] = (
+                self.schedule_pendings_checkbox.isChecked()
+            )
+            app_config["auto_run_pendings_time"] = (
+                self.schedule_pendings_time.time().toString("HH:mm")
+            )
+            config.CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with config.CONFIG_PATH.open("w", encoding="utf-8") as stream:
+                json.dump(app_config, stream, indent=4, ensure_ascii=False)
+        except Exception:
+            logging.exception("Failed to save CatchEtude settings")
+            QMessageBox.critical(
+                self,
+                self.loc.get("settings_save_error_title"),
+                self.loc.get("settings_save_error"),
+            )
+            return
+
         self.accept()
 
 def main():

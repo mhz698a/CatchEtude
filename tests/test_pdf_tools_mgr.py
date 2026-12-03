@@ -1,4 +1,4 @@
-"""Regression tests for the PDF-specific conversion engine stored in plugins/."""
+"""Regression tests for the integrated PDF processing engine."""
 
 import importlib.util
 import tempfile
@@ -10,7 +10,7 @@ from PIL import Image
 import pymupdf
 
 
-PDF_MANAGER_PATH = Path(__file__).parent / "plugins" / "pdf_tools_mgr.pylib"
+PDF_MANAGER_PATH = Path(__file__).resolve().parents[1] / "pdf_tools_mgr.py"
 PDF_MANAGER_NAME = "catchetude_test_pdf_tools_mgr"
 PDF_MANAGER_SPEC = importlib.util.spec_from_loader(
     PDF_MANAGER_NAME, SourceFileLoader(PDF_MANAGER_NAME, str(PDF_MANAGER_PATH))

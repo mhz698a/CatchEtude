@@ -4,6 +4,7 @@
 
 # GUI Framework
 PyQt6==6.6.1
+PyQt6-Qt6==6.6.1  # Keep the Qt runtime aligned with the PyQt6 binding above.
 
 # PDF Processing
 pymupdf
@@ -21,7 +22,10 @@ watchdog==3.0.0
 pywin32==306
 
 # File operations (recycle bin)
-send2trash==1.8.1
+send2trash==1.8.2
+requests>=2.31.0
+beautifulsoup4>=4.12.0
+python-dateutil>=2.8.2
 
 # Metadata extraction (if used in future media processing)
 # pillow==10.1.0  # For video thumbnails

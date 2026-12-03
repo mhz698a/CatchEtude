@@ -1,0 +1,173 @@
+name: Native file features
+
+on:
+  push:
+    branches:
+      - feature/optimize-unify-catch-etude
+    paths:
+      - "action_panel_mgr.py"
+      - "action_toolbar.py"
+      - "selection_panel_mgr.py"
+      - "folder_properties_dialog.py"
+      - "overworld_cache_mgr.py"
+      - "overworld_service.pyw"
+      - "overworld_ipc_mgr.py"
+      - "overworld_scanner_mgr.py"
+      - "restart_app.py"
+      - "restart_app.pyw"
+      - "README.md"
+      - "config.py"
+      - "localization.py"
+      - "pdf_task_mgr.py"
+      - "catch_watchdog.pyw"
+      - "log_mgr.py"
+      - "log_viewer.py"
+      - "tray_menu_mgr.py"
+      - "main_window_mgr.py"
+      - "pending_scheduler_mgr.py"
+      - "settings_dialog.pyw"
+      - "catchetude.pyw"
+      - "character_mgr.py"
+      - "character_service_mgr.py"
+      - "character_cache_mgr.py"
+      - "character_metadata.py"
+      - "character_folder_sync.py"
+      - "queue_panel_mgr.py"
+      - "service_mgr.py"
+      - "tests/test_character_service_mgr.py"
+      - "tests/test_character_folder_sync.py"
+      - "tests/test_character_metadata.py"
+      - "tests/test_folder_properties.py"
+      - "tests/test_overworld_integration.py"
+      - "tests/test_log_mgr.py"
+      - "tests/test_log_viewer.py"
+      - "tests/test_watchdog_service.py"
+      - "tests/test_plugin_architecture_retired.py"
+      - "tests/test_pending_schedule.py"
+      - "divition_subfolder.py"
+      - "fast_image_viewer.py"
+      - "pdf_task_mgr.py"
+      - "pdf_tools_mgr.py"
+      - "file_conversion_mgr.py"
+      - "requirements.txt"
+      - "tests/test_divition_and_queue.py"
+      - "tests/test_native_file_actions.py"
+      - "tests/test_tray_menu_mgr.py"
+      - "tests/test_fast_image_viewer.py"
+      - "tests/test_pdf_task_mgr.py"
+      - "tests/test_pdf_tools_mgr.py"
+      - "tests/test_file_conversion_mgr.py"
+      - ".github/workflows/native-file-features.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "action_panel_mgr.py"
+      - "action_toolbar.py"
+      - "selection_panel_mgr.py"
+      - "folder_properties_dialog.py"
+      - "overworld_cache_mgr.py"
+      - "overworld_service.pyw"
+      - "overworld_ipc_mgr.py"
+      - "overworld_scanner_mgr.py"
+      - "restart_app.py"
+      - "restart_app.pyw"
+      - "README.md"
+      - "config.py"
+      - "localization.py"
+      - "pdf_task_mgr.py"
+      - "catch_watchdog.pyw"
+      - "log_mgr.py"
+      - "log_viewer.py"
+      - "tray_menu_mgr.py"
+      - "main_window_mgr.py"
+      - "pending_scheduler_mgr.py"
+      - "settings_dialog.pyw"
+      - "catchetude.pyw"
+      - "character_mgr.py"
+      - "character_service_mgr.py"
+      - "character_cache_mgr.py"
+      - "character_metadata.py"
+      - "character_folder_sync.py"
+      - "queue_panel_mgr.py"
+      - "service_mgr.py"
+      - "tests/test_character_service_mgr.py"
+      - "tests/test_character_folder_sync.py"
+      - "tests/test_character_metadata.py"
+      - "tests/test_folder_properties.py"
+      - "tests/test_overworld_integration.py"
+      - "tests/test_log_mgr.py"
+      - "tests/test_log_viewer.py"
+      - "tests/test_watchdog_service.py"
+      - "tests/test_plugin_architecture_retired.py"
+      - "tests/test_pending_schedule.py"
+      - "divition_subfolder.py"
+      - "fast_image_viewer.py"
+      - "pdf_task_mgr.py"
+      - "pdf_tools_mgr.py"
+      - "file_conversion_mgr.py"
+      - "requirements.txt"
+      - "tests/test_divition_and_queue.py"
+      - "tests/test_native_file_actions.py"
+      - "tests/test_tray_menu_mgr.py"
+      - "tests/test_fast_image_viewer.py"
+      - "tests/test_pdf_task_mgr.py"
+      - "tests/test_pdf_tools_mgr.py"
+      - "tests/test_file_conversion_mgr.py"
+      - ".github/workflows/native-file-features.yml"
+
+jobs:
+  native-file-features:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Compile native feature modules
+        run: |
+          python -m py_compile action_panel_mgr.py action_toolbar.py selection_panel_mgr.py catch_watchdog.pyw log_mgr.py log_viewer.py config.py localization.py pdf_task_mgr.py folder_properties_dialog.py overworld_cache_mgr.py tray_menu_mgr.py main_window_mgr.py pending_scheduler_mgr.py settings_dialog.pyw catchetude.pyw divition_subfolder.py fast_image_viewer.py pdf_task_mgr.py pdf_tools_mgr.py file_conversion_mgr.py character_mgr.py character_service_mgr.py character_cache_mgr.py character_metadata.py queue_panel_mgr.py service_mgr.py
+      - name: Test native feature integration
+        run: |
+          python -m unittest discover -s tests -p "test_divition_and_queue.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_native_file_actions.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_tray_menu_mgr.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_fast_image_viewer.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_pdf_task_mgr.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_pdf_tools_mgr.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_file_conversion_mgr.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_character_service_mgr.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_character_folder_sync.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_character_metadata.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_folder_properties.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_overworld_integration.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_log_mgr.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_log_viewer.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_watchdog_service.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_plugin_architecture_retired.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_pending_schedule.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -98,8 +98,10 @@ def format_bytes(total_bytes: int) -> str:
 class FolderStatsWorker(QtCore.QThread):
     """Scan a folder off the UI thread and emit incremental statistics."""
 
-    progress = QtCore.pyqtSignal(int, int)
-    stats_ready = QtCore.pyqtSignal(int, int, int, int)
+    # Byte totals and st_mtime_ns can exceed the range of Qt's C++ int.
+    # Preserve these values as Python objects across the worker/UI boundary.
+    progress = QtCore.pyqtSignal(object, object)
+    stats_ready = QtCore.pyqtSignal(object, object, object, object)
     scan_failed = QtCore.pyqtSignal(str)
 
     def __init__(self, folder_path: Path):
@@ -307,12 +309,12 @@ class FolderPropertiesDialog(QtWidgets.QDialog):
         if worker is self._scan_worker:
             self._scan_worker = None
 
-    @QtCore.pyqtSlot(int, int)
+    @QtCore.pyqtSlot(object, object)
     def _on_scan_progress(self, file_count: int, total_size: int) -> None:
         self.files_value.setText(str(file_count))
         self.size_value.setText(format_bytes(total_size))
 
-    @QtCore.pyqtSlot(int, int, int, int)
+    @QtCore.pyqtSlot(object, object, object, object)
     def _on_scan_ready(
         self, file_count: int, total_size: int, entry_count: int, folder_mtime_ns: int
     ) -> None:

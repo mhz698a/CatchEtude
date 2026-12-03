@@ -1,4 +1,4 @@
-"""Tests for the image, SVG, and dispatch helpers in file_conversion_mgr."""
+"""Tests for CatchEtude native image, SVG, and file-conversion helpers."""
 
 import os
 import sys
@@ -18,7 +18,7 @@ from mutagen.id3 import ID3, TIT2, TXXX
 
 _APP = QApplication.instance() or QApplication([])
 
-_CONVERSION_PATH = Path(__file__).parent / "plugins" / "file_conversion_mgr.pylib"
+_CONVERSION_PATH = Path(__file__).resolve().parents[1] / "file_conversion_mgr.py"
 _CONVERSION_NAME = "catchetude_test_file_conversion_mgr"
 _CONVERSION_SPEC = importlib.util.spec_from_loader(
     _CONVERSION_NAME, SourceFileLoader(_CONVERSION_NAME, str(_CONVERSION_PATH))
@@ -29,6 +29,12 @@ _CONVERSION_SPEC.loader.exec_module(file_conversion_mgr)
 
 
 class TestFileConversionManager(unittest.TestCase):
+    def test_00_codec_stacks_stay_unloaded_until_required(self):
+        self.assertFalse(file_conversion_mgr._RASTER_CODECS_READY)
+        self.assertFalse(file_conversion_mgr._SVG_CODECS_READY)
+        self.assertIsNone(file_conversion_mgr.Image)
+        self.assertIsNone(file_conversion_mgr.QSvgRenderer)
+
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.root = Path(self.temp_dir.name)
@@ -43,7 +49,9 @@ class TestFileConversionManager(unittest.TestCase):
         Image.new("RGBA", (40, 24), (255, 0, 0, 128)).save(path)
         return path
 
-    def test_heif_and_avif_formats_are_registered(self):
+    def test_heif_and_avif_codecs_are_loaded_on_first_raster_operation(self):
+        self.assertFalse(file_conversion_mgr._RASTER_CODECS_READY)
+        file_conversion_mgr._ensure_raster_codecs()
         extensions = Image.registered_extensions()
         self.assertIn(".heic", extensions)
         self.assertIn(".heif", extensions)

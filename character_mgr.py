@@ -1,28 +1,19 @@
-"""
-character_mgr.py
-Module for managing character list loading and display.
-Módulo para gestionar la carga y visualización de la lista de personajes.
-"""
+"""Character list model and native in-process data loading for CatchEtude."""
 
 from dataclasses import dataclass
 from datetime import datetime
-import json
 import logging
-from pathlib import Path
 
-from PyQt6 import QtCore, QtWidgets, QtNetwork
-from PyQt6.QtCore import QModelIndex, Qt, pyqtSignal
+from PyQt6 import QtCore, QtWidgets
+from PyQt6.QtCore import QModelIndex, Qt
 
-# -----------------------
-# Character dataclass
-# -----------------------
+from character_service_mgr import CharacterDataService
+
 
 @dataclass
 class CharacterEntry:
-    """
-    Data structure for a character entry.
-    Estructura de datos para una entrada de personaje.
-    """
+    """Data structure for a character folder and its display metadata."""
+
     year: int
     num: int
     alter: str
@@ -32,25 +23,20 @@ class CharacterEntry:
     file_count: int
     total_size: int
     path: str = ""
-    age_str: str = "" # Precalculated age for UI
-    size_mb_str: str = "" # Precalculated size in MB for UI
+    age_str: str = ""
+    size_mb_str: str = ""
+
 
 class CharacterListModel(QtCore.QAbstractListModel):
-    """
-    Model for the character list in the UI.
-    Communicates with character_service.py via IPC.
-    """
-    def __init__(self):
-        super().__init__()
+    """Character list model backed by a bounded in-process worker pool."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
         self.items: list[CharacterEntry] = []
         self.active_generation = 0
-        
-        # Setup server to receive updates from the parallel service
-        self.server = QtNetwork.QLocalServer(self)
-        self.server.newConnection.connect(self._on_new_connection)
-        QtNetwork.QLocalServer.removeServer("CatchEtudeCharacterClient")
-        if not self.server.listen("CatchEtudeCharacterClient"):
-            logging.error(f"Character Model Client Server could not start: {self.server.errorString()}")
+        self.data_service = CharacterDataService(self)
+        self.data_service.loaded.connect(self._on_characters_loaded)
+        self.data_service.failed.connect(self._on_load_failed)
 
     def clear_data(self):
         self.beginResetModel()
@@ -58,50 +44,38 @@ class CharacterListModel(QtCore.QAbstractListModel):
         self.endResetModel()
 
     def request_characters(self, year: int, generation: int):
-        self.active_generation = generation
-        socket = QtNetwork.QLocalSocket()
-        socket.connectToServer("CatchEtudeCharacterServer")
-        if socket.waitForConnected(500):
-            data = json.dumps({"cmd": "load", "year": year, "generation": generation})
-            socket.write(data.encode('utf-8'))
-            socket.waitForBytesWritten(500)
-            socket.disconnectFromServer()
-        else:
-            logging.error("Failed to connect to Character Service")
+        self.active_generation = int(generation)
+        self.data_service.request_load(year, generation)
 
-    def _on_new_connection(self):
-        socket = self.server.nextPendingConnection()
-        socket.readyRead.connect(lambda: self._read_socket(socket))
-        socket.disconnected.connect(socket.deleteLater)
+    def pause_loading(self):
+        self.data_service.pause()
 
-    def _read_socket(self, socket):
-        data = socket.readAll().data().decode('utf-8')
+    def resume_loading(self):
+        self.data_service.resume()
+
+    def shutdown(self, timeout_ms: int = 10000) -> bool:
+        return self.data_service.shutdown(timeout_ms)
+
+    @QtCore.pyqtSlot(int, object)
+    def _on_characters_loaded(self, generation: int, items_data: list[dict]):
+        if generation != self.active_generation:
+            return
+
         try:
-            msg = json.loads(data)
-            cmd = msg.get("cmd")
-            gen = msg.get("generation")
-            
-            if gen != self.active_generation:
-                socket.disconnectFromServer()
-                return
+            new_items = [CharacterEntry(**item) for item in items_data]
+        except (TypeError, KeyError, ValueError):
+            logging.exception("Received invalid character data for generation %s", generation)
+            return
 
-            if cmd == "batch":
-                items_data = msg.get("items", [])
-                new_items = [CharacterEntry(**d) for d in items_data]
-                self.beginResetModel()
-                self.items = new_items
-                self.endResetModel()
-            elif cmd == "update":
-                idx = msg.get("index")
-                item_data = msg.get("item")
-                if 0 <= idx < len(self.items):
-                    self.items[idx] = CharacterEntry(**item_data)
-                    q_idx = self.index(idx)
-                    self.dataChanged.emit(q_idx, q_idx)
-                    
-        except Exception:
-            logging.exception("Error processing character update from service")
-        socket.disconnectFromServer()
+        self.beginResetModel()
+        self.items = new_items
+        self.endResetModel()
+        logging.log(25, "Character list loaded for year generation %s (%s folders)", generation, len(new_items))
+
+    @QtCore.pyqtSlot(int, str)
+    def _on_load_failed(self, generation: int, message: str):
+        if generation == self.active_generation:
+            logging.error("Character data load failed for generation %s: %s", generation, message)
 
     def rowCount(self, parent=QModelIndex()):
         return len(self.items)
@@ -110,15 +84,13 @@ class CharacterListModel(QtCore.QAbstractListModel):
         if not index.isValid():
             return None
 
-        c = self.items[index.row()]
-
+        character = self.items[index.row()]
         if role == Qt.ItemDataRole.DisplayRole:
-            return c.name if c.name != "_" else c.alter
-
+            return character.name if character.name != "_" else character.alter
         if role == Qt.ItemDataRole.UserRole:
-            return c  # return full object
-
+            return character
         return None
+
 
 class CharacterDelegate(QtWidgets.QStyledItemDelegate):
     """

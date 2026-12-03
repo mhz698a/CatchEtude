@@ -1,6 +1,6 @@
 """
-Independent PDF and Image Conversion Engine for CatchEtude.
-Engine independiente de conversión y extracción de PDFs e imágenes.
+Native PDF and image processing engine for CatchEtude.
+Motor nativo de procesamiento y conversión de PDF e imágenes.
 """
 
 import logging
