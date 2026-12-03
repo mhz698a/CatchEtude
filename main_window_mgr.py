@@ -919,6 +919,7 @@ class MainWindow(QWidget):
                     8000,
                 )
         else:
+            self._active_character_icon_undo_entry = None
             self._update_undo_button_tooltip()
             if message == "TIMESTAMP_RESTORE_FAILED":
                 self.show_status(
