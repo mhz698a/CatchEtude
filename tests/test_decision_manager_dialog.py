@@ -68,6 +68,19 @@ class TestDecisionManagerDialog(unittest.TestCase):
         self.assertEqual(saved["name"]["es"], "Series")
         self.assertEqual(saved["behaviour_second_line"], "last_file")
 
+    def test_character_icon_visibility_is_enabled_by_default_and_can_be_disabled(self):
+        self.dialog.list_widget.setCurrentRow(self._row_for_id(2))
+        self.assertTrue(self.dialog.show_character_icons_cb.isChecked())
+        self.assertFalse(self.dialog.show_character_icons_cb.isHidden())
+
+        self.dialog.show_character_icons_cb.setChecked(False)
+        self.dialog._save()
+        self.assertFalse(self.registry.get_decision(2)["show_character_icons"])
+
+    def test_character_icon_visibility_control_is_hidden_for_other_behaviors(self):
+        self.dialog.list_widget.setCurrentRow(self._row_for_id(3))
+        self.assertTrue(self.dialog.show_character_icons_cb.isHidden())
+
     def test_background_color_is_chosen_and_persisted(self):
         self.dialog.list_widget.setCurrentRow(self._row_for_id(2))
         selected = QtGui.QColor("#336699")
