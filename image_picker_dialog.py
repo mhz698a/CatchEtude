@@ -210,17 +210,17 @@ class ImageGalleryDialog(QtWidgets.QDialog):
         _ACTIVE_WORKERS.add(worker)
         worker.item_found.connect(self._on_item_found)
         worker.scan_finished.connect(self._on_scan_finished)
-        worker.finished.connect(
-            lambda current=worker: self._worker_finished(current)
-        )
+        worker.finished.connect(self._worker_finished)
         worker.finished.connect(
             lambda current=worker: _ACTIVE_WORKERS.discard(current)
         )
         worker.finished.connect(worker.deleteLater)
         worker.start()
 
-    def _worker_finished(self, worker: ImageGalleryWorker) -> None:
-        self._workers.discard(worker)
+    def _worker_finished(self) -> None:
+        worker = self.sender()
+        if worker is not None:
+            self._workers.discard(worker)
 
     def _on_item_found(
         self,
