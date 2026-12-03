@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -11,6 +12,7 @@ from PyQt6 import QtCore, QtGui
 
 from character_icon_mgr import (
     CharacterIconScanWorker,
+    build_character_icon_scan_folders,
     load_character_icon_image,
     resolve_character_credential_path,
     resolve_character_icon_path,
@@ -137,6 +139,61 @@ class TestCharacterIconResolution(unittest.TestCase):
         self.assertEqual(len(received), 1)
         self.assertEqual(received[0][:3], (12, 47, "Named character"))
         self.assertFalse(received[0][3].isNull())
+
+    def test_secondary_folders_are_mapped_to_primary_character_tree(self):
+        local_base = self.root / "secondary"
+        primary_base = self.root / "primary"
+        local_names = ["Character A", "Character B"]
+        for name in local_names:
+            (local_base / name).mkdir(parents=True)
+        primary_character = primary_base / "Character A"
+        primary_character.mkdir(parents=True)
+        image_path = primary_character / "portrait.png"
+        image = QtGui.QImage(40, 40, QtGui.QImage.Format.Format_ARGB32)
+        image.fill(QtGui.QColor("#446688"))
+        self.assertTrue(image.save(str(image_path), "PNG"))
+        (primary_character / "__Name__.json").write_text(
+            json.dumps({
+                "character_data": {
+                    "name": "Name",
+                    "icon_path": "portrait.png",
+                }
+            }),
+            encoding="utf-8",
+        )
+
+        folders = build_character_icon_scan_folders(
+            local_names, primary_base
+        )
+
+        self.assertEqual(folders, [primary_character])
+        self.assertIsNotNone(resolve_character_icon_path(folders[0]))
+        self.assertIsNone(
+            resolve_character_credential_path(local_base / "Character A")
+        )
+
+    def test_primary_source_resolver_uses_expected_json_without_fallback_glob(self):
+        folder = self.root / "22. 03;Alias;Name;1990-04-05;18"
+        folder.mkdir()
+        image_path = folder / "portrait.png"
+        image = QtGui.QImage(30, 30, QtGui.QImage.Format.Format_ARGB32)
+        image.fill(QtGui.QColor("#779955"))
+        self.assertTrue(image.save(str(image_path), "PNG"))
+        credential_path = folder / "__Name__.json"
+        credential_path.write_text(
+            json.dumps({
+                "character_data": {
+                    "name": "Name",
+                    "icon_path": "portrait.png",
+                }
+            }),
+            encoding="utf-8",
+        )
+
+        with patch("character_icon_mgr.Path.glob", side_effect=AssertionError("fallback scan")):
+            self.assertEqual(
+                resolve_character_icon_path(folder), image_path.resolve()
+            )
 
     def test_worker_emits_the_loaded_character_icon(self):
         worker = CharacterIconScanWorker(
