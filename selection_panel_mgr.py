@@ -662,6 +662,12 @@ class SelectionPanel(QWidget):
                 worker.wait()
         self._character_icon_workers.clear()
 
+        change_workers = tuple(self._character_icon_change_workers)
+        for worker in change_workers:
+            if worker.isRunning():
+                worker.wait()
+        self._character_icon_change_workers.clear()
+
 
     def _change_character_icon(
         self,
@@ -863,7 +869,9 @@ class SelectionPanel(QWidget):
                 "Cambiar icono del personaje (mover imagen)"
             )
             act_change_character_icon.setEnabled(
-                icon_source_folder is not None and has_source_credential
+                is_encoded_character
+                and icon_source_folder is not None
+                and has_source_credential
             )
             menu.addSeparator()
 
