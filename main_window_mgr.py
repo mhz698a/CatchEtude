@@ -921,8 +921,8 @@ class MainWindow(QWidget):
             QtWidgets.QMessageBox.warning(
                 self,
                 "Deshacer cambio de icono",
-                "El movimiento del archivo se deshizo, pero no se pudo restaurar "
-                f"icon_path en la credencial:\n{error}",
+                "No se pudo restaurar icon_path en la credencial:\n"
+                f"{error}",
             )
 
 
@@ -1019,8 +1019,12 @@ class MainWindow(QWidget):
             self._bring_and_center()
 
     def _on_exit_clicked(self):
-        if self._flatten_operation is not None or not self.background_move_mgr.is_idle():
-            logging.warning("Exit blocked: active background file moves are in progress.")
+        if (
+            self._flatten_operation is not None
+            or not self.background_move_mgr.is_idle()
+            or self._metadata_icon_undo_worker is not None
+        ):
+            logging.warning("Exit blocked: active file or icon undo work is in progress.")
             QtWidgets.QMessageBox.warning(
                 self,
                 self.loc.get("msg_cannot_close_moving_title") or "Operación en progreso",
@@ -1043,8 +1047,12 @@ class MainWindow(QWidget):
             self._manual_hide()
             return
 
-        if self._flatten_operation is not None or not self.background_move_mgr.is_idle():
-            logging.warning("Close event blocked: active background file moves are in progress.")
+        if (
+            self._flatten_operation is not None
+            or not self.background_move_mgr.is_idle()
+            or self._metadata_icon_undo_worker is not None
+        ):
+            logging.warning("Close event blocked: active file or icon undo work is in progress.")
             QtWidgets.QMessageBox.warning(
                 self,
                 self.loc.get("msg_cannot_close_moving_title") or "Operación en progreso",
