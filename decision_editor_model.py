@@ -162,7 +162,8 @@ def validate_decision_configuration(decision: dict[str, Any]) -> None:
             raise ValueError(f"Decision {decision_id}: malformed placeholder in {key}")
 
     for flag in (
-        "enabled", "requires_internal", "allow_create", "allow_rename", "allow_delete"
+        "enabled", "requires_internal", "allow_create", "allow_rename", "allow_delete",
+        "show_character_icons",
     ):
         if flag in decision and not isinstance(decision[flag], bool):
             raise ValueError(f"Decision {decision_id}: {flag} must be boolean")
@@ -175,7 +176,7 @@ class DecisionEditorModel:
         "name", "icon", "year_mode", "base_path", "folder_source",
         "folder_contains", "folder_fallback", "behaviour_second_line",
         "requires_internal", "allow_create", "allow_rename", "allow_delete",
-        "background_color",
+        "background_color", "show_character_icons",
     }
 
     def __init__(self, decisions: list[dict[str, Any]]):
