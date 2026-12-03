@@ -12,6 +12,7 @@ from PyQt6 import QtCore, QtGui
 from character_icon_mgr import (
     CharacterIconScanWorker,
     load_character_icon_image,
+    resolve_character_credential_path,
     resolve_character_icon_path,
 )
 
@@ -67,6 +68,75 @@ class TestCharacterIconResolution(unittest.TestCase):
         )
         self.assertIsNone(resolve_character_icon_path(self.folder))
         self.assertTrue(load_character_icon_image(self.folder).isNull())
+
+    def test_resolves_character_credentials_in_noncanonical_folder_names(self):
+        folder = self.root / "Alternate character storage"
+        folder.mkdir()
+        image_path = folder / "alternate.png"
+        image = QtGui.QImage(32, 32, QtGui.QImage.Format.Format_ARGB32)
+        image.fill(QtGui.QColor("#884422"))
+        self.assertTrue(image.save(str(image_path), "PNG"))
+
+        credential_path = folder / "__Name__.json"
+        credential_path.write_text(
+            json.dumps({
+                "character_data": {
+                    "name": "Name",
+                    "icon_path": "alternate.png",
+                }
+            }),
+            encoding="utf-8",
+        )
+
+        self.assertEqual(
+            resolve_character_credential_path(folder), credential_path
+        )
+        self.assertEqual(
+            resolve_character_icon_path(folder), image_path.resolve()
+        )
+        loaded = load_character_icon_image(folder)
+        self.assertFalse(loaded.isNull())
+        self.assertEqual(loaded.size(), QtCore.QSize(40, 40))
+
+    def test_ignores_json_files_without_character_data(self):
+        folder = self.root / "Generic folder"
+        folder.mkdir()
+        (folder / "__settings__.json").write_text(
+            json.dumps({"settings": {"icon_path": "portrait.png"}}),
+            encoding="utf-8",
+        )
+
+        self.assertIsNone(resolve_character_credential_path(folder))
+        self.assertIsNone(resolve_character_icon_path(folder))
+
+    def test_icon_worker_scans_noncanonical_character_folder_for_any_decision_id(self):
+        folder = self.root / "Additional classification" / "Named character"
+        folder.mkdir(parents=True)
+        image_path = folder / "portrait.png"
+        image = QtGui.QImage(48, 48, QtGui.QImage.Format.Format_ARGB32)
+        image.fill(QtGui.QColor("#225588"))
+        self.assertTrue(image.save(str(image_path), "PNG"))
+        (folder / "__Name__.json").write_text(
+            json.dumps({
+                "character_data": {"name": "Name", "icon_path": "portrait.png"}
+            }),
+            encoding="utf-8",
+        )
+
+        worker = CharacterIconScanWorker(
+            [folder], generation=12, decision_id=47
+        )
+        received = []
+        worker.icon_ready.connect(
+            lambda generation, decision_id, name, icon: received.append(
+                (generation, decision_id, name, icon)
+            )
+        )
+        worker.run()
+
+        self.assertEqual(len(received), 1)
+        self.assertEqual(received[0][:3], (12, 47, "Named character"))
+        self.assertFalse(received[0][3].isNull())
 
     def test_worker_emits_the_loaded_character_icon(self):
         worker = CharacterIconScanWorker(
