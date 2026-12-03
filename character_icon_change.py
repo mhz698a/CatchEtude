@@ -138,18 +138,30 @@ class CharacterIconMoveWorker(QThread):
                     "El icono debe tener contenido y no superar los 25 MiB "
                     "para poder respaldarse en Structure."
                 )
-            destination = self._destination_for(source, folder)
 
-            shutil.move(str(source), str(destination))
-            moved = True
-            os.utime(destination, (source_stat.st_atime, source_stat.st_mtime))
+            source_is_internal = (
+                os.path.normcase(os.path.abspath(str(source.parent)))
+                == os.path.normcase(os.path.abspath(str(folder)))
+            )
+            if source_is_internal:
+                # The selected image is already in its canonical folder.
+                # Keep its name and bytes unchanged; only switch icon_path.
+                destination = source
+                new_icon_path = source.name
+            else:
+                destination = self._destination_for(source, folder)
+                shutil.move(str(source), str(destination))
+                moved = True
+                os.utime(destination, (source_stat.st_atime, source_stat.st_mtime))
+                new_icon_path = destination.name
 
-            payload["character_data"]["icon_path"] = destination.name
+            payload["character_data"]["icon_path"] = new_icon_path
             try:
                 _atomic_write_json(credential, payload)
             except Exception:
-                shutil.move(str(destination), str(source))
-                moved = False
+                if moved:
+                    shutil.move(str(destination), str(source))
+                    moved = False
                 raise
 
             year_dir = folder.parent.parent
@@ -161,7 +173,8 @@ class CharacterIconMoveWorker(QThread):
                 "character_icon_change": {
                     "credential_path": str(credential),
                     "old_icon_path": previous_icon_path,
-                    "new_icon_path": destination.name,
+                    "new_icon_path": new_icon_path,
+                    "file_moved": moved,
                     "folder_name": folder.name,
                     "decision_id": self.decision_id,
                     "display_base": str(self.display_base),
@@ -173,12 +186,14 @@ class CharacterIconMoveWorker(QThread):
                 "destination": str(destination),
                 "credential_path": str(credential),
                 "old_icon_path": previous_icon_path,
-                "new_icon_path": destination.name,
+                "new_icon_path": new_icon_path,
+                "file_moved": moved,
                 "folder_name": folder.name,
                 "decision_id": self.decision_id,
                 "display_base": str(self.display_base),
                 "year": year,
                 "metadata": metadata,
+                "file_moved": moved,
             })
         except Exception as error:
             if moved and destination is not None and destination.exists() and not source.exists():
@@ -187,3 +202,29 @@ class CharacterIconMoveWorker(QThread):
                 except OSError:
                     pass
             self.failed.emit(str(error))
+
+
+class CharacterIconPathUndoWorker(QThread):
+    """Restore a previous icon_path when the selected image was already internal."""
+
+    completed = pyqtSignal(bool, str)
+
+    def __init__(
+        self,
+        credential_path: str | Path,
+        icon_path: str,
+        parent=None,
+    ):
+        super().__init__(parent)
+        self.credential_path = str(credential_path)
+        self.icon_path = str(icon_path or "")
+
+    def run(self) -> None:
+        try:
+            restore_character_icon_path(
+                self.credential_path,
+                self.icon_path,
+            )
+            self.completed.emit(True, "")
+        except Exception as error:
+            self.completed.emit(False, str(error))
