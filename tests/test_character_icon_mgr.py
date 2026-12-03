@@ -7,7 +7,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6 import QtGui
+from PyQt6 import QtCore, QtGui
 
 from character_icon_mgr import (
     CharacterIconScanWorker,
@@ -49,7 +49,7 @@ class TestCharacterIconResolution(unittest.TestCase):
     def test_loads_square_thumbnail_from_json_icon_path(self):
         image = load_character_icon_image(self.folder, size=40)
         self.assertFalse(image.isNull())
-        self.assertEqual(image.size(), QtGui.QSize(40, 40))
+        self.assertEqual(image.size(), QtCore.QSize(40, 40))
 
     def test_invalid_character_folder_is_not_treated_as_character_icon(self):
         generic = self.root / "Reference documents"
@@ -69,19 +69,21 @@ class TestCharacterIconResolution(unittest.TestCase):
         self.assertTrue(load_character_icon_image(self.folder).isNull())
 
     def test_worker_emits_the_loaded_character_icon(self):
-        worker = CharacterIconScanWorker([self.folder], generation=7)
+        worker = CharacterIconScanWorker(
+            [self.folder], generation=7, decision_id=2
+        )
         received = []
         worker.icon_ready.connect(
-            lambda generation, name, image: received.append(
-                (generation, name, image)
+            lambda generation, decision_id, name, image: received.append(
+                (generation, decision_id, name, image)
             )
         )
-        worker.start()
-        self.assertTrue(worker.wait(5000))
+        worker.run()
         self.assertEqual(len(received), 1)
         self.assertEqual(received[0][0], 7)
-        self.assertEqual(received[0][1], self.folder.name)
-        self.assertFalse(received[0][2].isNull())
+        self.assertEqual(received[0][1], 2)
+        self.assertEqual(received[0][2], self.folder.name)
+        self.assertFalse(received[0][3].isNull())
 
 
 if __name__ == "__main__":
