@@ -121,17 +121,19 @@ def load_character_icon_image(
 class CharacterIconScanWorker(QtCore.QThread):
     """Load icon thumbnails for one subfolder view without blocking the UI."""
 
-    icon_ready = QtCore.pyqtSignal(int, str, object)
+    icon_ready = QtCore.pyqtSignal(int, int, str, object)
 
     def __init__(
         self,
         folders: list[str | Path],
         generation: int,
+        decision_id: int,
         parent=None,
     ):
         super().__init__(parent)
         self.folders = [Path(folder) for folder in folders]
         self.generation = int(generation)
+        self.decision_id = int(decision_id)
         self._cancel_event = threading.Event()
 
     def abort(self) -> None:
@@ -151,4 +153,6 @@ class CharacterIconScanWorker(QtCore.QThread):
             if self._cancel_event.is_set():
                 return
             if not image.isNull():
-                self.icon_ready.emit(self.generation, folder.name, image)
+                self.icon_ready.emit(
+                    self.generation, self.decision_id, folder.name, image
+                )
