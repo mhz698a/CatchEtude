@@ -16,46 +16,79 @@ from pathlib import Path
 
 from PyQt6 import QtCore, QtGui
 
-from character_metadata import is_character_folder_name, parse_character_folder_metadata
+from character_metadata import parse_character_folder_metadata
 
 
 ICON_SIZE = 40
 ICON_CACHE_READ_SIZE = 96
 
 
-def resolve_character_icon_path(character_folder: str | Path) -> Path | None:
-    """Resolve the icon referenced by a valid character folder's credential JSON."""
+def resolve_character_credential_path(character_folder: str | Path) -> Path | None:
+    """Find a readable character credential, even when the folder name is noncanonical.
+
+    Character metadata classifications may point to different folder trees whose
+    directory names are not encoded in the standard character format. The
+    character_data object inside __*.json is the reliable identity check.
+    """
     folder = Path(character_folder).expanduser()
-    if not folder.is_dir() or not is_character_folder_name(folder.name):
+    if not folder.is_dir():
         return None
 
     metadata = parse_character_folder_metadata(folder.name)
     character_name = str(metadata.get("name") or "").strip()
-    credential_path = None
+    candidates: list[Path] = []
 
     if character_name and character_name != "_":
         expected = folder / f"__{character_name}__.json"
         if expected.is_file():
-            credential_path = expected
+            candidates.append(expected)
 
-    if credential_path is None:
-        try:
-            candidates = sorted(
+    try:
+        candidates.extend(
+            path
+            for path in sorted(
                 (path for path in folder.glob("__*.json") if path.is_file()),
                 key=lambda path: path.name.casefold(),
             )
-        except OSError:
-            return None
-        if candidates:
-            credential_path = candidates[0]
+            if path not in candidates
+        )
+    except OSError:
+        return None
 
+    for credential_path in candidates:
+        try:
+            payload = json.loads(credential_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            logging.debug(
+                "Could not read character credential: %s",
+                credential_path,
+                exc_info=True,
+            )
+            continue
+
+        character_data = (
+            payload.get("character_data") if isinstance(payload, dict) else None
+        )
+        if isinstance(character_data, dict):
+            return credential_path
+
+    return None
+
+
+def resolve_character_icon_path(character_folder: str | Path) -> Path | None:
+    """Resolve the icon referenced by a character credential JSON."""
+    credential_path = resolve_character_credential_path(character_folder)
     if credential_path is None:
         return None
 
     try:
         payload = json.loads(credential_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        logging.debug("Could not read character credential: %s", credential_path, exc_info=True)
+        logging.debug(
+            "Could not read character credential: %s",
+            credential_path,
+            exc_info=True,
+        )
         return None
 
     character_data = payload.get("character_data") if isinstance(payload, dict) else None
