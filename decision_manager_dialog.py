@@ -681,7 +681,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         if icon != (decision.get("icon") or None):
             fields["icon"] = icon
         background_color = self._background_color or None
-        if background_color != (decision.get("background_color") or None):
+        if background_color != decision.get("background_color"):
             fields["background_color"] = background_color
         if handler == "keep":
             return fields
@@ -879,7 +879,12 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             return
         candidate = copy.deepcopy(decision)
         try:
-            candidate.update(self._collect_editor_fields(candidate))
+            edited_fields = self._collect_editor_fields(candidate)
+            for key, value in edited_fields.items():
+                if value is None or value == "":
+                    candidate.pop(key, None)
+                else:
+                    candidate[key] = value
             validate_decision_configuration(candidate)
             if any(
                 token in str(candidate.get(key) or "")
