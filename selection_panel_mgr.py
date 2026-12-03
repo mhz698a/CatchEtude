@@ -888,7 +888,7 @@ class SelectionPanel(QWidget):
             )
             act_open_character_icon.setEnabled(character_icon_path is not None)
             act_change_character_icon = menu.addAction(
-                "Cambiar icono del personaje (mover imagen)"
+                "Seleccionar icono del personaje"
             )
             act_change_character_icon.setEnabled(
                 is_encoded_character
