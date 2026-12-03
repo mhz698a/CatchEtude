@@ -4,7 +4,7 @@
 
 El menú contextual de una carpeta de personaje incluye la acción "Cambiar icono del personaje (mover imagen)" cuando la clasificación usa metadatos de personaje y existe una credencial JSON válida.
 
-La imagen seleccionada se mueve a la carpeta canónica que aporta el icono. Si una clasificación secundaria hereda iconos, se utiliza la carpeta del personaje de la clasificación primaria. CatchEtude crea un nombre de destino único para no sobrescribir imágenes existentes.
+La imagen seleccionada se mueve a la carpeta canónica que aporta el icono. Si una clasificación secundaria hereda iconos, se utiliza la carpeta del personaje de la clasificación primaria. CatchEtude crea un nombre de destino único para no sobrescribir imágenes existentes. Para que el recurso pueda respaldarse con el servicio actual de Structure, se exige un archivo con contenido y un tamaño máximo de 25 MiB.
 
 El JSON se actualiza mediante escritura temporal y reemplazo atómico. La propiedad character_data.icon_path almacena el nombre relativo del archivo dentro de la carpeta del personaje.
 
