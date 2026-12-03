@@ -105,3 +105,23 @@ def test_character_icon_move_leaves_source_untouched_when_credential_is_invalid(
     assert errors
     assert source.exists()
     assert not list(folder.glob("selected*"))
+
+
+
+def test_character_icon_move_rejects_icons_over_structure_backup_limit(tmp_path):
+    from character_icon_change import MAX_ICON_BYTES
+
+    folder, _credential, _old_icon = _make_character_folder(tmp_path)
+    source = tmp_path / "too-large.png"
+    with source.open("wb") as stream:
+        stream.truncate(MAX_ICON_BYTES + 1)
+    worker = CharacterIconMoveWorker(source, folder, 2, tmp_path / "2025")
+    errors = []
+    worker.failed.connect(errors.append)
+
+    worker.run()
+
+    assert errors
+    assert "25 MiB" in errors[0]
+    assert source.exists()
+    assert not list(folder.glob("too-large*"))
