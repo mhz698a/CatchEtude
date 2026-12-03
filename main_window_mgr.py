@@ -785,6 +785,7 @@ class MainWindow(QWidget):
                 metadata,
             )
             self._update_undo_button_tooltip()
+            self._build_tray()
             self.selection_panel.refresh_character_icon(
                 result["folder_name"],
                 int(result["decision_id"]),
