@@ -385,6 +385,10 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         self.allow_delete_cb = QtWidgets.QCheckBox(
             self.loc.get("decision_manager_allow_delete")
         )
+        self.show_character_icons_cb = QtWidgets.QCheckBox(
+            self.loc.get("decision_manager_show_character_icons")
+        )
+        self.show_character_icons_cb.setChecked(True)
         self.behavior_note = QtWidgets.QLabel(
             self.loc.get("decision_manager_behavior_note")
         )
@@ -394,13 +398,21 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         form.addRow("", self.allow_create_cb)
         form.addRow("", self.allow_rename_cb)
         form.addRow("", self.allow_delete_cb)
+        form.addRow("", self.show_character_icons_cb)
         form.addRow("", self.behavior_note)
         self.editor_tabs.addTab(tab, self.loc.get("decision_manager_tab_behavior"))
 
-        self.second_line_combo.currentIndexChanged.connect(self._on_form_changed)
+        self.second_line_combo.currentIndexChanged.connect(self._on_second_line_changed)
         self.allow_create_cb.toggled.connect(self._on_form_changed)
         self.allow_rename_cb.toggled.connect(self._on_form_changed)
         self.allow_delete_cb.toggled.connect(self._on_form_changed)
+        self.show_character_icons_cb.toggled.connect(self._on_form_changed)
+
+    def _on_second_line_changed(self, *args) -> None:
+        self._on_form_changed()
+        self._update_editor_capabilities(
+            self.model.get_decision(self._current_editor_id)
+        )
 
     def _decision_name(self, decision: dict[str, Any]) -> str:
         return self.registry.get_decision_name(
@@ -533,6 +545,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             self.name_edit.clear()
             self._background_color = None
             self._refresh_background_color_controls()
+            self.show_character_icons_cb.setChecked(True)
             self.handler_value.setText("—")
             self._update_editor_capabilities(None)
             self._loading_editor = False
@@ -571,6 +584,9 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         self.allow_create_cb.setChecked(bool(decision.get("allow_create", False)))
         self.allow_rename_cb.setChecked(bool(decision.get("allow_rename", False)))
         self.allow_delete_cb.setChecked(bool(decision.get("allow_delete", False)))
+        self.show_character_icons_cb.setChecked(
+            bool(decision.get("show_character_icons", True))
+        )
         self._refresh_details()
         self._update_editor_capabilities(decision)
         self.preview_label.setText(self.loc.get("decision_manager_preview_hint"))
@@ -612,6 +628,12 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             self.allow_create_cb, self.allow_rename_cb, self.allow_delete_cb
         ):
             checkbox.setEnabled(source_is_filesystem)
+        character_metadata = (
+            source_is_filesystem
+            and self.second_line_combo.currentData() == "character_metadata"
+        )
+        self.show_character_icons_cb.setVisible(character_metadata)
+        self.show_character_icons_cb.setEnabled(character_metadata)
         self.preview_button.setEnabled(is_folder or is_linear)
         self.preview_year.setEnabled(is_folder or is_linear)
 
@@ -682,9 +704,14 @@ class DecisionManagerDialog(QtWidgets.QDialog):
                 self.folder_fallback_edit.text().strip() or None
                 if source == "filesystem" else None
             )
-            fields["behaviour_second_line"] = (
+            secondary_behavior = (
                 self.second_line_combo.currentData()
                 if source == "filesystem" else None
+            )
+            fields["behaviour_second_line"] = secondary_behavior
+            fields["show_character_icons"] = (
+                self.show_character_icons_cb.isChecked()
+                if secondary_behavior == "character_metadata" else None
             )
             fields["allow_create"] = (
                 self.allow_create_cb.isChecked() if source == "filesystem" else False
