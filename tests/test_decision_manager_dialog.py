@@ -1,4 +1,5 @@
 """Offscreen smoke tests for the visual classification manager."""
+import copy
 import json
 import os
 import tempfile
@@ -80,6 +81,43 @@ class TestDecisionManagerDialog(unittest.TestCase):
     def test_character_icon_visibility_control_is_hidden_for_other_behaviors(self):
         self.dialog.list_widget.setCurrentRow(self._row_for_id(3))
         self.assertTrue(self.dialog.show_character_icons_cb.isHidden())
+
+    def test_primary_character_icon_source_checkbox_is_available_for_dependent_classifications(self):
+        decisions = self.registry.decisions
+        dependent = copy.deepcopy(self.registry.get_decision(2))
+        dependent.update({
+            "id": 9,
+            "name": "Dependent characters",
+            "name_key": None,
+            "order": 9,
+            "use_primary_character_icons": False,
+        })
+        decisions.append(dependent)
+        self.registry.decisions = decisions
+        self.assertTrue(self.registry.save_config())
+
+        self.dialog.hide()
+        self.dialog.deleteLater()
+        self.app.processEvents()
+        self.dialog = DecisionManagerDialog(self.registry, TestLocalization())
+        self.dialog.list_widget.setCurrentRow(self._row_for_id(9))
+
+        checkbox = self.dialog.use_primary_character_icons_cb
+        self.assertFalse(checkbox.isHidden())
+        self.assertFalse(checkbox.isChecked())
+        checkbox.setChecked(True)
+        self.dialog._save()
+        self.assertTrue(
+            self.registry.get_decision(9)["use_primary_character_icons"]
+        )
+
+    def test_primary_character_icon_source_checkbox_is_hidden_on_primary_classification(self):
+        self.dialog.list_widget.setCurrentRow(self._row_for_id(2))
+        self.assertTrue(self.dialog.use_primary_character_icons_cb.isHidden())
+
+    def test_primary_character_icon_source_checkbox_is_hidden_for_non_character_metadata(self):
+        self.dialog.list_widget.setCurrentRow(self._row_for_id(3))
+        self.assertTrue(self.dialog.use_primary_character_icons_cb.isHidden())
 
     def test_background_color_is_chosen_and_persisted(self):
         self.dialog.list_widget.setCurrentRow(self._row_for_id(2))
