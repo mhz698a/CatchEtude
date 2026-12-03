@@ -42,6 +42,8 @@ from queue_rename_dialog import QueueRenameDialog
 from pending_dialog import PendingDialog
 from temporary_hide_banner_mgr import TemporaryHideBanner
 from background_move_mgr import BackgroundMoveManager
+from character_icon_change import restore_character_icon_path
+from anuarysignature_client import AnuarySignatureSyncClient
 from tray_menu_mgr import TrayMenuManager
 from duplication_mgr import _DuplicateDeleteWorker, _QueueFileCopyWorker
 from log_mgr import log_signals
@@ -71,6 +73,7 @@ class MainWindow(QWidget):
         self.background_move_mgr.move_progress.connect(self._on_background_move_progress)
         self.background_move_mgr.move_finished.connect(self._on_background_move_finished)
         self.background_move_mgr.undo_started.connect(self._on_undo_started)
+        self.background_move_mgr.undo_started.connect(self._capture_character_icon_undo_entry)
         self.background_move_mgr.undo_progress.connect(self._on_undo_progress)
         self.background_move_mgr.undo_finished.connect(self._on_undo_finished)
         self._closing = False
@@ -138,6 +141,12 @@ class MainWindow(QWidget):
         # Do not reset its reference here: that would leave a live timer
         # whose enabled state could no longer be updated from Settings.
         self._setup_settings_watcher()
+
+        self._active_character_icon_undo_entry = None
+        self.anuarysignature_sync_client = AnuarySignatureSyncClient(self)
+        self.anuarysignature_sync_client.status_changed.connect(
+            lambda message: self.show_status(message, 8000)
+        )
 
     def _setup_settings_watcher(self):
         watched_paths = [str(config.SETTINGS_PATH)]
@@ -229,6 +238,9 @@ class MainWindow(QWidget):
         
         # Selection Panel
         self.selection_panel = SelectionPanel()
+        self.selection_panel.character_icon_changed.connect(
+            self._on_character_icon_changed
+        )
         self.selection_panel.subfolder_clicked.connect(self._move_to_subfolder)
         self.selection_panel.copy_to_subfolder_clicked.connect(
             self._copy_selected_queue_files_to_subfolder
@@ -759,6 +771,96 @@ class MainWindow(QWidget):
             else:
                 self.show_status(self.loc.get("msg_nothing_to_undo"), 5000)
 
+
+    @QtCore.pyqtSlot(object)
+    def _on_character_icon_changed(self, result: dict) -> None:
+        """Record the icon file move, refresh its thumbnail and notify AnuarySignature."""
+        try:
+            source = Path(result["source"])
+            destination = Path(result["destination"])
+            metadata = dict(result["metadata"])
+            self.background_move_mgr._history.record_move(
+                source,
+                destination,
+                metadata,
+            )
+            self._update_undo_button_tooltip()
+            self.selection_panel.refresh_character_icon(
+                result["folder_name"],
+                int(result["decision_id"]),
+                result.get("display_base"),
+            )
+            self.anuarysignature_sync_client.notify_character(
+                result["credential_path"],
+                result["new_icon_path"],
+                result["folder_name"],
+                int(result.get("year") or 0),
+            )
+            self.show_status(
+                "Icono actualizado. El movimiento quedó registrado para deshacerlo.",
+                7000,
+            )
+        except Exception as error:
+            logging.exception("Could not finalize the character icon change")
+            QtWidgets.QMessageBox.critical(
+                self,
+                "Cambiar icono del personaje",
+                "La imagen se movió, pero no se pudo registrar la actualización "
+                f"completa:\n{error}",
+            )
+
+    @QtCore.pyqtSlot(str, int)
+    def _capture_character_icon_undo_entry(
+        self,
+        _source_path: str,
+        _total_bytes: int,
+    ) -> None:
+        """Keep the metadata needed to restore icon_path after the file undo."""
+        entry = getattr(self.background_move_mgr, "_undo_entry", None)
+        self._active_character_icon_undo_entry = dict(entry) if entry else None
+
+    def _restore_character_icon_after_undo(self) -> None:
+        entry = self._active_character_icon_undo_entry
+        self._active_character_icon_undo_entry = None
+        if not isinstance(entry, dict):
+            return
+        metadata = entry.get("meta") or {}
+        change = metadata.get("character_icon_change")
+        if not isinstance(change, dict):
+            return
+
+        credential_path = str(change.get("credential_path") or "")
+        old_icon_path = str(change.get("old_icon_path") or "")
+        folder_name = str(change.get("folder_name") or "")
+        decision_id = int(change.get("decision_id") or 0)
+        year = int(change.get("year") or 0)
+        try:
+            restore_character_icon_path(credential_path, old_icon_path)
+            self.selection_panel.refresh_character_icon(
+                folder_name,
+                decision_id,
+                change.get("display_base"),
+            )
+            self.anuarysignature_sync_client.notify_character(
+                credential_path,
+                old_icon_path,
+                folder_name,
+                year,
+            )
+            self.show_status(
+                "Se restauró el icono anterior y se notificó a AnuarySignature.",
+                7000,
+            )
+        except Exception as error:
+            logging.exception("Could not restore the character icon credential after undo")
+            QtWidgets.QMessageBox.warning(
+                self,
+                "Deshacer cambio de icono",
+                "El movimiento del archivo se deshizo, pero no se pudo restaurar "
+                f"icon_path en la credencial:\n{error}",
+            )
+
+
     def _on_undo_clicked(self):
         self._start_undo(show_dialog=True)
 
@@ -800,6 +902,7 @@ class MainWindow(QWidget):
         self.btn_undo.setEnabled(True)
 
         if success:
+            self._restore_character_icon_after_undo()
             if self._undo_select_first_after_finish:
                 with self.state_manager._lock:
                     queue_list = list(self.state_manager._queue_list)
