@@ -120,6 +120,20 @@ class TestDecisionEditorModel(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "show_character_icons"):
             validate_decision_configuration(decision)
 
+    def test_primary_character_icon_source_is_editable_and_boolean(self):
+        self.model.update_fields(2, {"use_primary_character_icons": True})
+        updated = self.model.get_decision(2)
+        self.assertTrue(updated["use_primary_character_icons"])
+        validate_decision_configuration(updated)
+        ClassificationRegistry.validate_decisions(self.model.snapshot())
+
+        invalid = copy.deepcopy(updated)
+        invalid["use_primary_character_icons"] = "yes"
+        with self.assertRaisesRegex(ValueError, "use_primary_character_icons"):
+            validate_decision_configuration(invalid)
+        with self.assertRaisesRegex(ValueError, "use_primary_character_icons"):
+            ClassificationRegistry.validate_decisions([invalid])
+
     def test_background_color_is_editable_and_validated(self):
         self.model.update_fields(2, {"background_color": "#336699"})
         character_decision = self.model.get_decision(2)
@@ -286,6 +300,7 @@ class TestClassificationRegistryPersistence(unittest.TestCase):
         for decision in legacy_decisions:
             decision.pop("background_color", None)
             decision.pop("show_character_icons", None)
+            decision.pop("use_primary_character_icons", None)
         legacy_decisions.append({
             "id": 9,
             "name": "Custom Characters",
@@ -308,12 +323,14 @@ class TestClassificationRegistryPersistence(unittest.TestCase):
 
         migrated = ClassificationRegistry(self.config_path)
 
-        self.assertEqual(migrated.SCHEMA_VERSION, 4)
+        self.assertEqual(migrated.SCHEMA_VERSION, 5)
         self.assertEqual(migrated.get_decision(2)["background_color"], "")
         self.assertTrue(migrated.get_decision(2)["show_character_icons"])
         self.assertTrue(migrated.get_decision(9)["show_character_icons"])
+        self.assertFalse(migrated.get_decision(2)["use_primary_character_icons"])
+        self.assertFalse(migrated.get_decision(9)["use_primary_character_icons"])
         stored = json.loads(self.config_path.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], 4)
+        self.assertEqual(stored["schema_version"], 5)
         self.assertEqual(
             next(item for item in stored["decisions"] if item["id"] == 2)["background_color"],
             "",
