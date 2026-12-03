@@ -24,6 +24,8 @@ on:
       - "log_viewer.py"
       - "tray_menu_mgr.py"
       - "main_window_mgr.py"
+      - "pending_scheduler_mgr.py"
+      - "settings_dialog.pyw"
       - "catchetude.pyw"
       - "character_mgr.py"
       - "character_service_mgr.py"
@@ -41,6 +43,7 @@ on:
       - "tests/test_log_viewer.py"
       - "tests/test_watchdog_service.py"
       - "tests/test_plugin_architecture_retired.py"
+      - "tests/test_pending_schedule.py"
       - "divition_subfolder.py"
       - "fast_image_viewer.py"
       - "pdf_task_mgr.py"
@@ -78,6 +81,8 @@ on:
       - "log_viewer.py"
       - "tray_menu_mgr.py"
       - "main_window_mgr.py"
+      - "pending_scheduler_mgr.py"
+      - "settings_dialog.pyw"
       - "catchetude.pyw"
       - "character_mgr.py"
       - "character_service_mgr.py"
@@ -95,6 +100,7 @@ on:
       - "tests/test_log_viewer.py"
       - "tests/test_watchdog_service.py"
       - "tests/test_plugin_architecture_retired.py"
+      - "tests/test_pending_schedule.py"
       - "divition_subfolder.py"
       - "fast_image_viewer.py"
       - "pdf_task_mgr.py"
@@ -128,7 +134,7 @@ jobs:
           python -m pip install -r requirements.txt
       - name: Compile native feature modules
         run: |
-          python -m py_compile action_panel_mgr.py action_toolbar.py selection_panel_mgr.py catch_watchdog.pyw log_mgr.py log_viewer.py config.py localization.py pdf_task_mgr.py folder_properties_dialog.py overworld_cache_mgr.py tray_menu_mgr.py main_window_mgr.py catchetude.pyw divition_subfolder.py fast_image_viewer.py pdf_task_mgr.py pdf_tools_mgr.py file_conversion_mgr.py character_mgr.py character_service_mgr.py character_cache_mgr.py character_metadata.py queue_panel_mgr.py service_mgr.py
+          python -m py_compile action_panel_mgr.py action_toolbar.py selection_panel_mgr.py catch_watchdog.pyw log_mgr.py log_viewer.py config.py localization.py pdf_task_mgr.py folder_properties_dialog.py overworld_cache_mgr.py tray_menu_mgr.py main_window_mgr.py pending_scheduler_mgr.py settings_dialog.pyw catchetude.pyw divition_subfolder.py fast_image_viewer.py pdf_task_mgr.py pdf_tools_mgr.py file_conversion_mgr.py character_mgr.py character_service_mgr.py character_cache_mgr.py character_metadata.py queue_panel_mgr.py service_mgr.py
       - name: Test native feature integration
         run: |
           python -m unittest discover -s tests -p "test_divition_and_queue.py" -v
@@ -162,4 +168,6 @@ jobs:
           python -m unittest discover -s tests -p "test_watchdog_service.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_plugin_architecture_retired.py" -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest discover -s tests -p "test_pending_schedule.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
