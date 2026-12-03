@@ -166,6 +166,7 @@ class ImageGalleryDialog(QtWidgets.QDialog):
         self.preview_name.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         preview_layout.addWidget(self.preview, 1)
         preview_layout.addWidget(self.preview_name)
+        splitter.addWidget(self.gallery)
         splitter.addWidget(preview_panel)
         splitter.setSizes([650, 380])
         root.addWidget(splitter, 1)
