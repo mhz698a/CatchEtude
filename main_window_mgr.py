@@ -133,9 +133,10 @@ class MainWindow(QWidget):
         self._year_load_timer.timeout.connect(self._load_characters_for_year)
         self._pending_year = None
         self._char_load_generation = 0
-        
-        self._pending_scheduler = None
-        
+
+        # _build_ui() already creates and configures PendingScheduler.
+        # Do not reset its reference here: that would leave a live timer
+        # whose enabled state could no longer be updated from Settings.
         self._setup_settings_watcher()
 
     def _setup_settings_watcher(self):
