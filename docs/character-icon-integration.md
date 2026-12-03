@@ -2,7 +2,7 @@
 
 ## Cambio de icono en CatchEtude
 
-El menú contextual de una carpeta de personaje incluye la acción "Cambiar icono del personaje (mover imagen)" cuando la clasificación usa metadatos de personaje y existe una credencial JSON válida.
+El menú contextual de una carpeta de personaje incluye la acción "Cambiar icono del personaje (mover imagen)" cuando la clasificación usa metadatos de personaje y existe una credencial JSON válida. La acción abre una galería visual en cuadrícula con miniaturas y vista previa ampliada; la lectura se realiza en un worker y solo examina la carpeta abierta, sin recorrer subdirectorios automáticamente.
 
 La imagen seleccionada se mueve a la carpeta canónica que aporta el icono. Si una clasificación secundaria hereda iconos, se utiliza la carpeta del personaje de la clasificación primaria. CatchEtude crea un nombre de destino único para no sobrescribir imágenes existentes. Para que el recurso pueda respaldarse con el servicio actual de Structure, se exige un archivo con contenido y un tamaño máximo de 25 MiB.
 
