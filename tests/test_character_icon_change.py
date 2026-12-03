@@ -67,8 +67,8 @@ def test_character_icon_move_updates_json_and_can_be_undone(tmp_path):
     assert source.exists()
 
 
-def test_character_icon_move_uses_unique_name_when_source_is_already_in_folder(tmp_path):
-    folder, credential, old_icon = _make_character_folder(tmp_path)
+def test_internal_icon_selection_preserves_original_filename(tmp_path):
+    folder, credential, _old_icon = _make_character_folder(tmp_path)
     source = folder / "selected.png"
     source.write_bytes(b"new-image")
     worker = CharacterIconMoveWorker(source, folder, 2, tmp_path / "2025")
@@ -80,12 +80,13 @@ def test_character_icon_move_uses_unique_name_when_source_is_already_in_folder(t
     worker.run()
 
     assert not errors
-    destination = Path(results[0]["destination"])
-    assert destination != source
-    assert destination.exists()
-    assert not source.exists()
+    result = results[0]
+    assert result["file_moved"] is False
+    assert Path(result["destination"]) == source
+    assert source.exists()
+    assert source.read_bytes() == b"new-image"
     payload = json.loads(credential.read_text(encoding="utf-8"))
-    assert payload["character_data"]["icon_path"] == destination.name
+    assert payload["character_data"]["icon_path"] == source.name
 
 
 def test_character_icon_move_leaves_source_untouched_when_credential_is_invalid(tmp_path):
