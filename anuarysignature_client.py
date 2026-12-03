@@ -146,9 +146,13 @@ class AnuarySignatureSyncClient(QObject):
                 self._save_queue()
         self.response_received.emit(response)
         if response.get("ok"):
-            self.status_changed.emit(
+            warnings = [str(item) for item in (response.get("warnings") or [])]
+            message = (
                 "AnuarySignature confirmó la actualización y el respaldo en Structure."
             )
+            if warnings:
+                message += " Otras observaciones: " + "; ".join(warnings)
+            self.status_changed.emit(message)
         elif response.get("retryable", False):
             self.status_changed.emit(
                 "AnuarySignature recibió la actualización, pero el respaldo queda pendiente."
