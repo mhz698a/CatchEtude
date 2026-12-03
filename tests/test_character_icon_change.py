@@ -69,7 +69,9 @@ def test_character_icon_move_updates_json_and_can_be_undone(tmp_path):
 
 def test_internal_icon_selection_preserves_original_filename(tmp_path):
     folder, credential, _old_icon = _make_character_folder(tmp_path)
-    source = folder / "selected.png"
+    nested_folder = folder / "assets"
+    nested_folder.mkdir()
+    source = nested_folder / "selected.png"
     source.write_bytes(b"new-image")
     worker = CharacterIconMoveWorker(source, folder, 2, tmp_path / "2025")
     results = []
@@ -86,7 +88,7 @@ def test_internal_icon_selection_preserves_original_filename(tmp_path):
     assert source.exists()
     assert source.read_bytes() == b"new-image"
     payload = json.loads(credential.read_text(encoding="utf-8"))
-    assert payload["character_data"]["icon_path"] == source.name
+    assert payload["character_data"]["icon_path"] == "assets/selected.png"
 
 
 def test_character_icon_move_leaves_source_untouched_when_credential_is_invalid(tmp_path):
@@ -132,7 +134,9 @@ def test_character_icon_move_rejects_icons_over_structure_backup_limit(tmp_path)
 
 def test_internal_character_image_is_assigned_without_moving_or_renaming(tmp_path):
     folder, credential, old_icon = _make_character_folder(tmp_path)
-    selected = folder / "portrait.png"
+    nested_folder = folder / "assets"
+    nested_folder.mkdir()
+    selected = nested_folder / "portrait.png"
     selected.write_bytes(b"selected-image")
     original_stat = selected.stat()
     worker = CharacterIconMoveWorker(selected, folder, 2, tmp_path / "2025")
@@ -153,7 +157,7 @@ def test_internal_character_image_is_assigned_without_moving_or_renaming(tmp_pat
     assert selected.stat().st_mtime_ns == original_stat.st_mtime_ns
 
     payload = json.loads(credential.read_text(encoding="utf-8"))
-    assert payload["character_data"]["icon_path"] == selected.name
+    assert payload["character_data"]["icon_path"] == "assets/portrait.png"
     assert result["metadata"]["character_icon_change"]["file_moved"] is False
 
     undo = CharacterIconPathUndoWorker(credential, old_icon.name)
