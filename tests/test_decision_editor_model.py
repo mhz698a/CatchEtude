@@ -121,8 +121,12 @@ class TestDecisionEditorModel(unittest.TestCase):
             validate_decision_configuration(decision)
 
     def test_primary_character_icon_source_is_editable_and_boolean(self):
-        self.model.update_fields(2, {"use_primary_character_icons": True})
-        updated = self.model.get_decision(2)
+        dependent = copy.deepcopy(self.model.get_decision(2))
+        dependent.update({"id": 9, "name": "Dependent characters", "order": 9})
+        self.model._decisions.append(dependent)
+
+        self.model.update_fields(9, {"use_primary_character_icons": True})
+        updated = self.model.get_decision(9)
         self.assertTrue(updated["use_primary_character_icons"])
         validate_decision_configuration(updated)
         ClassificationRegistry.validate_decisions(self.model.snapshot())
@@ -131,8 +135,10 @@ class TestDecisionEditorModel(unittest.TestCase):
         invalid["use_primary_character_icons"] = "yes"
         with self.assertRaisesRegex(ValueError, "use_primary_character_icons"):
             validate_decision_configuration(invalid)
+        invalid_decisions = self.model.snapshot()
+        invalid_decisions[-1] = invalid
         with self.assertRaisesRegex(ValueError, "use_primary_character_icons"):
-            ClassificationRegistry.validate_decisions([invalid])
+            ClassificationRegistry.validate_decisions(invalid_decisions)
 
     def test_background_color_is_editable_and_validated(self):
         self.model.update_fields(2, {"background_color": "#336699"})
@@ -317,7 +323,7 @@ class TestClassificationRegistryPersistence(unittest.TestCase):
             "behaviour_second_line": "character_metadata",
         })
         self.config_path.write_text(
-            json.dumps({"schema_version": 3, "decisions": legacy_decisions}),
+            json.dumps({"schema_version": 4, "decisions": legacy_decisions}),
             encoding="utf-8",
         )
 
