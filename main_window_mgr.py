@@ -1196,8 +1196,7 @@ class MainWindow(QWidget):
         if self._closing or not self._pending_auto_run_enabled:
             return
 
-        self.raise_()
-        self.activateWindow()
+        self._bring_and_center()
 
         prompt = QtWidgets.QMessageBox(self)
         prompt.setIcon(QtWidgets.QMessageBox.Icon.Question)
