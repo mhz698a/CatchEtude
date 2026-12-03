@@ -173,26 +173,9 @@ class TestCharacterIconResolution(unittest.TestCase):
         )
 
     def test_primary_source_resolver_uses_expected_json_without_fallback_glob(self):
-        folder = self.root / "22. 03;Alias;Name;1990-04-05;18"
-        folder.mkdir()
-        image_path = folder / "portrait.png"
-        image = QtGui.QImage(30, 30, QtGui.QImage.Format.Format_ARGB32)
-        image.fill(QtGui.QColor("#779955"))
-        self.assertTrue(image.save(str(image_path), "PNG"))
-        credential_path = folder / "__Name__.json"
-        credential_path.write_text(
-            json.dumps({
-                "character_data": {
-                    "name": "Name",
-                    "icon_path": "portrait.png",
-                }
-            }),
-            encoding="utf-8",
-        )
-
         with patch("character_icon_mgr.Path.glob", side_effect=AssertionError("fallback scan")):
             self.assertEqual(
-                resolve_character_icon_path(folder), image_path.resolve()
+                resolve_character_icon_path(self.folder), self.image_path.resolve()
             )
 
     def test_worker_emits_the_loaded_character_icon(self):
