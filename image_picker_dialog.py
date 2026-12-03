@@ -210,7 +210,9 @@ class ImageGalleryDialog(QtWidgets.QDialog):
         _ACTIVE_WORKERS.add(worker)
         worker.item_found.connect(self._on_item_found)
         worker.scan_finished.connect(self._on_scan_finished)
-        worker.finished.connect(self._worker_finished)
+        worker.finished.connect(
+            lambda current=worker: self._worker_finished(current)
+        )
         worker.finished.connect(
             lambda current=worker: _ACTIVE_WORKERS.discard(current)
         )
