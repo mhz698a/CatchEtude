@@ -104,6 +104,22 @@ class TestDecisionEditorModel(unittest.TestCase):
         self.assertEqual(episode["behaviour_second_line"], "last_file")
         validate_decision_configuration(episode)
 
+    def test_background_color_is_editable_and_validated(self):
+        self.model.update_fields(2, {"background_color": "#336699"})
+        character_decision = self.model.get_decision(2)
+        self.assertEqual(character_decision["background_color"], "#336699")
+        validate_decision_configuration(character_decision)
+        ClassificationRegistry.validate_decisions(self.model.snapshot())
+
+        with self.assertRaisesRegex(ValueError, "background color"):
+            self.model.update_fields(2, {"background_color": "not-a-color"})
+            validate_decision_configuration(self.model.get_decision(2))
+
+    def test_background_color_can_be_cleared(self):
+        self.model.update_fields(2, {"background_color": "#336699"})
+        self.model.update_fields(2, {"background_color": None})
+        self.assertNotIn("background_color", self.model.get_decision(2))
+
     def test_update_fields_can_clear_optional_folder_rules(self):
         self.model.update_fields(3, {
             "folder_contains": None,
@@ -248,6 +264,32 @@ class TestClassificationRegistryPersistence(unittest.TestCase):
         self.assertTrue(self.registry.save_config())
         reloaded = ClassificationRegistry(self.config_path)
         self.assertFalse(reloaded.get_decision(1)["enabled"])
+
+    def test_schema_two_classifications_migrate_with_default_background_color(self):
+        legacy_decisions = copy.deepcopy(DEFAULT_DECISIONS)
+        for decision in legacy_decisions:
+            decision.pop("background_color", None)
+        self.config_path.write_text(
+            json.dumps({"schema_version": 2, "decisions": legacy_decisions}),
+            encoding="utf-8",
+        )
+
+        migrated = ClassificationRegistry(self.config_path)
+
+        self.assertEqual(migrated.SCHEMA_VERSION, 3)
+        self.assertEqual(migrated.get_decision(2)["background_color"], "")
+        stored = json.loads(self.config_path.read_text(encoding="utf-8"))
+        self.assertEqual(stored["schema_version"], 3)
+        self.assertEqual(
+            next(item for item in stored["decisions"] if item["id"] == 2)["background_color"],
+            "",
+        )
+
+    def test_invalid_background_color_is_rejected_by_registry(self):
+        decisions = copy.deepcopy(self.registry.decisions)
+        decisions[1]["background_color"] = "blue"
+        with self.assertRaisesRegex(ValueError, "background_color"):
+            ClassificationRegistry.validate_decisions(decisions)
 
     def test_corrupt_file_is_reported_and_preserved_on_load(self):
         self.config_path.write_text("{broken", encoding="utf-8")
