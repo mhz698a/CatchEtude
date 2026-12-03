@@ -543,20 +543,16 @@ class SelectionPanel(QWidget):
         if not character_folders:
             return
 
-        worker = CharacterIconScanWorker(character_folders, generation, self)
-        worker.icon_ready.connect(
-            lambda scan_generation, name, image, selected_type=decision_id:
-                self._on_character_icon_ready(
-                    scan_generation, selected_type, name, image
-                )
+        worker = CharacterIconScanWorker(
+            character_folders, generation, decision_id, self
         )
-        worker.finished.connect(
-            lambda current=worker: self._on_character_icon_scan_finished(current)
-        )
+        worker.icon_ready.connect(self._on_character_icon_ready)
+        worker.finished.connect(self._on_character_icon_scan_finished)
         self._character_icon_workers.add(worker)
         self._character_icon_scanner = worker
         worker.start()
 
+    @QtCore.pyqtSlot(int, int, str, object)
     def _on_character_icon_ready(
         self,
         generation: int,
@@ -580,7 +576,11 @@ class SelectionPanel(QWidget):
         if isinstance(image, QtGui.QImage) and not image.isNull():
             self.list_sub.update_button_icon(folder_name, image)
 
-    def _on_character_icon_scan_finished(self, worker) -> None:
+    @QtCore.pyqtSlot()
+    def _on_character_icon_scan_finished(self) -> None:
+        worker = self.sender()
+        if worker is None:
+            return
         self._character_icon_workers.discard(worker)
         if self._character_icon_scanner is worker:
             self._character_icon_scanner = None
