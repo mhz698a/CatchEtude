@@ -824,7 +824,11 @@ class MainWindow(QWidget):
             self._active_character_icon_undo_entry = None
 
         target = str((entry or {}).get("src") or "")
-        self._on_undo_finished(bool(success), target, str(message or ""))
+        self.background_move_mgr.undo_finished.emit(
+            bool(success),
+            target,
+            str(message or ""),
+        )
 
     def _clear_metadata_icon_undo_worker(self) -> None:
         worker = self.sender()
