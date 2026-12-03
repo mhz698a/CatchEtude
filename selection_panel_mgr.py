@@ -9,7 +9,7 @@ import logging
 import subprocess
 import sys
 from pathlib import Path
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets, QtGui
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QListWidget, QHBoxLayout
 from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import QSize
@@ -19,6 +19,7 @@ import config
 from localization import LocalizationManager
 from subfolder_list_mgr import SubfolderButtonList
 from classification_mgr import EpisodeSubfolderListWorker, SubfolderScanner
+from character_icon_mgr import CharacterIconScanWorker
 from utils import is_internal_available, delete_to_recycle_bin
 from years_selector import YearsTableWidget
 from episode_cache_mgr import EpisodeCacheManager
@@ -67,6 +68,8 @@ class SelectionPanel(QWidget):
         self._sub_scanner = None
         self._sub_scanner_workers = set()
         self._episode_list_workers = set()
+        self._character_icon_scanner = None
+        self._character_icon_workers = set()
         self._sub_scan_generation = 0
         self._active_subfolder_base: Path | None = None
         self._last_loaded_type = None
@@ -390,6 +393,10 @@ class SelectionPanel(QWidget):
         for scanner in tuple(self._sub_scanner_workers):
             scanner.abort()
 
+        if self._character_icon_scanner is not None:
+            self._character_icon_scanner.abort()
+            self._character_icon_scanner = None
+
 
     def _populate_subfolders(self, base: Path | None, decision: dict | None = None):
         self._cancel_subfolder_scans()
@@ -451,6 +458,13 @@ class SelectionPanel(QWidget):
                             format_character_metadata_line(folder_name, year),
                             "",
                         )
+                    if decision.get("show_character_icons", True):
+                        self._start_character_icon_scan(
+                            base,
+                            subs,
+                            generation,
+                            type_id,
+                        )
                 self.subfolders_refreshed.emit()
                 return
             if decision.get("allow_create", False):
@@ -505,6 +519,72 @@ class SelectionPanel(QWidget):
         if self._sub_scanner is scanner:
             self._sub_scanner = None
 
+    def _start_character_icon_scan(
+        self,
+        base: Path,
+        folder_names: list[str],
+        generation: int,
+        decision_id: int,
+    ) -> None:
+        """Read character credential JSON and decode configured icons in the background."""
+        decision = self.classification_registry.get_decision(decision_id)
+        if (
+            not decision
+            or decision.get("behaviour_second_line") != "character_metadata"
+            or not decision.get("show_character_icons", True)
+        ):
+            return
+
+        character_folders = [
+            Path(base) / name
+            for name in folder_names
+            if is_character_metadata_folder(decision, name)
+        ]
+        if not character_folders:
+            return
+
+        worker = CharacterIconScanWorker(character_folders, generation, self)
+        worker.icon_ready.connect(
+            lambda scan_generation, name, image, selected_type=decision_id:
+                self._on_character_icon_ready(
+                    scan_generation, selected_type, name, image
+                )
+        )
+        worker.finished.connect(
+            lambda current=worker: self._on_character_icon_scan_finished(current)
+        )
+        self._character_icon_workers.add(worker)
+        self._character_icon_scanner = worker
+        worker.start()
+
+    def _on_character_icon_ready(
+        self,
+        generation: int,
+        decision_id: int,
+        folder_name: str,
+        image,
+    ) -> None:
+        """Apply a decoded icon only while its originating classification is active."""
+        if generation != self._sub_scan_generation:
+            return
+
+        decision = self.classification_registry.get_decision(decision_id)
+        if (
+            self._selected_type_id() != decision_id
+            or not decision
+            or decision.get("behaviour_second_line") != "character_metadata"
+            or not decision.get("show_character_icons", True)
+        ):
+            return
+
+        if isinstance(image, QtGui.QImage) and not image.isNull():
+            self.list_sub.update_button_icon(folder_name, image)
+
+    def _on_character_icon_scan_finished(self, worker) -> None:
+        self._character_icon_workers.discard(worker)
+        if self._character_icon_scanner is worker:
+            self._character_icon_scanner = None
+        worker.deleteLater()
 
     def _on_empty_create_folder_clicked(self):
         decision = self.get_current_decision()
