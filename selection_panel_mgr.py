@@ -19,7 +19,11 @@ import config
 from localization import LocalizationManager
 from subfolder_list_mgr import SubfolderButtonList
 from classification_mgr import EpisodeSubfolderListWorker, SubfolderScanner
-from character_icon_mgr import CharacterIconScanWorker
+from character_icon_mgr import (
+    CharacterIconScanWorker,
+    resolve_character_credential_path,
+    resolve_character_icon_path,
+)
 from utils import is_internal_available, delete_to_recycle_bin
 from years_selector import YearsTableWidget
 from episode_cache_mgr import EpisodeCacheManager
@@ -535,11 +539,10 @@ class SelectionPanel(QWidget):
         ):
             return
 
-        character_folders = [
-            Path(base) / name
-            for name in folder_names
-            if is_character_metadata_folder(decision, name)
-        ]
+        # Do not filter by encoded directory-name syntax here. Different
+        # character_metadata classifications may use different naming schemes;
+        # the credential JSON is the source of truth for character identity.
+        character_folders = [Path(base) / name for name in folder_names]
         if not character_folders:
             return
 
@@ -634,6 +637,20 @@ class SelectionPanel(QWidget):
 
         menu = QtWidgets.QMenu(self)
         act_open = menu.addAction(self.loc.get("menu_open_folder"))
+        act_open_character_icon = None
+        character_icon_path = None
+        is_encoded_character = is_character_metadata_folder(decision, name)
+        has_character_credential = (
+            resolve_character_credential_path(target_folder) is not None
+        )
+        if is_encoded_character or has_character_credential:
+            character_icon_path = resolve_character_icon_path(target_folder)
+            act_open_character_icon = menu.addAction(
+                self.loc.get("menu_open_character_icon")
+            )
+            act_open_character_icon.setEnabled(character_icon_path is not None)
+            menu.addSeparator()
+
         galleryanuary_path = str(getattr(config, "GALLERYANUARY_PATH", "") or "").strip()
         act_galleryanuary = menu.addAction("Abrir con GalleryAnuary") if galleryanuary_path else None
         menu.addSeparator()
@@ -673,6 +690,21 @@ class SelectionPanel(QWidget):
 
         if action == act_open:
             os.startfile(target_folder)
+        elif (
+            act_open_character_icon is not None
+            and action == act_open_character_icon
+        ):
+            if character_icon_path is None or not character_icon_path.is_file():
+                return
+            try:
+                os.startfile(str(character_icon_path))
+            except OSError as exc:
+                logging.exception("Could not open the character icon: %s", character_icon_path)
+                QtWidgets.QMessageBox.warning(
+                    self,
+                    self.loc.get("menu_open_character_icon"),
+                    str(exc),
+                )
         elif act_galleryanuary is not None and action == act_galleryanuary:
             self._open_with_galleryanuary(target_folder)
         elif act_create is not None and action == act_create:
