@@ -1,0 +1,36 @@
+# Integración de iconos de personaje con AnuarySignature
+
+## Cambio de icono en CatchEtude
+
+El menú contextual de una carpeta de personaje incluye la acción "Cambiar icono del personaje (mover imagen)" cuando la clasificación usa metadatos de personaje y existe una credencial JSON válida.
+
+La imagen seleccionada se mueve a la carpeta canónica que aporta el icono. Si una clasificación secundaria hereda iconos, se utiliza la carpeta del personaje de la clasificación primaria. CatchEtude crea un nombre de destino único para no sobrescribir imágenes existentes.
+
+El JSON se actualiza mediante escritura temporal y reemplazo atómico. La propiedad character_data.icon_path almacena el nombre relativo del archivo dentro de la carpeta del personaje.
+
+## Historial de deshacer
+
+La operación se registra en el historial de movimientos e incluye el archivo de origen, el destino y el valor anterior de icon_path. Al deshacer:
+- se devuelve el archivo a su ubicación original mediante el flujo de deshacer existente;
+- se restaura el valor anterior de icon_path;
+- se refresca la miniatura de la clasificación activa;
+- se notifica el estado restaurado a AnuarySignature.
+
+## Comunicación local
+
+CatchEtude se conecta al endpoint QLocalServer de AnuarySignature llamado AnuarySignatureCharacterServer usando QLocalSocket. Cada solicitud es un objeto JSON UTF-8 seguido por un salto de línea.
+
+La solicitud lleva cmd=refresh_character, credential_path, icon_path, folder_name, year y operation_id. AnuarySignature valida la ruta contra la unidad dependiente, comprueba el patrón de año/personaje y verifica que el icon_path guardado coincida con el mensaje.
+
+AnuarySignature inicia el endpoint después de completar la indexación inicial. Para cada evento:
+1. actualiza únicamente el personaje afectado en CharacterManager;
+2. invalida las cachés de imagen y pixmap;
+3. vuelve a dibujar el visor sin ejecutar un escaneo completo;
+4. ejecuta CharacterCredentialBackupService en un worker de fondo;
+5. responde a CatchEtude después de terminar el respaldo local en Structure.
+
+## Reintentos y publicación
+
+Si AnuarySignature no está abierto, CatchEtude conserva las solicitudes en el archivo de cola local de AppData y reintenta cada 20 segundos. Los errores temporales del respaldo también quedan pendientes. Los errores permanentes de validación se notifican y se retiran de la cola.
+
+Este flujo no crea commits ni ejecuta push. Structure mantiene los cambios locales hasta que el usuario utilice el procedimiento normal de publicación.
