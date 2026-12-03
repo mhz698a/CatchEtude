@@ -139,15 +139,18 @@ class CharacterIconMoveWorker(QThread):
                     "para poder respaldarse en Structure."
                 )
 
-            source_is_internal = (
-                os.path.normcase(os.path.abspath(str(source.parent)))
-                == os.path.normcase(os.path.abspath(str(folder)))
-            )
+            try:
+                internal_relative_path = source.relative_to(folder)
+                source_is_internal = True
+            except ValueError:
+                internal_relative_path = None
+                source_is_internal = False
+
             if source_is_internal:
-                # The selected image is already in its canonical folder.
-                # Keep its name and bytes unchanged; only switch icon_path.
+                # The selected image is already inside the character tree.
+                # Keep its path and bytes unchanged, including nested folders.
                 destination = source
-                new_icon_path = source.name
+                new_icon_path = internal_relative_path.as_posix()
             else:
                 destination = self._destination_for(source, folder)
                 shutil.move(str(source), str(destination))
