@@ -31,7 +31,7 @@ _OLD_DEFAULT_PATHS={2:"{BASE_INTERNAL}/{year}/{year_prefix}. album",4:"{BASE_INT
 _LEGACY_NAMES={1:"Keep in downloads",2:"Personajes",3:"Episodios",4:"Musica",5:"Academico",6:"Tramites"}
 
 class ClassificationRegistry:
-    SCHEMA_VERSION=4
+    SCHEMA_VERSION=5
     def __init__(self, settings_path: Path | None=None):
         self.settings_path=Path(settings_path if settings_path is not None else config.CLASSIFICATIONS_JSON_PATH)
         self.decisions: list[dict[str,Any]]=[]
@@ -113,6 +113,7 @@ class ClassificationRegistry:
 
         if decision.get("behaviour_second_line") == "character_metadata":
             decision.setdefault("show_character_icons", True)
+            decision.setdefault("use_primary_character_icons", False)
 
         return decision
 
@@ -182,7 +183,10 @@ class ClassificationRegistry:
                 or re.fullmatch(r"#[0-9A-Fa-f]{6}", background_color) is None
             ):
                 raise ValueError(f"background_color for decision {ident} must use #RRGGBB")
-            for flag in ("enabled","requires_internal","allow_create","allow_rename","allow_delete","show_character_icons"):
+            for flag in (
+                "enabled", "requires_internal", "allow_create", "allow_rename",
+                "allow_delete", "show_character_icons", "use_primary_character_icons",
+            ):
                 if flag in d and not isinstance(d[flag],bool):
                     raise ValueError(f"{flag} for decision {ident} must be boolean")
 
