@@ -21,6 +21,7 @@ from subfolder_list_mgr import SubfolderButtonList
 from classification_mgr import EpisodeSubfolderListWorker, SubfolderScanner
 from character_icon_mgr import (
     CharacterIconScanWorker,
+    build_character_icon_scan_folders,
     resolve_character_credential_path,
     resolve_character_icon_path,
 )
@@ -31,8 +32,12 @@ from subfolder_queue_addmore import populate_add_to_queue_menu
 from ui_utils_mgr import load_stylesheet
 from classification_registry import ClassificationRegistry
 from decision_dispatcher import DecisionDispatcher
-from character_metadata import format_character_metadata_line
+from character_metadata import (
+    format_character_metadata_line,
+    is_character_folder_name,
+)
 from character_folder_sync import (
+    PRIMARY_CHARACTER_DECISION_ID,
     get_character_metadata_decisions,
     is_character_metadata_folder,
     sync_character_folder_to_others,
@@ -523,6 +528,46 @@ class SelectionPanel(QWidget):
         if self._sub_scanner is scanner:
             self._sub_scanner = None
 
+    def _character_icon_source_base(
+        self,
+        decision: dict,
+        local_base: Path,
+    ) -> Path | None:
+        """Resolve the character folder tree used as this classification's icon source."""
+        if (
+            decision.get("id") == PRIMARY_CHARACTER_DECISION_ID
+            or not decision.get("use_primary_character_icons", False)
+        ):
+            return Path(local_base)
+
+        primary = self.classification_registry.get_decision(
+            PRIMARY_CHARACTER_DECISION_ID
+        )
+        if (
+            not primary
+            or primary.get("behaviour_second_line") != "character_metadata"
+            or primary.get("handler") != "move_to_subfolder"
+            or primary.get("folder_source") != "filesystem"
+        ):
+            logging.warning(
+                "Primary character classification is not configured; icons are unavailable"
+            )
+            return None
+
+        primary_year = (
+            self.list_year.current_year()
+            if self.decision_dispatcher.requires_year(primary)
+            else None
+        )
+        if self.decision_dispatcher.requires_year(primary) and primary_year is None:
+            return None
+
+        try:
+            return self.decision_dispatcher.resolve_base_path(primary, primary_year)
+        except (OSError, TypeError, ValueError):
+            logging.exception("Could not resolve the primary character icon source")
+            return None
+
     def _start_character_icon_scan(
         self,
         base: Path,
@@ -530,7 +575,7 @@ class SelectionPanel(QWidget):
         generation: int,
         decision_id: int,
     ) -> None:
-        """Read character credential JSON and decode configured icons in the background."""
+        """Load icons from this classification or its configured primary source."""
         decision = self.classification_registry.get_decision(decision_id)
         if (
             not decision
@@ -539,10 +584,21 @@ class SelectionPanel(QWidget):
         ):
             return
 
-        # Do not filter by encoded directory-name syntax here. Different
-        # character_metadata classifications may use different naming schemes;
-        # the credential JSON is the source of truth for character identity.
-        character_folders = [Path(base) / name for name in folder_names]
+        source_base = self._character_icon_source_base(decision, base)
+        if source_base is None:
+            return
+
+        # The primary character tree has canonical folder names. Avoid probing
+        # unrelated folders there; dependent trees only map matching folder names.
+        candidate_names = folder_names
+        if decision_id == PRIMARY_CHARACTER_DECISION_ID:
+            candidate_names = [
+                name for name in folder_names if is_character_folder_name(name)
+            ]
+
+        character_folders = build_character_icon_scan_folders(
+            candidate_names, source_base
+        )
         if not character_folders:
             return
 
@@ -637,14 +693,26 @@ class SelectionPanel(QWidget):
 
         menu = QtWidgets.QMenu(self)
         act_open = menu.addAction(self.loc.get("menu_open_folder"))
+        icon_source_base = self._character_icon_source_base(decision, base)
+        icon_source_folder = (
+            icon_source_base / name if icon_source_base is not None else None
+        )
+        if icon_source_folder is not None and not icon_source_folder.is_dir():
+            icon_source_folder = None
+
         act_open_character_icon = None
         character_icon_path = None
         is_encoded_character = is_character_metadata_folder(decision, name)
-        has_character_credential = (
-            resolve_character_credential_path(target_folder) is not None
+        has_source_credential = (
+            icon_source_folder is not None
+            and resolve_character_credential_path(icon_source_folder) is not None
         )
-        if is_encoded_character or has_character_credential:
-            character_icon_path = resolve_character_icon_path(target_folder)
+        if is_encoded_character or has_source_credential:
+            character_icon_path = (
+                resolve_character_icon_path(icon_source_folder)
+                if icon_source_folder is not None
+                else None
+            )
             act_open_character_icon = menu.addAction(
                 self.loc.get("menu_open_character_icon")
             )
