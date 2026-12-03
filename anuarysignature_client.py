@@ -131,7 +131,9 @@ class AnuarySignatureSyncClient(QObject):
         line = bytes(self._buffer).split(b"\n", 1)[0].strip()
         try:
             response = json.loads(line.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+            if not isinstance(response, dict):
+                raise ValueError("Response root must be an object")
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
             response = {
                 "ok": False,
                 "retryable": True,
@@ -156,7 +158,7 @@ class AnuarySignatureSyncClient(QObject):
                 "AnuarySignature rechazó la actualización: "
                 + str(response.get("message") or response.get("error") or "error")
             )
-        self._finish_socket()
+        self._finish_socket(process_next=bool(response.get("ok")))
 
     def _on_socket_error(self, _error) -> None:
         if self._socket is None:
@@ -167,7 +169,7 @@ class AnuarySignatureSyncClient(QObject):
         )
         self._finish_socket()
 
-    def _finish_socket(self) -> None:
+    def _finish_socket(self, process_next: bool = False) -> None:
         socket = self._socket
         self._socket = None
         self._current_request = None
@@ -177,7 +179,7 @@ class AnuarySignatureSyncClient(QObject):
             socket.deleteLater()
         if self._queue:
             self._retry_timer.start()
-            if socket is not None and socket.state() == QLocalSocket.LocalSocketState.ConnectedState:
-                QTimer.singleShot(100, self._send_next)
+            if process_next:
+                QTimer.singleShot(150, self._send_next)
         else:
             self._retry_timer.stop()
