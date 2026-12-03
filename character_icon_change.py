@@ -1,0 +1,183 @@
+"""Transactional character icon move and credential update."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import stat
+import tempfile
+from pathlib import Path
+
+from PyQt6.QtCore import QThread, pyqtSignal
+
+from character_icon_mgr import resolve_character_credential_path
+
+
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+
+
+def _is_plain_file(path: Path) -> bool:
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    if stat.S_ISLNK(info.st_mode):
+        return False
+    if getattr(info, "st_file_attributes", 0) & 0x400:
+        return False
+    return stat.S_ISREG(info.st_mode)
+
+
+def _atomic_write_json(path: Path, payload: dict) -> None:
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            dir=path.parent,
+            delete=False,
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump(payload, stream, ensure_ascii=False, indent=4)
+            stream.write("\n")
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None and temporary.exists():
+            temporary.unlink(missing_ok=True)
+
+
+def restore_character_icon_path(
+    credential_path: str | Path,
+    icon_path: str,
+) -> None:
+    """Restore the previous icon_path after the matching file move is undone."""
+    credential = Path(credential_path).expanduser().resolve(strict=True)
+    if not _is_plain_file(credential):
+        raise ValueError("La credencial no es un archivo JSON regular.")
+    payload = json.loads(credential.read_text(encoding="utf-8"))
+    if (
+        not isinstance(payload, dict)
+        or not isinstance(payload.get("character_data"), dict)
+    ):
+        raise ValueError("La credencial no contiene character_data.")
+    payload["character_data"]["icon_path"] = str(icon_path or "")
+    _atomic_write_json(credential, payload)
+
+
+class CharacterIconMoveWorker(QThread):
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(
+        self,
+        source_path: str | Path,
+        character_folder: str | Path,
+        decision_id: int,
+        display_base: str | Path,
+        parent=None,
+    ):
+        super().__init__(parent)
+        self.source_path = Path(source_path)
+        self.character_folder = Path(character_folder)
+        self.decision_id = int(decision_id)
+        self.display_base = Path(display_base)
+
+    @staticmethod
+    def _destination_for(source: Path, folder: Path) -> Path:
+        candidate = folder / source.name
+        if candidate.exists() or os.path.normcase(str(candidate)) == os.path.normcase(str(source)):
+            stem = source.stem
+            suffix = source.suffix
+            index = 1
+            while True:
+                label = "icon" if index == 1 else f"icon {index}"
+                candidate = folder / f"{stem} ({label}){suffix}"
+                if not candidate.exists() and (
+                    os.path.normcase(str(candidate)) != os.path.normcase(str(source))
+                ):
+                    return candidate
+                index += 1
+        return candidate
+
+    def run(self) -> None:
+        moved = False
+        source = self.source_path
+        destination = None
+        try:
+            source = source.expanduser().resolve(strict=True)
+            folder = self.character_folder.expanduser().resolve(strict=True)
+            if not folder.is_dir():
+                raise ValueError("La carpeta del personaje ya no está disponible.")
+            if not _is_plain_file(source):
+                raise ValueError("La imagen seleccionada no es un archivo regular.")
+            if source.suffix.lower() not in IMAGE_EXTENSIONS:
+                raise ValueError("El formato de imagen seleccionado no es compatible.")
+
+            credential = resolve_character_credential_path(folder)
+            if credential is None or not _is_plain_file(credential):
+                raise ValueError("No se encontró una credencial JSON válida para el personaje.")
+            credential = credential.resolve(strict=True)
+
+            payload = json.loads(credential.read_text(encoding="utf-8"))
+            if (
+                not isinstance(payload, dict)
+                or not isinstance(payload.get("character_data"), dict)
+            ):
+                raise ValueError("El archivo de credencial no contiene character_data.")
+
+            previous_icon_path = str(
+                payload["character_data"].get("icon_path") or ""
+            )
+            source_stat = source.stat()
+            destination = self._destination_for(source, folder)
+
+            shutil.move(str(source), str(destination))
+            moved = True
+            os.utime(destination, (source_stat.st_atime, source_stat.st_mtime))
+
+            payload["character_data"]["icon_path"] = destination.name
+            try:
+                _atomic_write_json(credential, payload)
+            except Exception:
+                shutil.move(str(destination), str(source))
+                moved = False
+                raise
+
+            year_dir = folder.parent.parent
+            year = int(year_dir.name) if year_dir.name.isdigit() else 0
+            metadata = {
+                "atime": source_stat.st_atime,
+                "mtime": source_stat.st_mtime,
+                "ctime": getattr(source_stat, "st_birthtime", source_stat.st_ctime),
+                "character_icon_change": {
+                    "credential_path": str(credential),
+                    "old_icon_path": previous_icon_path,
+                    "new_icon_path": destination.name,
+                    "folder_name": folder.name,
+                    "decision_id": self.decision_id,
+                    "display_base": str(self.display_base),
+                    "year": year,
+                },
+            }
+            self.completed.emit({
+                "source": str(source),
+                "destination": str(destination),
+                "credential_path": str(credential),
+                "old_icon_path": previous_icon_path,
+                "new_icon_path": destination.name,
+                "folder_name": folder.name,
+                "decision_id": self.decision_id,
+                "display_base": str(self.display_base),
+                "year": year,
+                "metadata": metadata,
+            })
+        except Exception as error:
+            if moved and destination is not None and destination.exists() and not source.exists():
+                try:
+                    shutil.move(str(destination), str(source))
+                except OSError:
+                    pass
+            self.failed.emit(str(error))
