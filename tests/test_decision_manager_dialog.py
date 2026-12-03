@@ -125,6 +125,22 @@ class TestDecisionManagerDialog(unittest.TestCase):
         self.assertFalse(widget.set_background_color("not-a-color"))
         widget.deleteLater()
 
+    def test_subfolder_button_displays_character_thumbnail(self):
+        widget = SubfolderButtonList()
+        widget.add_subfolders(["22. 03;Alias;Name;1990-04-05;18"])
+        image = QtGui.QImage(40, 40, QtGui.QImage.Format.Format_ARGB32)
+        image.fill(QtGui.QColor("#336699"))
+
+        self.assertTrue(
+            widget.update_button_icon(
+                "22. 03;Alias;Name;1990-04-05;18", image
+            )
+        )
+        button = widget._buttons["22. 03;Alias;Name;1990-04-05;18"]
+        self.assertFalse(button.icon_label.isHidden())
+        self.assertGreaterEqual(button.height(), 48)
+        widget.deleteLater()
+
     def test_path_preview_does_not_create_directories(self):
         self.dialog.list_widget.setCurrentRow(self._row_for_id(3))
         preview_path = self.root / "must-not-be-created"
