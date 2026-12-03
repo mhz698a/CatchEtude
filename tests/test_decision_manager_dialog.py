@@ -12,6 +12,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 
 from classification_registry import ClassificationRegistry
 from decision_manager_dialog import DecisionManagerDialog
+from subfolder_list_mgr import SubfolderButtonList
 from localization import STRINGS
 
 
@@ -91,6 +92,25 @@ class TestDecisionManagerDialog(unittest.TestCase):
 
         self.dialog._save()
         self.assertNotIn("background_color", self.registry.get_decision(2))
+
+    def test_subfolder_list_background_can_be_applied_and_reset(self):
+        widget = SubfolderButtonList()
+        default_color = widget.viewport().palette().color(
+            QtGui.QPalette.ColorRole.Window
+        )
+
+        self.assertTrue(widget.set_background_color("#336699"))
+        self.assertEqual(
+            widget.container.palette().color(QtGui.QPalette.ColorRole.Window),
+            QtGui.QColor("#336699"),
+        )
+        self.assertTrue(widget.set_background_color(None))
+        self.assertEqual(
+            widget.viewport().palette().color(QtGui.QPalette.ColorRole.Window),
+            default_color,
+        )
+        self.assertFalse(widget.set_background_color("not-a-color"))
+        widget.deleteLater()
 
     def test_path_preview_does_not_create_directories(self):
         self.dialog.list_widget.setCurrentRow(self._row_for_id(3))
