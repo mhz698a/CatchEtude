@@ -104,6 +104,22 @@ class TestDecisionEditorModel(unittest.TestCase):
         self.assertEqual(episode["behaviour_second_line"], "last_file")
         validate_decision_configuration(episode)
 
+    def test_character_icon_visibility_is_enabled_by_default_and_editable(self):
+        decision = self.model.get_decision(2)
+        self.assertTrue(decision["show_character_icons"])
+
+        self.model.update_fields(2, {"show_character_icons": False})
+        updated = self.model.get_decision(2)
+        self.assertFalse(updated["show_character_icons"])
+        validate_decision_configuration(updated)
+        ClassificationRegistry.validate_decisions(self.model.snapshot())
+
+    def test_character_icon_visibility_must_be_boolean(self):
+        decision = copy.deepcopy(self.model.get_decision(2))
+        decision["show_character_icons"] = "false"
+        with self.assertRaisesRegex(ValueError, "show_character_icons"):
+            validate_decision_configuration(decision)
+
     def test_background_color_is_editable_and_validated(self):
         self.model.update_fields(2, {"background_color": "#336699"})
         character_decision = self.model.get_decision(2)
@@ -269,17 +285,35 @@ class TestClassificationRegistryPersistence(unittest.TestCase):
         legacy_decisions = copy.deepcopy(DEFAULT_DECISIONS)
         for decision in legacy_decisions:
             decision.pop("background_color", None)
+            decision.pop("show_character_icons", None)
+        legacy_decisions.append({
+            "id": 9,
+            "name": "Custom Characters",
+            "order": 9,
+            "enabled": True,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_source": "filesystem",
+            "requires_internal": True,
+            "allow_create": True,
+            "allow_rename": True,
+            "allow_delete": True,
+            "behaviour_second_line": "character_metadata",
+        })
         self.config_path.write_text(
-            json.dumps({"schema_version": 2, "decisions": legacy_decisions}),
+            json.dumps({"schema_version": 3, "decisions": legacy_decisions}),
             encoding="utf-8",
         )
 
         migrated = ClassificationRegistry(self.config_path)
 
-        self.assertEqual(migrated.SCHEMA_VERSION, 3)
+        self.assertEqual(migrated.SCHEMA_VERSION, 4)
         self.assertEqual(migrated.get_decision(2)["background_color"], "")
+        self.assertTrue(migrated.get_decision(2)["show_character_icons"])
+        self.assertTrue(migrated.get_decision(9)["show_character_icons"])
         stored = json.loads(self.config_path.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], 3)
+        self.assertEqual(stored["schema_version"], 4)
         self.assertEqual(
             next(item for item in stored["decisions"] if item["id"] == 2)["background_color"],
             "",
