@@ -680,6 +680,7 @@ class SelectionPanel(QWidget):
         """Move a selected image into the canonical character folder and update JSON."""
         from PyQt6.QtCore import QStandardPaths
         from character_icon_change import CharacterIconMoveWorker
+        from image_picker_dialog import ImageGalleryDialog
 
         credential = resolve_character_credential_path(character_folder)
         if credential is None:
@@ -696,16 +697,16 @@ class SelectionPanel(QWidget):
         if not start_directory or not Path(start_directory).is_dir():
             start_directory = str(Path.home())
 
-        source_path, _selected_filter = QtWidgets.QFileDialog.getOpenFileName(
+        picker = ImageGalleryDialog(
             self,
-            "Seleccionar imagen para mover al personaje",
-            start_directory,
-            "Imágenes (*.png *.jpg *.jpeg *.webp *.gif *.bmp)",
+            start_directory=start_directory,
         )
-        if not source_path:
+        if picker.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+        if picker.selected_path is None:
             return
 
-        source = Path(source_path).expanduser()
+        source = Path(picker.selected_path).expanduser()
         if not source.is_file():
             QtWidgets.QMessageBox.warning(
                 self,
