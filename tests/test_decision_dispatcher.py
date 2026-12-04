@@ -66,7 +66,7 @@ class TestDecisionDispatcher(unittest.TestCase):
         self.temp.cleanup()
 
     def _write_decisions(self,decisions):
-        self.config_path.write_text(json.dumps({"schema_version":2,"decisions":decisions}),encoding="utf-8")
+        self.config_path.write_text(json.dumps({"schema_version":4,"decisions":decisions}),encoding="utf-8")
         return ClassificationRegistry(self.config_path)
 
     def test_legacy_config_migrates_handlers_and_preserves_custom_decisions(self):
@@ -157,7 +157,7 @@ class TestDecisionDispatcher(unittest.TestCase):
         self.assertEqual(custom["base_path"], "D:/Custom")
 
         saved = json.loads(self.config_path.read_text(encoding="utf-8"))
-        self.assertEqual(saved["schema_version"], 2)
+        self.assertEqual(saved["schema_version"], 5)
 
     def test_episode_default_declares_folder_contains_and_secondary_line(self):
         episode=ClassificationRegistry(self.config_path).get_decision(3)
@@ -171,7 +171,7 @@ class TestDecisionDispatcher(unittest.TestCase):
         (year_dir/"22. Other folder").mkdir()
         expected=year_dir/"22. ___[Series]"
         expected.mkdir()
-        decision={"id":99,"handler":"move_to_subfolder","year_mode":"required","base_path":"{BASE_INTERNAL}/{year}","folder_contains":"___[","folder_fallback":"{BASE_INTERNAL}/{year}"}
+        decision={"id":99,"name":"Custom episodes","handler":"move_to_subfolder","year_mode":"required","base_path":"{BASE_INTERNAL}/{year}","folder_contains":"___[","folder_fallback":"{BASE_INTERNAL}/{year}"}
         registry=self._write_decisions([decision])
         self.assertEqual(DecisionDispatcher(registry=registry).resolve_base_path(decision,2025),expected)
 

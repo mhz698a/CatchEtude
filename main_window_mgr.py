@@ -34,6 +34,7 @@ from ui_utils_mgr import load_stylesheet
 from fallback_utils import compute_destination
 from app_signals_mgr import AppSignals
 from localization import LocalizationManager
+from undo_confirmation_dialog import UndoConfirmationDialog
 from pending_scheduler_mgr import PendingScheduler
 from selection_panel_mgr import SelectionPanel
 from action_panel_mgr import ActionPanel
@@ -42,6 +43,8 @@ from queue_rename_dialog import QueueRenameDialog
 from pending_dialog import PendingDialog
 from temporary_hide_banner_mgr import TemporaryHideBanner
 from background_move_mgr import BackgroundMoveManager
+from character_icon_change import restore_character_icon_path
+from anuarysignature_client import AnuarySignatureSyncClient
 from tray_menu_mgr import TrayMenuManager
 from duplication_mgr import _DuplicateDeleteWorker, _QueueFileCopyWorker
 from log_mgr import log_signals
@@ -71,6 +74,7 @@ class MainWindow(QWidget):
         self.background_move_mgr.move_progress.connect(self._on_background_move_progress)
         self.background_move_mgr.move_finished.connect(self._on_background_move_finished)
         self.background_move_mgr.undo_started.connect(self._on_undo_started)
+        self.background_move_mgr.undo_started.connect(self._capture_character_icon_undo_entry)
         self.background_move_mgr.undo_progress.connect(self._on_undo_progress)
         self.background_move_mgr.undo_finished.connect(self._on_undo_finished)
         self._closing = False
@@ -97,7 +101,7 @@ class MainWindow(QWidget):
         
         self._real_close = False
         
-        self.base_width = 860
+        self.base_width = 890
         self.base_height = 580
         self.setMinimumSize(self.base_width, self.base_height)
         
@@ -106,6 +110,7 @@ class MainWindow(QWidget):
         self._bulk_subfolder_name: Optional[str] = None
         
         self._hide_secure = False
+        self._confirm_undo = True
         self._post_action_mode = "none"
         self._pending_post_actions = {}
         self._batch_post_action_counter = 0
@@ -139,15 +144,33 @@ class MainWindow(QWidget):
         # whose enabled state could no longer be updated from Settings.
         self._setup_settings_watcher()
 
+        self._active_character_icon_undo_entry = None
+        self._metadata_icon_undo_worker = None
+        self._metadata_icon_undo_applied = False
+        self.anuarysignature_sync_client = AnuarySignatureSyncClient(self)
+        self.anuarysignature_sync_client.status_changed.connect(
+            lambda message: self.show_status(message, 8000)
+        )
+
     def _setup_settings_watcher(self):
         watched_paths = [str(config.SETTINGS_PATH)]
-        if config.CONFIG_PATH.exists():
-            watched_paths.append(str(config.CONFIG_PATH))
+        for path in (config.CONFIG_PATH, config.LANG_PATH):
+            if path.exists():
+                watched_paths.append(str(path))
 
         self._settings_watcher = QtCore.QFileSystemWatcher(watched_paths, self)
         self._settings_watcher.fileChanged.connect(self._on_settings_file_changed)
 
     def _on_settings_file_changed(self, path):
+        if Path(path) == config.LANG_PATH:
+            if (
+                config.LANG_PATH.exists()
+                and str(config.LANG_PATH) not in self._settings_watcher.files()
+            ):
+                self._settings_watcher.addPath(str(config.LANG_PATH))
+            QtCore.QTimer.singleShot(150, self._reload_language_settings)
+            return
+
         if Path(path) == config.CONFIG_PATH:
             # SettingsDialog runs in a separate process. Reload its schedule changes
             # before the next timer tick, and restore the watch after file replacement.
@@ -170,11 +193,25 @@ class MainWindow(QWidget):
         # Some changes might require more specific updates.
         self.selection_panel.refresh_classification_ui(force=True)
 
+    def _reload_language_settings(self):
+        try:
+            self.loc.reload_lang()
+            if (
+                config.LANG_PATH.exists()
+                and str(config.LANG_PATH) not in self._settings_watcher.files()
+            ):
+                self._settings_watcher.addPath(str(config.LANG_PATH))
+            self.retranslate_ui()
+            self._build_tray()
+        except Exception:
+            logging.exception("Failed to reload language settings")
+
     def _reload_pending_schedule_config(self):
         try:
             with config.CONFIG_PATH.open("r", encoding="utf-8") as stream:
                 data = json.load(stream)
 
+            self._confirm_undo = bool(data.get("confirm_undo", True))
             self._pending_auto_run_enabled = bool(data.get("auto_run_pendings", False))
             pending_time = QTime.fromString(
                 data.get("auto_run_pendings_time", "20:15"), "HH:mm"
@@ -192,18 +229,7 @@ class MainWindow(QWidget):
     def _build_ui(self):
         main_vbox = QVBoxLayout(self)
         
-        # Header Row
-        header_layout = QHBoxLayout()
-        
-        self.btn_lang = QPushButton(self.loc.get("lang_toggle"))
-        self.btn_lang.setFixedWidth(40)
-        self.btn_lang.setFixedHeight(25)
-        self.btn_lang.clicked.connect(self._on_lang_toggle)
-        
-        self.btn_undo = QPushButton(self.loc.get("btn_history"))
-        self.btn_undo.setFixedHeight(25)
-        self.btn_undo.clicked.connect(self._on_undo_clicked)
-        
+        # Secure-preview controls are placed at the right side of the status bar.
         self.hide_secure_cb = QCheckBox(self.loc.get("btn_secure"))
         self.hide_secure_cb.setFixedHeight(25)
         self.hide_secure_cb.setChecked(self._hide_secure)
@@ -213,22 +239,17 @@ class MainWindow(QWidget):
         self.blur_spinbox.setFixedHeight(25)
         self.blur_spinbox.setRange(1, 255)
         self.blur_spinbox.setValue(config.BLUR_LEVEL)
-        self.blur_spinbox.setToolTip("Nivel de difuminado (1-255)")
+        self.blur_spinbox.setToolTip(self.loc.get("tooltip_blur_level"))
         self.blur_spinbox.valueChanged.connect(self._on_blur_level_changed)
-
-        header_layout.addWidget(self.btn_lang)
-        header_layout.addWidget(self.btn_undo)
-        header_layout.addStretch()
-        header_layout.addWidget(self.hide_secure_cb)
-        header_layout.addWidget(self.blur_spinbox)
-        
-        main_vbox.addLayout(header_layout)
 
         # CENTRO
         root = QHBoxLayout()
         
         # Selection Panel
         self.selection_panel = SelectionPanel()
+        self.selection_panel.character_icon_changed.connect(
+            self._on_character_icon_changed
+        )
         self.selection_panel.subfolder_clicked.connect(self._move_to_subfolder)
         self.selection_panel.copy_to_subfolder_clicked.connect(
             self._copy_selected_queue_files_to_subfolder
@@ -254,6 +275,7 @@ class MainWindow(QWidget):
         self.action_panel.delete_clicked.connect(self._on_delete_clicked)
         self.action_panel.flat_folder_clicked.connect(self._on_flat_folder_clicked)
         self.action_panel.action_toolbar.reload_clicked.connect(self._on_reload_clicked)
+        self.action_panel.action_toolbar.undo_clicked.connect(self._on_undo_clicked)
         root.addWidget(self.action_panel)
 
         # Queue / Character Panel
@@ -270,6 +292,8 @@ class MainWindow(QWidget):
 
         self.status_bar = QStatusBar()
         self.status_bar.setSizeGripEnabled(False)
+        self.status_bar.addPermanentWidget(self.hide_secure_cb)
+        self.status_bar.addPermanentWidget(self.blur_spinbox)
         main_vbox.addWidget(self.status_bar)
         self.status_bar.showMessage("Listo", 2000) 
         self.status_bar.setStyleSheet(load_stylesheet("main_window.css"))
@@ -286,16 +310,37 @@ class MainWindow(QWidget):
         # Initial size adjustment
         self.resize(self.base_width + self.queue_panel.width(), self.base_height)
 
+    def _set_undo_enabled(self, enabled: bool) -> None:
+        action_panel = getattr(self, "action_panel", None)
+        toolbar = getattr(action_panel, "action_toolbar", None)
+        action = getattr(toolbar, "action_undo", None)
+        if action is not None:
+            action.setEnabled(bool(enabled))
+
     def _update_undo_button_tooltip(self):
+        action_panel = getattr(self, "action_panel", None)
+        toolbar = getattr(action_panel, "action_toolbar", None)
+        action = getattr(toolbar, "action_undo", None)
+        if action is None:
+            return
+
         last_move = self.background_move_mgr._history.get_last_move()
         if last_move:
             dest_path = Path(last_move["dst"])
-            tooltip_text = f"{self.loc.get('btn_undo')}: {dest_path.name}"
-            self.btn_undo.setToolTip(tooltip_text)
-            self.btn_undo.setEnabled(True)
+            metadata = last_move.get("meta") or {}
+            icon_change = metadata.get("character_icon_change")
+            if isinstance(icon_change, dict) and icon_change.get("file_moved", True) is False:
+                tooltip_text = (
+                    f"{self.loc.get('btn_undo')}: asignación de icono "
+                    f"{dest_path.name}"
+                )
+            else:
+                tooltip_text = f"{self.loc.get('btn_undo')}: {dest_path.name}"
+            action.setToolTip(tooltip_text)
+            action.setEnabled(True)
         else:
-            self.btn_undo.setToolTip("")
-            self.btn_undo.setEnabled(False)
+            action.setToolTip("")
+            action.setEnabled(False)
 
     def show_status(self, text: str, ms: int = 5000):
         self.status_bar.showMessage(text, ms)
@@ -316,6 +361,7 @@ class MainWindow(QWidget):
             self._hide_secure = bool(data.get("hide_secure", False))
             self._post_action_mode = data.get("post_action_mode", "none")
             self._movings_minimized = bool(data.get("movings_minimized", False))
+            self._confirm_undo = bool(data.get("confirm_undo", True))
             self._pending_auto_run_enabled = bool(data.get("auto_run_pendings", False))
 
             pending_time = QTime.fromString(
@@ -341,6 +387,7 @@ class MainWindow(QWidget):
             data["hide_secure"] = self._hide_secure
             data["post_action_mode"] = self._post_action_mode
             data["movings_minimized"] = getattr(self, "_movings_minimized", False)
+            data["confirm_undo"] = getattr(self, "_confirm_undo", True)
             data["auto_run_pendings"] = getattr(self, "_pending_auto_run_enabled", False)
             data["auto_run_pendings_time"] = getattr(self, "_pending_auto_run_time", QTime(20, 15)).toString("HH:mm")
             with config.CONFIG_PATH.open('w', encoding='utf-8') as f:
@@ -670,19 +717,13 @@ class MainWindow(QWidget):
 
     def retranslate_ui(self):
         self.hide_secure_cb.setText(self.loc.get("btn_secure"))
-        self.btn_undo.setText(self.loc.get("btn_history"))
-        self.btn_lang.setText(self.loc.get("lang_toggle"))
+        self.blur_spinbox.setToolTip(self.loc.get("tooltip_blur_level"))
         self.selection_panel.retranslate_ui()
         self.action_panel.retranslate_ui()
         self.queue_panel.retranslate_ui()
         if hasattr(self, '_pending_dialog'):
             self._pending_dialog.retranslate_ui()
         self._update_undo_button_tooltip()
-
-    def _on_lang_toggle(self):
-        self.loc.toggle_lang()
-        self.retranslate_ui()
-        self._build_tray()
 
     def _on_delete_clicked(self):
         if not self.filepath or self.filepath.is_dir():
@@ -743,8 +784,58 @@ class MainWindow(QWidget):
         finally:
             self.queue_panel.resume_character_scanning()
 
+    def _request_undo(
+        self,
+        *,
+        select_first: bool = False,
+        show_dialog: bool = True,
+    ) -> None:
+        if (
+            self.background_move_mgr.undo_in_progress
+            or self._metadata_icon_undo_worker is not None
+        ):
+            return
+
+        entry = self.background_move_mgr._history.get_last_move()
+        if entry and self._confirm_undo:
+            dialog = UndoConfirmationDialog(
+                entry=entry,
+                hide_secure=self._hide_secure,
+                loc=self.loc,
+                parent=self,
+            )
+            if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+                return
+
+        self._start_undo(select_first=select_first, show_dialog=show_dialog)
+
     def _start_undo(self, *, select_first: bool = False, show_dialog: bool = True):
-        if self.background_move_mgr.undo_in_progress:
+        if (
+            self.background_move_mgr.undo_in_progress
+            or self._metadata_icon_undo_worker is not None
+        ):
+            return
+
+        entry = self.background_move_mgr._history.get_last_move()
+        metadata = (entry or {}).get("meta") or {}
+        icon_change = metadata.get("character_icon_change")
+        if isinstance(icon_change, dict) and icon_change.get("file_moved", True) is False:
+            from character_icon_change import CharacterIconPathUndoWorker
+
+            self._undo_select_first_after_finish = select_first
+            self._active_character_icon_undo_entry = dict(entry)
+            self.queue_panel.pause_character_scanning()
+            self._set_undo_enabled(False)
+            worker = CharacterIconPathUndoWorker(
+                icon_change.get("credential_path", ""),
+                icon_change.get("old_icon_path", ""),
+                self,
+            )
+            self._metadata_icon_undo_worker = worker
+            worker.completed.connect(self._on_metadata_icon_path_undo_completed)
+            worker.finished.connect(self._clear_metadata_icon_undo_worker)
+            self.show_status("Restaurando el icono anterior…", 5000)
+            worker.start()
             return
 
         self._undo_select_first_after_finish = select_first
@@ -759,14 +850,169 @@ class MainWindow(QWidget):
             else:
                 self.show_status(self.loc.get("msg_nothing_to_undo"), 5000)
 
+
+    @QtCore.pyqtSlot(bool, str)
+    def _on_metadata_icon_path_undo_completed(
+        self,
+        success: bool,
+        message: str,
+    ) -> None:
+        entry = self._active_character_icon_undo_entry
+        if success and isinstance(entry, dict):
+            if not self.background_move_mgr._history.remove_entry(entry):
+                logging.warning(
+                    "Icon path was restored, but its history entry was already absent."
+                )
+            self._metadata_icon_undo_applied = True
+        else:
+            self._active_character_icon_undo_entry = None
+
+        target = str((entry or {}).get("src") or "")
+        self.background_move_mgr.undo_finished.emit(
+            bool(success),
+            target,
+            str(message or ""),
+        )
+
+    def _clear_metadata_icon_undo_worker(self) -> None:
+        worker = self.sender()
+        if worker is not None:
+            if self._metadata_icon_undo_worker is worker:
+                self._metadata_icon_undo_worker = None
+            worker.deleteLater()
+
+    @QtCore.pyqtSlot(object)
+    def _on_character_icon_changed(self, result: dict) -> None:
+        """Record the icon file move, refresh its thumbnail and notify AnuarySignature."""
+        try:
+            source = Path(result["source"])
+            destination = Path(result["destination"])
+            metadata = dict(result["metadata"])
+            self.background_move_mgr._history.record_move(
+                source,
+                destination,
+                metadata,
+            )
+            self._update_undo_button_tooltip()
+            self._build_tray()
+            self.selection_panel.refresh_character_icon(
+                result["folder_name"],
+                int(result["decision_id"]),
+                result.get("display_base"),
+            )
+            self.anuarysignature_sync_client.notify_character(
+                result["credential_path"],
+                result["new_icon_path"],
+                result["folder_name"],
+                int(result.get("year") or 0),
+            )
+            if result.get("file_moved", True):
+                status = (
+                    "Imagen movida a la carpeta del personaje. "
+                    "El cambio quedó registrado para deshacerlo."
+                )
+            else:
+                status = (
+                    "Imagen interna asignada sin mover el archivo. "
+                    "El cambio quedó registrado para deshacerlo."
+                )
+            if result.get("active_queue_move"):
+                if result.get("file_moved", True):
+                    status = (
+                        "La imagen activa se movió a la carpeta y quedó asignada "
+                        "como icono. Se retiró de la cola y el cambio puede deshacerse."
+                    )
+                else:
+                    status = (
+                        "La imagen activa ya estaba dentro de la carpeta. Se asignó "
+                        "como icono, se retiró de la cola y el cambio puede deshacerse."
+                    )
+            self.show_status(status, 7000)
+        except Exception as error:
+            logging.exception("Could not finalize the character icon change")
+            QtWidgets.QMessageBox.critical(
+                self,
+                "Cambiar icono del personaje",
+                "La imagen se movió, pero no se pudo registrar la actualización "
+                f"completa:\n{error}",
+            )
+        finally:
+            if result.get("active_queue_move"):
+                try:
+                    self.state_manager.complete_background_move(
+                        Path(
+                            result.get("active_queue_source") or result["source"]
+                        )
+                    )
+                except Exception:
+                    logging.exception(
+                        "Could not complete active-file bookkeeping after icon assignment"
+                    )
+
+    @QtCore.pyqtSlot(str, int)
+    def _capture_character_icon_undo_entry(
+        self,
+        _source_path: str,
+        _total_bytes: int,
+    ) -> None:
+        """Keep the metadata needed to restore icon_path after the file undo."""
+        entry = getattr(self.background_move_mgr, "_undo_entry", None)
+        self._active_character_icon_undo_entry = dict(entry) if entry else None
+
+    def _restore_character_icon_after_undo(
+        self,
+        restore_credential: bool = True,
+    ) -> None:
+        entry = self._active_character_icon_undo_entry
+        self._active_character_icon_undo_entry = None
+        if not isinstance(entry, dict):
+            return
+        metadata = entry.get("meta") or {}
+        change = metadata.get("character_icon_change")
+        if not isinstance(change, dict):
+            return
+
+        credential_path = str(change.get("credential_path") or "")
+        old_icon_path = str(change.get("old_icon_path") or "")
+        folder_name = str(change.get("folder_name") or "")
+        decision_id = int(change.get("decision_id") or 0)
+        year = int(change.get("year") or 0)
+        try:
+            if restore_credential:
+                restore_character_icon_path(credential_path, old_icon_path)
+            self.selection_panel.refresh_character_icon(
+                folder_name,
+                decision_id,
+                change.get("display_base"),
+            )
+            self.anuarysignature_sync_client.notify_character(
+                credential_path,
+                old_icon_path,
+                folder_name,
+                year,
+            )
+            self.show_status(
+                "Se restauró el icono anterior y se notificó a AnuarySignature.",
+                7000,
+            )
+        except Exception as error:
+            logging.exception("Could not restore the character icon credential after undo")
+            QtWidgets.QMessageBox.warning(
+                self,
+                "Deshacer cambio de icono",
+                "No se pudo restaurar icon_path en la credencial:\n"
+                f"{error}",
+            )
+
+
     def _on_undo_clicked(self):
-        self._start_undo(show_dialog=True)
+        self._request_undo(show_dialog=True)
 
     def _on_context_undo_clicked(self):
-        self._start_undo(show_dialog=False)
+        self._request_undo(show_dialog=False)
 
     def _on_tray_undo_clicked(self):
-        self._start_undo(select_first=True, show_dialog=True)
+        self._request_undo(select_first=True, show_dialog=True)
 
     @QtCore.pyqtSlot(str, int)
     def _on_undo_started(self, source_path: str, total_bytes: int):
@@ -781,7 +1027,7 @@ class MainWindow(QWidget):
         progress.setAutoReset(False)
         progress.setValue(0)
         self._undo_progress_dialog = progress
-        self.btn_undo.setEnabled(False)
+        self._set_undo_enabled(False)
         progress.show()
 
     @QtCore.pyqtSlot(int)
@@ -797,9 +1043,14 @@ class MainWindow(QWidget):
             self._undo_progress_dialog = None
 
         self.queue_panel.resume_character_scanning()
-        self.btn_undo.setEnabled(True)
+        self._set_undo_enabled(True)
 
         if success:
+            restore_credential = not self._metadata_icon_undo_applied
+            self._metadata_icon_undo_applied = False
+            self._restore_character_icon_after_undo(
+                restore_credential=restore_credential
+            )
             if self._undo_select_first_after_finish:
                 with self.state_manager._lock:
                     queue_list = list(self.state_manager._queue_list)
@@ -816,6 +1067,7 @@ class MainWindow(QWidget):
                     8000,
                 )
         else:
+            self._active_character_icon_undo_entry = None
             self._update_undo_button_tooltip()
             if message == "TIMESTAMP_RESTORE_FAILED":
                 self.show_status(
@@ -846,8 +1098,12 @@ class MainWindow(QWidget):
             self._bring_and_center()
 
     def _on_exit_clicked(self):
-        if self._flatten_operation is not None or not self.background_move_mgr.is_idle():
-            logging.warning("Exit blocked: active background file moves are in progress.")
+        if (
+            self._flatten_operation is not None
+            or not self.background_move_mgr.is_idle()
+            or self._metadata_icon_undo_worker is not None
+        ):
+            logging.warning("Exit blocked: active file or icon undo work is in progress.")
             QtWidgets.QMessageBox.warning(
                 self,
                 self.loc.get("msg_cannot_close_moving_title") or "Operación en progreso",
@@ -870,8 +1126,12 @@ class MainWindow(QWidget):
             self._manual_hide()
             return
 
-        if self._flatten_operation is not None or not self.background_move_mgr.is_idle():
-            logging.warning("Close event blocked: active background file moves are in progress.")
+        if (
+            self._flatten_operation is not None
+            or not self.background_move_mgr.is_idle()
+            or self._metadata_icon_undo_worker is not None
+        ):
+            logging.warning("Close event blocked: active file or icon undo work is in progress.")
             QtWidgets.QMessageBox.warning(
                 self,
                 self.loc.get("msg_cannot_close_moving_title") or "Operación en progreso",
@@ -886,6 +1146,8 @@ class MainWindow(QWidget):
             self.background_move_mgr.move_started.disconnect(self._on_background_move_started)
             self.background_move_mgr.move_progress.disconnect(self._on_background_move_progress)
             self.background_move_mgr.move_finished.disconnect(self._on_background_move_finished)
+            if hasattr(self, "selection_panel") and self.selection_panel is not None:
+                self.selection_panel.shutdown_character_icon_scanning()
             event.accept()
 
     def _manual_hide(self):
@@ -1375,7 +1637,7 @@ class MainWindow(QWidget):
         self.selection_panel.setEnabled(True)
         self.action_panel.action_toolbar.action_delete.setEnabled(enabled and bool(self.filepath))
         if not enabled:
-            self.btn_undo.setEnabled(False)
+            self._set_undo_enabled(False)
         else:
             self._update_undo_button_tooltip()
         self.selection_panel.set_subfolders_enabled(enabled)

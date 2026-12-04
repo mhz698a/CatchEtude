@@ -9,7 +9,7 @@ import logging
 import subprocess
 import sys
 from pathlib import Path
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets, QtGui
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QListWidget, QHBoxLayout
 from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import QSize
@@ -19,6 +19,12 @@ import config
 from localization import LocalizationManager
 from subfolder_list_mgr import SubfolderButtonList
 from classification_mgr import EpisodeSubfolderListWorker, SubfolderScanner
+from character_icon_mgr import (
+    CharacterIconScanWorker,
+    build_character_icon_scan_folders,
+    resolve_character_credential_path,
+    resolve_character_icon_path,
+)
 from utils import is_internal_available, delete_to_recycle_bin
 from years_selector import YearsTableWidget
 from episode_cache_mgr import EpisodeCacheManager
@@ -26,8 +32,12 @@ from subfolder_queue_addmore import populate_add_to_queue_menu
 from ui_utils_mgr import load_stylesheet
 from classification_registry import ClassificationRegistry
 from decision_dispatcher import DecisionDispatcher
-from character_metadata import format_character_metadata_line
+from character_metadata import (
+    format_character_metadata_line,
+    is_character_folder_name,
+)
 from character_folder_sync import (
+    PRIMARY_CHARACTER_DECISION_ID,
     get_character_metadata_decisions,
     is_character_metadata_folder,
     sync_character_folder_to_others,
@@ -56,6 +66,7 @@ class SelectionPanel(QWidget):
     linear_docs_action_clicked = QtCore.pyqtSignal(str)
     undo_clicked = QtCore.pyqtSignal()
     status_requested = QtCore.pyqtSignal(str)
+    character_icon_changed = QtCore.pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -67,6 +78,9 @@ class SelectionPanel(QWidget):
         self._sub_scanner = None
         self._sub_scanner_workers = set()
         self._episode_list_workers = set()
+        self._character_icon_scanner = None
+        self._character_icon_workers = set()
+        self._character_icon_change_workers = set()
         self._sub_scan_generation = 0
         self._active_subfolder_base: Path | None = None
         self._last_loaded_type = None
@@ -227,6 +241,7 @@ class SelectionPanel(QWidget):
         return f'{recent["name"]} — {classification}'
     def _populate_recent_subfolders(self):
         """Display the MRU folders directly in the subfolder list."""
+        self.list_sub.set_background_color(None)
         self._cancel_subfolder_scans()
         self._last_loaded_type = None
         self._last_loaded_year = None
@@ -324,6 +339,9 @@ class SelectionPanel(QWidget):
 
     def refresh_classification_ui(self, force=False):
         decision = self.get_current_decision()
+        self.list_sub.set_background_color(
+            decision.get("background_color") if decision else None
+        )
         if decision is None:
             self.list_sub.clear()
             self.list_sub.setEnabled(False)
@@ -386,6 +404,10 @@ class SelectionPanel(QWidget):
         for scanner in tuple(self._sub_scanner_workers):
             scanner.abort()
 
+        if self._character_icon_scanner is not None:
+            self._character_icon_scanner.abort()
+            self._character_icon_scanner = None
+
 
     def _populate_subfolders(self, base: Path | None, decision: dict | None = None):
         self._cancel_subfolder_scans()
@@ -447,6 +469,13 @@ class SelectionPanel(QWidget):
                             format_character_metadata_line(folder_name, year),
                             "",
                         )
+                    if decision.get("show_character_icons", True):
+                        self._start_character_icon_scan(
+                            base,
+                            subs,
+                            generation,
+                            type_id,
+                        )
                 self.subfolders_refreshed.emit()
                 return
             if decision.get("allow_create", False):
@@ -501,6 +530,438 @@ class SelectionPanel(QWidget):
         if self._sub_scanner is scanner:
             self._sub_scanner = None
 
+    def _character_icon_source_base(
+        self,
+        decision: dict,
+        local_base: Path,
+    ) -> Path | None:
+        """Resolve the character folder tree used as this classification's icon source."""
+        if (
+            decision.get("id") == PRIMARY_CHARACTER_DECISION_ID
+            or not decision.get("use_primary_character_icons", False)
+        ):
+            return Path(local_base)
+
+        primary = self.classification_registry.get_decision(
+            PRIMARY_CHARACTER_DECISION_ID
+        )
+        if (
+            not primary
+            or primary.get("behaviour_second_line") != "character_metadata"
+            or primary.get("handler") != "move_to_subfolder"
+            or primary.get("folder_source") != "filesystem"
+        ):
+            logging.warning(
+                "Primary character classification is not configured; icons are unavailable"
+            )
+            return None
+
+        primary_year = (
+            self.list_year.current_year()
+            if self.decision_dispatcher.requires_year(primary)
+            else None
+        )
+        if self.decision_dispatcher.requires_year(primary) and primary_year is None:
+            return None
+
+        try:
+            return self.decision_dispatcher.resolve_base_path(primary, primary_year)
+        except (OSError, TypeError, ValueError):
+            logging.exception("Could not resolve the primary character icon source")
+            return None
+
+    def _start_character_icon_scan(
+        self,
+        base: Path,
+        folder_names: list[str],
+        generation: int,
+        decision_id: int,
+    ) -> None:
+        """Load icons from this classification or its configured primary source."""
+        decision = self.classification_registry.get_decision(decision_id)
+        if (
+            not decision
+            or decision.get("behaviour_second_line") != "character_metadata"
+            or not decision.get("show_character_icons", True)
+        ):
+            return
+
+        source_base = self._character_icon_source_base(decision, base)
+        if source_base is None:
+            return
+
+        # The primary character tree has canonical folder names. Avoid probing
+        # unrelated folders there; dependent trees only map matching folder names.
+        uses_primary_source = (
+            decision_id != PRIMARY_CHARACTER_DECISION_ID
+            and decision.get("use_primary_character_icons", False)
+        )
+        candidate_names = folder_names
+        if decision_id == PRIMARY_CHARACTER_DECISION_ID or uses_primary_source:
+            candidate_names = [
+                name for name in folder_names if is_character_folder_name(name)
+            ]
+
+        character_folders = build_character_icon_scan_folders(
+            candidate_names, source_base
+        )
+        if not character_folders:
+            return
+
+        worker = CharacterIconScanWorker(
+            character_folders, generation, decision_id, self
+        )
+        worker.icon_ready.connect(self._on_character_icon_ready)
+        worker.finished.connect(self._on_character_icon_scan_finished)
+        self._character_icon_workers.add(worker)
+        self._character_icon_scanner = worker
+        worker.start()
+
+    @QtCore.pyqtSlot(int, int, str, object)
+    def _on_character_icon_ready(
+        self,
+        generation: int,
+        decision_id: int,
+        folder_name: str,
+        image,
+    ) -> None:
+        """Apply a decoded icon only while its originating classification is active."""
+        if generation != self._sub_scan_generation:
+            return
+
+        decision = self.classification_registry.get_decision(decision_id)
+        if (
+            self._selected_type_id() != decision_id
+            or not decision
+            or decision.get("behaviour_second_line") != "character_metadata"
+            or not decision.get("show_character_icons", True)
+        ):
+            return
+
+        if isinstance(image, QtGui.QImage) and not image.isNull():
+            self.list_sub.update_button_icon(folder_name, image)
+
+    @QtCore.pyqtSlot()
+    def _on_character_icon_scan_finished(self) -> None:
+        worker = self.sender()
+        if worker is None:
+            return
+        self._character_icon_workers.discard(worker)
+        if self._character_icon_scanner is worker:
+            self._character_icon_scanner = None
+        worker.deleteLater()
+
+    def shutdown_character_icon_scanning(self) -> None:
+        """Cancel and join icon workers before the selection panel is destroyed."""
+        self._character_icon_scanner = None
+        workers = tuple(self._character_icon_workers)
+        for worker in workers:
+            worker.abort()
+        for worker in workers:
+            if worker.isRunning():
+                worker.wait()
+        self._character_icon_workers.clear()
+
+        change_workers = tuple(self._character_icon_change_workers)
+        for worker in change_workers:
+            if worker.isRunning():
+                worker.wait()
+        self._character_icon_change_workers.clear()
+
+
+    def _change_character_icon(
+        self,
+        character_folder: Path,
+        folder_name: str,
+        year: int | None,
+        decision_id: int,
+        display_base: Path,
+    ) -> None:
+        """Choose an image with the gallery and assign it to the character."""
+        from image_picker_dialog import ImageGalleryDialog
+
+        picker = ImageGalleryDialog(
+            self,
+            start_directory=character_folder,
+        )
+        if picker.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            return
+        if picker.selected_path is None:
+            return
+
+        self._assign_character_icon_from_path(
+            Path(picker.selected_path).expanduser(),
+            character_folder,
+            folder_name,
+            year,
+            decision_id,
+            display_base,
+            active_queue_move=False,
+        )
+
+    def _use_active_image_as_character_icon(
+        self,
+        character_folder: Path,
+        folder_name: str,
+        year: int | None,
+        decision_id: int,
+        display_base: Path,
+    ) -> None:
+        """Move the active queue image to this character folder and assign it."""
+        from character_icon_change import get_active_image_path
+
+        source = get_active_image_path(self.window())
+        if source is None:
+            self.status_requested.emit(
+                "No hay una imagen activa compatible para asignar como icono."
+            )
+            return
+
+        self._assign_character_icon_from_path(
+            source,
+            character_folder,
+            folder_name,
+            year,
+            decision_id,
+            display_base,
+            active_queue_move=True,
+        )
+
+    def _assign_character_icon_from_path(
+        self,
+        source: Path,
+        character_folder: Path,
+        folder_name: str,
+        year: int | None,
+        decision_id: int,
+        display_base: Path,
+        *,
+        active_queue_move: bool,
+    ) -> None:
+        """Confirm, move and persist a character icon using the shared worker."""
+        from character_icon_change import (
+            CharacterIconMoveWorker,
+            get_active_image_path,
+        )
+
+        source = Path(source).expanduser()
+        source_path = os.path.normcase(os.path.abspath(str(source)))
+        character_root = os.path.normcase(os.path.abspath(str(character_folder)))
+        try:
+            source_is_internal = (
+                os.path.commonpath((source_path, character_root))
+                == character_root
+            )
+        except ValueError:
+            source_is_internal = False
+
+        if active_queue_move:
+            confirmation_text = (
+                "La imagen activa de CatchEtude se moverá a la carpeta del "
+                "personaje y se asignará como su icono. El archivo se retirará "
+                "de la cola cuando termine correctamente.\n\n"
+                f"Imagen: {source}\nDestino: {character_folder}\n\n"
+                "El movimiento y el cambio de icono quedarán registrados para "
+                "poder deshacerlos."
+            )
+            confirmation_title = "Usar imagen activa como icono"
+        elif source_is_internal:
+            confirmation_text = (
+                "La imagen ya está dentro de la carpeta del personaje. "
+                "Se conservará el archivo y solo se actualizará icon_path.\n\n"
+                f"Imagen: {source}\nCarpeta: {character_folder}\n\n"
+                "El cambio quedará registrado para poder deshacerlo."
+            )
+            confirmation_title = "Asignar imagen interna"
+        else:
+            confirmation_text = (
+                "La imagen seleccionada se moverá a la carpeta del personaje "
+                "y se actualizará icon_path en su credencial.\n\n"
+                f"Origen: {source}\nDestino: {character_folder}\n\n"
+                "El movimiento quedará registrado para poder deshacerlo."
+            )
+            confirmation_title = "Mover imagen al personaje"
+
+        reply = QtWidgets.QMessageBox.question(
+            self,
+            confirmation_title,
+            confirmation_text,
+            QtWidgets.QMessageBox.StandardButton.Yes
+            | QtWidgets.QMessageBox.StandardButton.No,
+            QtWidgets.QMessageBox.StandardButton.No,
+        )
+        if reply != QtWidgets.QMessageBox.StandardButton.Yes:
+            return
+
+        main_window = self.window()
+        state_mgr = getattr(main_window, "state_manager", None)
+        if active_queue_move:
+            # Revalidate after the confirmation dialog. The active item may
+            # have changed while the user was reading the confirmation.
+            active_now = get_active_image_path(main_window)
+            if active_now is None or active_now != source or state_mgr is None:
+                self.status_requested.emit(
+                    "El archivo activo cambió; no se inició el cambio de icono."
+                )
+                return
+
+            # Stop preview access and release its pixmap while the queue is
+            # still in USER_DECIDING. Only then hand the source to background I/O.
+            action_panel = getattr(main_window, "action_panel", None)
+            panel_has_source = (
+                action_panel is not None
+                and getattr(action_panel, "filepath", None) == source
+            )
+            if panel_has_source:
+                action_panel.suspend_preview_loading(source)
+                action_panel.clear()
+
+            main_window_had_source = getattr(main_window, "filepath", None) == source
+            if main_window_had_source:
+                main_window.filepath = None
+
+            if not state_mgr.start_background_move(source):
+                if main_window_had_source:
+                    main_window.filepath = source
+                if panel_has_source:
+                    action_panel.set_file(
+                        source,
+                        getattr(action_panel, "_hide_secure", False),
+                    )
+                self.status_requested.emit(
+                    "No se pudo reservar el archivo activo para moverlo."
+                )
+                return
+
+            queue_panel = getattr(main_window, "queue_panel", None)
+            if queue_panel is not None:
+                queue_panel.set_progress(0)
+
+        worker = CharacterIconMoveWorker(
+            source,
+            character_folder,
+            decision_id,
+            display_base,
+            self,
+            require_valid_image=active_queue_move,
+        )
+        self._character_icon_change_workers.add(worker)
+        if active_queue_move:
+            worker.completed.connect(
+                lambda result: self.character_icon_changed.emit(
+                    {
+                        **result,
+                        "active_queue_move": True,
+                        "active_queue_source": str(source),
+                    }
+                )
+            )
+        else:
+            worker.completed.connect(self.character_icon_changed.emit)
+        worker.failed.connect(
+            lambda message, current_source=source, active=active_queue_move:
+                self._on_character_icon_move_failed(
+                    message,
+                    current_source,
+                    active,
+                )
+        )
+        worker.finished.connect(
+            lambda current=worker: self._finish_character_icon_change(current)
+        )
+        if active_queue_move:
+            self.status_requested.emit(
+                "Moviendo la imagen activa y asignándola como icono…"
+            )
+        else:
+            self.status_requested.emit(
+                "Asignando imagen interna…"
+                if source_is_internal
+                else "Moviendo imagen y actualizando la credencial…"
+            )
+        try:
+            worker.start()
+        except Exception as error:
+            self._character_icon_change_workers.discard(worker)
+            worker.deleteLater()
+            if active_queue_move and state_mgr is not None:
+                state_mgr.fail_background_move(source)
+            self.status_requested.emit(
+                "No se pudo iniciar el cambio de icono: " + str(error)
+            )
+
+    def _on_character_icon_move_failed(
+        self,
+        message: str,
+        source: Path,
+        active_queue_move: bool,
+    ) -> None:
+        if active_queue_move:
+            main_window = self.window()
+            state_mgr = getattr(main_window, "state_manager", None)
+            if state_mgr is not None:
+                state_mgr.fail_background_move(source)
+        self.status_requested.emit(
+            "No se pudo cambiar el icono: " + str(message)
+        )
+
+    def _finish_character_icon_change(self, worker) -> None:
+        self._character_icon_change_workers.discard(worker)
+        worker.deleteLater()
+
+    def refresh_character_icon(
+        self,
+        folder_name: str,
+        decision_id: int,
+        display_base: str | Path | None = None,
+    ) -> None:
+        """Reload one visible thumbnail without cancelling the active folder scan."""
+        if self._selected_type_id() != int(decision_id):
+            return
+        base = (
+            Path(display_base)
+            if display_base is not None
+            else self._active_subfolder_base
+        )
+        if base is None:
+            return
+        decision = self.classification_registry.get_decision(int(decision_id))
+        if (
+            not decision
+            or decision.get("behaviour_second_line") != "character_metadata"
+            or not decision.get("show_character_icons", True)
+        ):
+            return
+
+        source_base = self._character_icon_source_base(decision, base)
+        if source_base is None:
+            return
+        character_folders = build_character_icon_scan_folders(
+            [str(folder_name)],
+            source_base,
+        )
+        if not character_folders:
+            return
+
+        try:
+            from character_icon_mgr import _read_character_credential_data
+            _read_character_credential_data.cache_clear()
+        except Exception:
+            pass
+
+        worker = CharacterIconScanWorker(
+            character_folders,
+            self._sub_scan_generation,
+            int(decision_id),
+            self,
+        )
+        worker.icon_ready.connect(self._on_character_icon_ready)
+        worker.finished.connect(self._on_character_icon_scan_finished)
+        self._character_icon_workers.add(worker)
+        if self._character_icon_scanner is None:
+            self._character_icon_scanner = worker
+        worker.start()
+
 
     def _on_empty_create_folder_clicked(self):
         decision = self.get_current_decision()
@@ -538,7 +999,69 @@ class SelectionPanel(QWidget):
             return
 
         menu = QtWidgets.QMenu(self)
+        main_window = self.window()
+        state_mgr = getattr(main_window, "state_manager", None)
+        from character_icon_change import get_active_image_path
+        active_image_path = get_active_image_path(main_window)
         act_open = menu.addAction(self.loc.get("menu_open_folder"))
+        character_metadata_enabled = (
+            decision.get("behaviour_second_line") == "character_metadata"
+        )
+        icon_source_folder = None
+        if character_metadata_enabled:
+            icon_source_base = self._character_icon_source_base(decision, base)
+            icon_source_folder = (
+                icon_source_base / name if icon_source_base is not None else None
+            )
+            if icon_source_folder is not None and not icon_source_folder.is_dir():
+                icon_source_folder = None
+
+        act_open_character_icon = None
+        act_change_character_icon = None
+        act_use_active_image_as_icon = None
+        character_icon_path = None
+        is_encoded_character = (
+            character_metadata_enabled
+            and is_character_metadata_folder(decision, name)
+        )
+        has_source_credential = (
+            character_metadata_enabled
+            and icon_source_folder is not None
+            and resolve_character_credential_path(icon_source_folder) is not None
+        )
+        if is_encoded_character or has_source_credential:
+            character_icon_path = (
+                resolve_character_icon_path(icon_source_folder)
+                if icon_source_folder is not None
+                else None
+            )
+            act_open_character_icon = menu.addAction(
+                self.loc.get("menu_open_character_icon")
+            )
+            act_open_character_icon.setEnabled(character_icon_path is not None)
+            act_change_character_icon = menu.addAction(
+                "Seleccionar icono del personaje"
+            )
+            act_change_character_icon.setEnabled(
+                is_encoded_character
+                and icon_source_folder is not None
+                and has_source_credential
+            )
+            act_use_active_image_as_icon = menu.addAction(
+                "Usar esta imagen activa como icono de esta carpeta"
+            )
+            act_use_active_image_as_icon.setEnabled(
+                is_encoded_character
+                and icon_source_folder is not None
+                and has_source_credential
+                and active_image_path is not None
+            )
+            if active_image_path is None:
+                act_use_active_image_as_icon.setToolTip(
+                    "Requiere un archivo de imagen activo en CatchEtude."
+                )
+            menu.addSeparator()
+
         galleryanuary_path = str(getattr(config, "GALLERYANUARY_PATH", "") or "").strip()
         act_galleryanuary = menu.addAction("Abrir con GalleryAnuary") if galleryanuary_path else None
         menu.addSeparator()
@@ -556,7 +1079,6 @@ class SelectionPanel(QWidget):
             act_sync_characters.setEnabled(
                 len(get_character_metadata_decisions(self.classification_registry)) > 1
             )
-        state_mgr = getattr(self.window(), "state_manager", None)
         if state_mgr:
             populate_add_to_queue_menu(self, menu, target_folder, state_mgr, status_callback=self.status_requested.emit)
         act_delete = None
@@ -578,6 +1100,43 @@ class SelectionPanel(QWidget):
 
         if action == act_open:
             os.startfile(target_folder)
+        elif (
+            act_open_character_icon is not None
+            and action == act_open_character_icon
+        ):
+            if character_icon_path is None or not character_icon_path.is_file():
+                return
+            try:
+                os.startfile(str(character_icon_path))
+            except OSError as exc:
+                logging.exception("Could not open the character icon: %s", character_icon_path)
+                QtWidgets.QMessageBox.warning(
+                    self,
+                    self.loc.get("menu_open_character_icon"),
+                    str(exc),
+                )
+        elif (
+            act_change_character_icon is not None
+            and action == act_change_character_icon
+        ):
+            self._change_character_icon(
+                icon_source_folder,
+                name,
+                year,
+                int(decision.get("id")),
+                base,
+            )
+        elif (
+            act_use_active_image_as_icon is not None
+            and action == act_use_active_image_as_icon
+        ):
+            self._use_active_image_as_character_icon(
+                icon_source_folder,
+                name,
+                year,
+                int(decision.get("id")),
+                base,
+            )
         elif act_galleryanuary is not None and action == act_galleryanuary:
             self._open_with_galleryanuary(target_folder)
         elif act_create is not None and action == act_create:

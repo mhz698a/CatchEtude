@@ -3,7 +3,7 @@ Module for managing a list of buttons for fast file movement.
 Módulo para gestionar una lista de botones para el movimiento rápido de archivos.
 """
 
-from PyQt6 import QtWidgets, QtCore
+from PyQt6 import QtWidgets, QtCore, QtGui
 from PyQt6.QtWidgets import QScroller, QScrollerProperties
 from ui_utils_mgr import load_stylesheet
 
@@ -19,11 +19,27 @@ class SubfolderButton(QtWidgets.QPushButton):
         self.name = name
         self.setToolTip(name)
         
-        self._layout = QtWidgets.QVBoxLayout(self)
-        self._layout.setContentsMargins(8, 2, 8, 2)
+        self._root_layout = QtWidgets.QHBoxLayout(self)
+        self._root_layout.setContentsMargins(8, 2, 8, 2)
+        self._root_layout.setSpacing(8)
+        self._root_layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignVCenter)
+
+        self.icon_label = QtWidgets.QLabel()
+        self.icon_label.setFixedSize(40, 40)
+        self.icon_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self.icon_label.setStyleSheet("background: transparent; border: none;")
+        self.icon_label.setAttribute(
+            QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents
+        )
+        self.icon_label.hide()
+        self._root_layout.addWidget(self.icon_label, 0)
+
+        self.text_container = QtWidgets.QWidget(self)
+        self._layout = QtWidgets.QVBoxLayout(self.text_container)
+        self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(0)
         self._layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignVCenter)
-        
+
         self.lbl_name = QtWidgets.QLabel(name)
         self.lbl_name.setStyleSheet(load_stylesheet("subfolder_list_lbl_name.css"))
         self.lbl_name.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -40,10 +56,29 @@ class SubfolderButton(QtWidgets.QPushButton):
         self.lbl_extra2.setAttribute(QtCore.Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.lbl_extra2.hide()
         self._layout.addWidget(self.lbl_extra2)
-        
+        self._root_layout.addWidget(self.text_container, 1)
+
         self._stable_height = 30
         self.setFixedHeight(30)
         self.setStyleSheet(load_stylesheet("subfolder_list.css"))
+
+    def set_icon(self, pixmap: QtGui.QPixmap | None) -> None:
+        """Display a square character thumbnail beside the folder's text."""
+        if pixmap is None or pixmap.isNull():
+            self.icon_label.clear()
+            self.icon_label.hide()
+            return
+
+        self.icon_label.setPixmap(
+            pixmap.scaled(
+                self.icon_label.size(),
+                QtCore.Qt.AspectRatioMode.KeepAspectRatio,
+                QtCore.Qt.TransformationMode.SmoothTransformation,
+            )
+        )
+        self.icon_label.show()
+        self._stable_height = max(self._stable_height, 48)
+        self._apply_height()
 
     def mousePressEvent(self, event):
         if event.button() == QtCore.Qt.MouseButton.RightButton:
@@ -107,8 +142,19 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
         super().__init__(parent)
         self.setWidgetResizable(True)
         self.container = QtWidgets.QWidget()
+        self._background_targets = (self.viewport(), self.container)
+        self._default_background_palettes = {
+            id(widget): QtGui.QPalette(widget.palette())
+            for widget in self._background_targets
+        }
+        self._default_background_auto_fill = {
+            id(widget): widget.autoFillBackground()
+            for widget in self._background_targets
+        }
+        self._background_color = None
         self.setMaximumHeight(430)
         self.setMinimumHeight(300)
+        self.setMinimumWidth(330)
         self.layout = QtWidgets.QVBoxLayout(self.container)
         self.layout.setContentsMargins(0, 0, 0, 0)
         self.layout.setSpacing(2)
@@ -130,6 +176,30 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
         self._buttons = {} # name -> SubfolderButton
         self._empty_button = None
         
+
+    def set_background_color(self, color: str | None) -> bool:
+        """Apply a classification color to the list surface without recoloring its buttons."""
+        normalized = str(color or "").strip()
+        qcolor = QtGui.QColor(normalized) if normalized else QtGui.QColor()
+        if normalized and not qcolor.isValid():
+            return False
+
+        self._background_color = normalized or None
+        for widget in self._background_targets:
+            if qcolor.isValid():
+                palette = widget.palette()
+                palette.setColor(QtGui.QPalette.ColorRole.Base, qcolor)
+                palette.setColor(QtGui.QPalette.ColorRole.Window, qcolor)
+                widget.setPalette(palette)
+                widget.setAutoFillBackground(True)
+            else:
+                widget.setPalette(self._default_background_palettes[id(widget)])
+                widget.setAutoFillBackground(
+                    self._default_background_auto_fill[id(widget)]
+                )
+            widget.update()
+        self.viewport().update()
+        return True
 
     def clear(self):
         """Removes all buttons from the list."""
@@ -155,6 +225,24 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
         
         self.setEnabled(self._enabled)
         
+    def update_button_icon(self, name: str, image) -> bool:
+        """Apply an asynchronously decoded QImage/QPixmap to a folder button."""
+        button = self._buttons.get(name)
+        if button is None:
+            return False
+
+        if isinstance(image, QtGui.QImage):
+            pixmap = QtGui.QPixmap.fromImage(image)
+        elif isinstance(image, QtGui.QPixmap):
+            pixmap = image
+        else:
+            return False
+
+        if pixmap.isNull():
+            return False
+        button.set_icon(pixmap)
+        return True
+
     def show_empty_placeholder(self, text: str):
         """Show a single button when there are no subfolders."""
         self.clear()

@@ -12,6 +12,7 @@ class ActionToolBar(QToolBar):
     Las acciones de funcionalidades integradas se registran como QAction para que QToolBar gestione sus botones.
     """
     reload_clicked = QtCore.pyqtSignal()
+    undo_clicked = QtCore.pyqtSignal()
     open_clicked = QtCore.pyqtSignal()
     delete_clicked = QtCore.pyqtSignal()
     flat_folder_clicked = QtCore.pyqtSignal()
@@ -41,6 +42,10 @@ class ActionToolBar(QToolBar):
         self.action_reload = self.addAction(self.loc.get("btn_reload"))
         self.action_reload.setToolTip(self.loc.get("tooltip_reload"))
         self.action_reload.triggered.connect(self.reload_clicked.emit)
+
+        self.action_undo = self.addAction(self.loc.get("btn_history"))
+        self.action_undo.triggered.connect(self.undo_clicked.emit)
+        self.action_undo.setEnabled(False)
 
         self.action_open = self.addAction(self.loc.get("btn_open"))
         self.action_open.triggered.connect(self.open_clicked.emit)
@@ -94,6 +99,7 @@ class ActionToolBar(QToolBar):
     def retranslate_ui(self):
         self.action_reload.setText(self.loc.get("btn_reload"))
         self.action_reload.setToolTip(self.loc.get("tooltip_reload"))
+        self.action_undo.setText(self.loc.get("btn_history"))
         self.action_open.setText(self.loc.get("btn_open"))
         self.action_delete.setText(self.loc.get("btn_header_delete"))
         self.action_flat_folder.setText("Flat Folder")

@@ -5,6 +5,7 @@ Módulo de Localización: gestiona las cadenas de la aplicación en varios idiom
 
 import json
 import logging
+import weakref
 import config
 from pathlib import Path
 from typing import Dict
@@ -55,9 +56,12 @@ STRINGS = {
         "decision_manager_disabled": "Desactivada",
         "decision_manager_handler_keep": "Conservar en conflictos",
         "decision_manager_icon": "Icono",
+        "decision_manager_background_color": "Color de fondo de subcarpetas",
+        "decision_manager_choose_color": "Elegir color",
+        "decision_manager_clear_color": "Restablecer",
         "decision_manager_no_icon": "Sin icono",
         "decision_manager_missing_icon": "no encontrado",
-        "decision_manager_keep_handler_note": "Keep conserva su comportamiento especial; solo se pueden modificar su nombre y su icono.",
+        "decision_manager_keep_handler_note": "Keep conserva su comportamiento especial; solo se pueden modificar su nombre, icono y color.",
         "decision_manager_linear_handler_note": "La documentación lineal conserva su manejador y requiere año. Puedes modificar su ruta base.",
         "decision_manager_tab_general": "General",
         "decision_manager_tab_destination": "Destino",
@@ -86,6 +90,8 @@ STRINGS = {
         "decision_manager_second_line": "Segunda línea",
         "decision_manager_second_none": "Ninguno",
         "decision_manager_second_character": "Metadatos de personaje",
+        "decision_manager_show_character_icons": "Mostrar iconos de personajes",
+        "decision_manager_use_primary_character_icons": "Usar iconos de la clasificación principal de personajes",
         "decision_manager_second_last_file": "Último archivo",
         "decision_manager_second_overworld": "Metadatos de Overworld",
         "decision_manager_allow_create": "Permitir crear subcarpetas",
@@ -117,6 +123,17 @@ STRINGS = {
         "decision_manager_config_unreadable": "No se guardaron los cambios porque no se pudo leer la configuración original. El archivo se conservó sin modificaciones. Detalle: {error}",
         "decision_manager_save_failed": "No se pudo guardar classifications.json. La configuración activa se restauró. Detalle: {error}",
         "decision_manager_saved_status": "Clasificaciones actualizadas.",
+        "settings_title": "Ajustes - CatchEtude",
+        "settings_language": "Idioma:",
+        "settings_undo_group": "Confirmación al deshacer",
+        "settings_confirm_undo": "Pedir confirmación antes de deshacer una acción",
+        "settings_save_button": "Guardar",
+        "settings_discard_button": "Descartar",
+        "undo_confirm_title": "Confirmar acción de deshacer",
+        "undo_confirm_message": "Vas a deshacer esta acción:",
+        "undo_confirm_undo": "Deshacer",
+        "undo_confirm_cancel": "Cancelar",
+        "tooltip_blur_level": "Intensidad del desenfoque (1-255)",
         "settings_schedule_group": "Programación de pendientes",
         "settings_schedule_enabled": "Programar pendientes",
         "settings_schedule_time": "Hora programada:",
@@ -151,6 +168,7 @@ STRINGS = {
         "type_7": "Documentacion",
         "type_8": "Overworld",
         "menu_open_folder": "Abrir carpeta",
+        "menu_open_character_icon": "Abrir icono de esta carpeta",
         "menu_move_all_in_folder": "Mover todos los archivos en esta carpeta",
         "menu_move_and_open_file": "Mover aqui y abrir el archivo",
         "menu_move_and_open_folder": "Mover aqui y abrir esta carpeta",
@@ -290,9 +308,12 @@ STRINGS = {
         "decision_manager_disabled": "Disabled",
         "decision_manager_handler_keep": "Keep in conflicts",
         "decision_manager_icon": "Icon",
+        "decision_manager_background_color": "Subfolder background color",
+        "decision_manager_choose_color": "Choose color",
+        "decision_manager_clear_color": "Reset",
         "decision_manager_no_icon": "No icon",
         "decision_manager_missing_icon": "missing",
-        "decision_manager_keep_handler_note": "Keep retains its special behavior; only its name and icon can be changed.",
+        "decision_manager_keep_handler_note": "Keep retains its special behavior; only its name, icon, and color can be changed.",
         "decision_manager_linear_handler_note": "Linear documentation keeps its handler and requires a year. Its base path can be edited.",
         "decision_manager_tab_general": "General",
         "decision_manager_tab_destination": "Destination",
@@ -321,6 +342,8 @@ STRINGS = {
         "decision_manager_second_line": "Second line",
         "decision_manager_second_none": "None",
         "decision_manager_second_character": "Character metadata",
+        "decision_manager_show_character_icons": "Show character icons",
+        "decision_manager_use_primary_character_icons": "Use icons from the main character classification",
         "decision_manager_second_last_file": "Last file",
         "decision_manager_second_overworld": "Overworld metadata",
         "decision_manager_allow_create": "Allow creating subfolders",
@@ -352,6 +375,17 @@ STRINGS = {
         "decision_manager_config_unreadable": "Changes were not saved because the original configuration could not be read. The file was preserved unchanged. Details: {error}",
         "decision_manager_save_failed": "Could not save classifications.json. The active configuration was restored. Details: {error}",
         "decision_manager_saved_status": "Classifications updated.",
+        "settings_title": "Settings - CatchEtude",
+        "settings_language": "Language:",
+        "settings_undo_group": "Undo confirmation",
+        "settings_confirm_undo": "Ask for confirmation before undoing an action",
+        "settings_save_button": "Save",
+        "settings_discard_button": "Discard",
+        "undo_confirm_title": "Confirm undo",
+        "undo_confirm_message": "You are about to undo this action:",
+        "undo_confirm_undo": "Undo",
+        "undo_confirm_cancel": "Cancel",
+        "tooltip_blur_level": "Blur intensity (1-255)",
         "settings_schedule_group": "Pending schedule",
         "settings_schedule_enabled": "Schedule pendings",
         "settings_schedule_time": "Scheduled time:",
@@ -386,6 +420,7 @@ STRINGS = {
         "type_7": "Linear Docs",
         "type_8": "Overworld",
         "menu_open_folder": "Open folder",
+        "menu_open_character_icon": "Open Icon of this folder",
         "menu_move_all_in_folder": "Move all files in this folder",
         "menu_move_and_open_file": "Move here and open file",
         "menu_move_and_open_folder": "Move here and open folder",
@@ -483,33 +518,56 @@ STRINGS = {
 
 class LocalizationManager:
     """
-    Manages the current language and provides translated strings.
-    Gestiona el idioma actual y proporciona cadenas traducidas.
+    Manages the current language and keeps every UI component in this process
+    synchronized when the language changes.
     """
+    _instances = weakref.WeakSet()
+
     def __init__(self):
         self.lang_path = config.LANG_PATH
         self.lang = self._load_lang()
-        
+        self._instances.add(self)
+        if not self.lang_path.exists():
+            self._save_lang()
+
     def _load_lang(self) -> str:
         if self.lang_path.exists():
             try:
-                with open(self.lang_path, 'r', encoding='utf-8') as f:
-                    config = json.load(f)
-                    return config.get("lang", "es")
+                with open(self.lang_path, "r", encoding="utf-8") as stream:
+                    data = json.load(stream)
+                language = data.get("lang", "es") if isinstance(data, dict) else "es"
+                return language if language in STRINGS else "es"
             except Exception:
                 logging.exception("Error loading language config")
         return "es"
 
     def _save_lang(self):
         try:
-            with open(self.lang_path, 'w', encoding='utf-8') as f:
-                json.dump({"lang": self.lang}, f, indent=4)
+            self.lang_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.lang_path, "w", encoding="utf-8") as stream:
+                json.dump({"lang": self.lang}, stream, indent=4)
         except Exception:
             logging.exception("Error saving language config")
 
+    def set_lang(self, language: str, *, persist: bool = True) -> bool:
+        if language not in STRINGS:
+            return False
+        for instance in tuple(self._instances):
+            instance.lang = language
+        self.lang = language
+        if persist:
+            self._save_lang()
+        return True
+
+    def reload_lang(self) -> str:
+        language = self._load_lang()
+        for instance in tuple(self._instances):
+            instance.lang = language
+        self.lang = language
+        return language
+
     def toggle_lang(self):
-        self.lang = "en" if self.lang == "es" else "es"
-        self._save_lang()
+        self.set_lang("en" if self.lang == "es" else "es")
 
     def get(self, key: str) -> str:
         return STRINGS.get(self.lang, STRINGS["es"]).get(key, key)

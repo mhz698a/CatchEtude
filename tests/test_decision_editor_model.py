@@ -104,6 +104,58 @@ class TestDecisionEditorModel(unittest.TestCase):
         self.assertEqual(episode["behaviour_second_line"], "last_file")
         validate_decision_configuration(episode)
 
+    def test_character_icon_visibility_is_enabled_by_default_and_editable(self):
+        decision = self.model.get_decision(2)
+        self.assertTrue(decision["show_character_icons"])
+
+        self.model.update_fields(2, {"show_character_icons": False})
+        updated = self.model.get_decision(2)
+        self.assertFalse(updated["show_character_icons"])
+        validate_decision_configuration(updated)
+        ClassificationRegistry.validate_decisions(self.model.snapshot())
+
+    def test_character_icon_visibility_must_be_boolean(self):
+        decision = copy.deepcopy(self.model.get_decision(2))
+        decision["show_character_icons"] = "false"
+        with self.assertRaisesRegex(ValueError, "show_character_icons"):
+            validate_decision_configuration(decision)
+
+    def test_primary_character_icon_source_is_editable_and_boolean(self):
+        dependent = copy.deepcopy(self.model.get_decision(2))
+        dependent.update({"id": 9, "name": "Dependent characters", "order": 9})
+        self.model._decisions.append(dependent)
+
+        self.model.update_fields(9, {"use_primary_character_icons": True})
+        updated = self.model.get_decision(9)
+        self.assertTrue(updated["use_primary_character_icons"])
+        validate_decision_configuration(updated)
+        ClassificationRegistry.validate_decisions(self.model.snapshot())
+
+        invalid = copy.deepcopy(updated)
+        invalid["use_primary_character_icons"] = "yes"
+        with self.assertRaisesRegex(ValueError, "use_primary_character_icons"):
+            validate_decision_configuration(invalid)
+        invalid_decisions = self.model.snapshot()
+        invalid_decisions[-1] = invalid
+        with self.assertRaisesRegex(ValueError, "use_primary_character_icons"):
+            ClassificationRegistry.validate_decisions(invalid_decisions)
+
+    def test_background_color_is_editable_and_validated(self):
+        self.model.update_fields(2, {"background_color": "#336699"})
+        character_decision = self.model.get_decision(2)
+        self.assertEqual(character_decision["background_color"], "#336699")
+        validate_decision_configuration(character_decision)
+        ClassificationRegistry.validate_decisions(self.model.snapshot())
+
+        with self.assertRaisesRegex(ValueError, "background color"):
+            self.model.update_fields(2, {"background_color": "not-a-color"})
+            validate_decision_configuration(self.model.get_decision(2))
+
+    def test_background_color_can_be_cleared(self):
+        self.model.update_fields(2, {"background_color": "#336699"})
+        self.model.update_fields(2, {"background_color": None})
+        self.assertNotIn("background_color", self.model.get_decision(2))
+
     def test_update_fields_can_clear_optional_folder_rules(self):
         self.model.update_fields(3, {
             "folder_contains": None,
@@ -248,6 +300,53 @@ class TestClassificationRegistryPersistence(unittest.TestCase):
         self.assertTrue(self.registry.save_config())
         reloaded = ClassificationRegistry(self.config_path)
         self.assertFalse(reloaded.get_decision(1)["enabled"])
+
+    def test_schema_two_classifications_migrate_with_default_background_color(self):
+        legacy_decisions = copy.deepcopy(DEFAULT_DECISIONS)
+        for decision in legacy_decisions:
+            decision.pop("background_color", None)
+            decision.pop("show_character_icons", None)
+            decision.pop("use_primary_character_icons", None)
+        legacy_decisions.append({
+            "id": 9,
+            "name": "Custom Characters",
+            "order": 9,
+            "enabled": True,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_source": "filesystem",
+            "requires_internal": True,
+            "allow_create": True,
+            "allow_rename": True,
+            "allow_delete": True,
+            "behaviour_second_line": "character_metadata",
+        })
+        self.config_path.write_text(
+            json.dumps({"schema_version": 4, "decisions": legacy_decisions}),
+            encoding="utf-8",
+        )
+
+        migrated = ClassificationRegistry(self.config_path)
+
+        self.assertEqual(migrated.SCHEMA_VERSION, 5)
+        self.assertEqual(migrated.get_decision(2)["background_color"], "")
+        self.assertTrue(migrated.get_decision(2)["show_character_icons"])
+        self.assertTrue(migrated.get_decision(9)["show_character_icons"])
+        self.assertFalse(migrated.get_decision(2)["use_primary_character_icons"])
+        self.assertFalse(migrated.get_decision(9)["use_primary_character_icons"])
+        stored = json.loads(self.config_path.read_text(encoding="utf-8"))
+        self.assertEqual(stored["schema_version"], 5)
+        self.assertEqual(
+            next(item for item in stored["decisions"] if item["id"] == 2)["background_color"],
+            "",
+        )
+
+    def test_invalid_background_color_is_rejected_by_registry(self):
+        decisions = copy.deepcopy(self.registry.decisions)
+        decisions[1]["background_color"] = "blue"
+        with self.assertRaisesRegex(ValueError, "background_color"):
+            ClassificationRegistry.validate_decisions(decisions)
 
     def test_corrupt_file_is_reported_and_preserved_on_load(self):
         self.config_path.write_text("{broken", encoding="utf-8")

@@ -14,6 +14,9 @@ from typing import Any
 from character_metadata import is_character_folder_name
 
 
+PRIMARY_CHARACTER_DECISION_ID = 2
+
+
 @dataclass
 class CharacterFolderSyncReport:
     """Outcome of one multi-classification folder synchronization."""

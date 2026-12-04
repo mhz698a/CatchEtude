@@ -10,6 +10,7 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 import config
 from classification_registry import ClassificationRegistry
 from decision_dispatcher import DecisionDispatcher
+from character_folder_sync import PRIMARY_CHARACTER_DECISION_ID
 from decision_editor_model import (
     DecisionEditorModel,
     validate_decision_configuration,
@@ -145,16 +146,35 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         self.name_edit.setMaxLength(120)
         self.icon_combo = QtWidgets.QComboBox()
         self._populate_icon_combo()
+        self._background_color: str | None = None
+        self.background_color_button = QtWidgets.QPushButton()
+        self.background_color_button.clicked.connect(self._choose_background_color)
+        self.background_color_clear_button = QtWidgets.QPushButton(
+            self.loc.get("decision_manager_clear_color")
+        )
+        self.background_color_clear_button.clicked.connect(
+            self._clear_background_color
+        )
+        color_controls = QtWidgets.QWidget()
+        color_row = QtWidgets.QHBoxLayout(color_controls)
+        color_row.setContentsMargins(0, 0, 0, 0)
+        color_row.setSpacing(6)
+        color_row.addWidget(self.background_color_button, 1)
+        color_row.addWidget(self.background_color_clear_button)
         self.handler_value = QtWidgets.QLabel("—")
         self.handler_note = QtWidgets.QLabel()
         self.handler_note.setWordWrap(True)
         form.addRow(self.loc.get("decision_manager_name"), self.name_edit)
         form.addRow(self.loc.get("decision_manager_icon"), self.icon_combo)
+        form.addRow(
+            self.loc.get("decision_manager_background_color"), color_controls
+        )
         form.addRow(self.loc.get("decision_manager_handler"), self.handler_value)
         form.addRow("", self.handler_note)
         self.editor_tabs.addTab(tab, self.loc.get("decision_manager_tab_general"))
         self.name_edit.textChanged.connect(self._on_form_changed)
         self.icon_combo.currentIndexChanged.connect(self._on_form_changed)
+        self._refresh_background_color_controls()
 
     def _populate_icon_combo(self) -> None:
         self.icon_combo.clear()
@@ -165,6 +185,48 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         for asset in sorted(assets_dir.iterdir(), key=lambda path: path.name.casefold()):
             if asset.is_file() and asset.suffix.lower() in {".png", ".ico"}:
                 self.icon_combo.addItem(QtGui.QIcon(str(asset)), asset.stem, asset.name)
+
+    def _refresh_background_color_controls(self) -> None:
+        color_text = self._background_color or ""
+        if color_text:
+            color = QtGui.QColor(color_text)
+            foreground = "#000000" if color.lightness() >= 128 else "#FFFFFF"
+            self.background_color_button.setText(color_text.upper())
+            self.background_color_button.setStyleSheet(
+                "QPushButton {"
+                f"background-color: {color.name()}; color: {foreground};"
+                "border: 1px solid palette(mid); padding: 5px 12px;}"
+            )
+        else:
+            self.background_color_button.setText(
+                self.loc.get("decision_manager_choose_color")
+            )
+            self.background_color_button.setStyleSheet("")
+        self.background_color_clear_button.setEnabled(bool(color_text))
+
+    def _choose_background_color(self) -> None:
+        initial = (
+            QtGui.QColor(self._background_color)
+            if self._background_color
+            else self.palette().color(QtGui.QPalette.ColorRole.Base)
+        )
+        selected = QtWidgets.QColorDialog.getColor(
+            initial,
+            self,
+            self.loc.get("decision_manager_background_color"),
+        )
+        if not selected.isValid():
+            return
+        self._background_color = selected.name(QtGui.QColor.NameFormat.HexRgb).upper()
+        self._refresh_background_color_controls()
+        self._on_form_changed()
+
+    def _clear_background_color(self) -> None:
+        if self._background_color is None:
+            return
+        self._background_color = None
+        self._refresh_background_color_controls()
+        self._on_form_changed()
 
     def _add_variable_menu(
         self,
@@ -324,6 +386,14 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         self.allow_delete_cb = QtWidgets.QCheckBox(
             self.loc.get("decision_manager_allow_delete")
         )
+        self.show_character_icons_cb = QtWidgets.QCheckBox(
+            self.loc.get("decision_manager_show_character_icons")
+        )
+        self.show_character_icons_cb.setChecked(True)
+        self.use_primary_character_icons_cb = QtWidgets.QCheckBox(
+            self.loc.get("decision_manager_use_primary_character_icons")
+        )
+        self.use_primary_character_icons_cb.setChecked(False)
         self.behavior_note = QtWidgets.QLabel(
             self.loc.get("decision_manager_behavior_note")
         )
@@ -333,13 +403,23 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         form.addRow("", self.allow_create_cb)
         form.addRow("", self.allow_rename_cb)
         form.addRow("", self.allow_delete_cb)
+        form.addRow("", self.show_character_icons_cb)
+        form.addRow("", self.use_primary_character_icons_cb)
         form.addRow("", self.behavior_note)
         self.editor_tabs.addTab(tab, self.loc.get("decision_manager_tab_behavior"))
 
-        self.second_line_combo.currentIndexChanged.connect(self._on_form_changed)
+        self.second_line_combo.currentIndexChanged.connect(self._on_second_line_changed)
         self.allow_create_cb.toggled.connect(self._on_form_changed)
         self.allow_rename_cb.toggled.connect(self._on_form_changed)
         self.allow_delete_cb.toggled.connect(self._on_form_changed)
+        self.show_character_icons_cb.toggled.connect(self._on_form_changed)
+        self.use_primary_character_icons_cb.toggled.connect(self._on_form_changed)
+
+    def _on_second_line_changed(self, *args) -> None:
+        self._on_form_changed()
+        self._update_editor_capabilities(
+            self.model.get_decision(self._current_editor_id)
+        )
 
     def _decision_name(self, decision: dict[str, Any]) -> str:
         return self.registry.get_decision_name(
@@ -470,12 +550,18 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         self._current_editor_id = decision.get("id") if decision else None
         if decision is None:
             self.name_edit.clear()
+            self._background_color = None
+            self._refresh_background_color_controls()
+            self.show_character_icons_cb.setChecked(True)
+            self.use_primary_character_icons_cb.setChecked(False)
             self.handler_value.setText("—")
             self._update_editor_capabilities(None)
             self._loading_editor = False
             return
 
         self.name_edit.setText(self._decision_name(decision))
+        self._background_color = str(decision.get("background_color") or "").strip() or None
+        self._refresh_background_color_controls()
         icon_name = str(decision.get("icon") or "")
         icon_index = self.icon_combo.findData(icon_name)
         if icon_index < 0 and icon_name:
@@ -506,6 +592,12 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         self.allow_create_cb.setChecked(bool(decision.get("allow_create", False)))
         self.allow_rename_cb.setChecked(bool(decision.get("allow_rename", False)))
         self.allow_delete_cb.setChecked(bool(decision.get("allow_delete", False)))
+        self.show_character_icons_cb.setChecked(
+            bool(decision.get("show_character_icons", True))
+        )
+        self.use_primary_character_icons_cb.setChecked(
+            bool(decision.get("use_primary_character_icons", False))
+        )
         self._refresh_details()
         self._update_editor_capabilities(decision)
         self.preview_label.setText(self.loc.get("decision_manager_preview_hint"))
@@ -529,6 +621,10 @@ class DecisionManagerDialog(QtWidgets.QDialog):
 
         self.name_edit.setEnabled(decision is not None)
         self.icon_combo.setEnabled(decision is not None)
+        self.background_color_button.setEnabled(decision is not None)
+        self.background_color_clear_button.setEnabled(
+            decision is not None and bool(self._background_color)
+        )
         self.year_mode_combo.setEnabled(is_folder)
         self.base_path_edit.setEnabled(is_folder or is_linear)
         self.folder_source_combo.setEnabled(is_folder)
@@ -543,6 +639,30 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             self.allow_create_cb, self.allow_rename_cb, self.allow_delete_cb
         ):
             checkbox.setEnabled(source_is_filesystem)
+        character_metadata = (
+            source_is_filesystem
+            and self.second_line_combo.currentData() == "character_metadata"
+        )
+        self.show_character_icons_cb.setVisible(character_metadata)
+        self.show_character_icons_cb.setEnabled(character_metadata)
+
+        primary_decision = self.model.get_decision(
+            PRIMARY_CHARACTER_DECISION_ID
+        )
+        primary_available = bool(
+            primary_decision
+            and primary_decision.get("behaviour_second_line") == "character_metadata"
+            and primary_decision.get("handler") == "move_to_subfolder"
+            and primary_decision.get("folder_source") == "filesystem"
+        )
+        can_use_primary_icons = (
+            character_metadata
+            and decision is not None
+            and decision.get("id") != PRIMARY_CHARACTER_DECISION_ID
+            and primary_available
+        )
+        self.use_primary_character_icons_cb.setVisible(can_use_primary_icons)
+        self.use_primary_character_icons_cb.setEnabled(can_use_primary_icons)
         self.preview_button.setEnabled(is_folder or is_linear)
         self.preview_year.setEnabled(is_folder or is_linear)
 
@@ -589,6 +709,9 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         icon = self.icon_combo.currentData() or None
         if icon != (decision.get("icon") or None):
             fields["icon"] = icon
+        background_color = self._background_color or None
+        if background_color != decision.get("background_color"):
+            fields["background_color"] = background_color
         if handler == "keep":
             return fields
 
@@ -610,9 +733,22 @@ class DecisionManagerDialog(QtWidgets.QDialog):
                 self.folder_fallback_edit.text().strip() or None
                 if source == "filesystem" else None
             )
-            fields["behaviour_second_line"] = (
+            secondary_behavior = (
                 self.second_line_combo.currentData()
                 if source == "filesystem" else None
+            )
+            fields["behaviour_second_line"] = secondary_behavior
+            fields["show_character_icons"] = (
+                self.show_character_icons_cb.isChecked()
+                if secondary_behavior == "character_metadata" else None
+            )
+            fields["use_primary_character_icons"] = (
+                self.use_primary_character_icons_cb.isChecked()
+                if (
+                    secondary_behavior == "character_metadata"
+                    and decision.get("id") != PRIMARY_CHARACTER_DECISION_ID
+                )
+                else None
             )
             fields["allow_create"] = (
                 self.allow_create_cb.isChecked() if source == "filesystem" else False
@@ -780,7 +916,12 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             return
         candidate = copy.deepcopy(decision)
         try:
-            candidate.update(self._collect_editor_fields(candidate))
+            edited_fields = self._collect_editor_fields(candidate)
+            for key, value in edited_fields.items():
+                if value is None or value == "":
+                    candidate.pop(key, None)
+                else:
+                    candidate[key] = value
             validate_decision_configuration(candidate)
             if any(
                 token in str(candidate.get(key) or "")

@@ -5,7 +5,7 @@ import ctypes
 from PyQt6.QtWidgets import (
     QApplication, QDialog, QVBoxLayout, QHBoxLayout,
     QLabel, QLineEdit, QPushButton, QFormLayout, QScrollArea, QWidget,
-    QGroupBox, QCheckBox, QTimeEdit, QMessageBox
+    QGroupBox, QCheckBox, QTimeEdit, QMessageBox, QComboBox
 )
 from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import Qt, QTime
@@ -23,6 +23,8 @@ class SettingsDialog(QDialog):
         self.app_config = self._load_app_config()
         self.loc = LocalizationManager()
         self.inputs = {}
+        self.language_combo = None
+        self._language_label = None
 
         self.init_ui()
         
@@ -43,7 +45,15 @@ class SettingsDialog(QDialog):
         scroll.setWidgetResizable(True)
         scroll_content = QWidget()
         form_layout = QFormLayout(scroll_content)
-        
+
+        self._language_label = QLabel(self.loc.get("settings_language"))
+        self.language_combo = QComboBox()
+        self.language_combo.addItem("Español", "es")
+        self.language_combo.addItem("English", "en")
+        current_index = self.language_combo.findData(self.loc.current_lang())
+        self.language_combo.setCurrentIndex(max(0, current_index))
+        form_layout.addRow(self._language_label, self.language_combo)
+
         for key in config.DEFAULT_SETTINGS.keys():
             value = self.settings.get(key, config.DEFAULT_SETTINGS[key])
             line_edit = QLineEdit(str(value))
@@ -60,7 +70,19 @@ class SettingsDialog(QDialog):
         scroll.setWidget(scroll_content)
         layout.addWidget(scroll)
 
+        self.confirm_undo_group = QGroupBox(self.loc.get("settings_undo_group"))
+        confirm_undo_layout = QVBoxLayout(self.confirm_undo_group)
+        self.confirm_undo_checkbox = QCheckBox(
+            self.loc.get("settings_confirm_undo")
+        )
+        self.confirm_undo_checkbox.setChecked(
+            bool(self.app_config.get("confirm_undo", True))
+        )
+        confirm_undo_layout.addWidget(self.confirm_undo_checkbox)
+        layout.addWidget(self.confirm_undo_group)
+
         schedule_group = QGroupBox(self.loc.get("settings_schedule_group"))
+        self.schedule_group = schedule_group
         schedule_layout = QFormLayout(schedule_group)
 
         self.schedule_pendings_checkbox = QCheckBox(
@@ -86,23 +108,47 @@ class SettingsDialog(QDialog):
         )
 
         schedule_layout.addRow(self.schedule_pendings_checkbox)
+        self.schedule_time_label = QLabel(self.loc.get("settings_schedule_time"))
         schedule_layout.addRow(
-            QLabel(self.loc.get("settings_schedule_time")),
+            self.schedule_time_label,
             self.schedule_pendings_time,
         )
         layout.addWidget(schedule_group)
 
         buttons_layout = QHBoxLayout()
-        btn_save = QPushButton("Guardar")
-        btn_save.clicked.connect(self.save)
-        btn_discard = QPushButton("Descartar")
-        btn_discard.clicked.connect(self.reject)
-        
+        self.btn_save = QPushButton(self.loc.get("settings_save_button"))
+        self.btn_save.clicked.connect(self.save)
+        self.btn_discard = QPushButton(self.loc.get("settings_discard_button"))
+        self.btn_discard.clicked.connect(self.reject)
+
         buttons_layout.addStretch()
-        buttons_layout.addWidget(btn_save)
-        buttons_layout.addWidget(btn_discard)
+        buttons_layout.addWidget(self.btn_save)
+        buttons_layout.addWidget(self.btn_discard)
         layout.addLayout(buttons_layout)
+
+        self.language_combo.currentIndexChanged.connect(
+            self._on_language_preview_changed
+        )
+        self._retranslate_ui()
         
+    def _on_language_preview_changed(self, _index: int) -> None:
+        language = self.language_combo.currentData()
+        self.loc.set_lang(str(language or "es"), persist=False)
+        self._retranslate_ui()
+
+    def _retranslate_ui(self) -> None:
+        self.setWindowTitle(self.loc.get("settings_title"))
+        self._language_label.setText(self.loc.get("settings_language"))
+        self.confirm_undo_group.setTitle(self.loc.get("settings_undo_group"))
+        self.confirm_undo_checkbox.setText(self.loc.get("settings_confirm_undo"))
+        self.schedule_group.setTitle(self.loc.get("settings_schedule_group"))
+        self.schedule_pendings_checkbox.setText(
+            self.loc.get("settings_schedule_enabled")
+        )
+        self.schedule_time_label.setText(self.loc.get("settings_schedule_time"))
+        self.btn_save.setText(self.loc.get("settings_save_button"))
+        self.btn_discard.setText(self.loc.get("settings_discard_button"))
+
     def save(self):
         new_settings = {}
         for key, line_edit in self.inputs.items():
@@ -128,9 +174,16 @@ class SettingsDialog(QDialog):
             app_config["auto_run_pendings_time"] = (
                 self.schedule_pendings_time.time().toString("HH:mm")
             )
+            app_config["confirm_undo"] = (
+                self.confirm_undo_checkbox.isChecked()
+            )
             config.CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
             with config.CONFIG_PATH.open("w", encoding="utf-8") as stream:
                 json.dump(app_config, stream, indent=4, ensure_ascii=False)
+
+            selected_language = str(self.language_combo.currentData() or "es")
+            if not self.loc.set_lang(selected_language, persist=True):
+                raise ValueError("Unsupported language selection")
         except Exception:
             logging.exception("Failed to save CatchEtude settings")
             QMessageBox.critical(
