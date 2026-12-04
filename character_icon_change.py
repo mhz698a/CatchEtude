@@ -9,7 +9,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, pyqtSignal, QSize, Qt
+from PyQt6.QtCore import QThread, pyqtSignal, QSize, Qt, QFile, QIODevice
 from PyQt6.QtGui import QImageReader
 
 from character_icon_mgr import resolve_character_credential_path
@@ -212,17 +212,37 @@ class CharacterIconMoveWorker(QThread):
                     "para poder respaldarse en Structure."
                 )
             if self.require_valid_image:
-                reader = QImageReader(str(source))
-                reader.setAutoTransform(True)
-                image_size = reader.size()
-                if image_size.isValid():
-                    reader.setScaledSize(
-                        image_size.scaled(
-                            QSize(32, 32),
-                            Qt.AspectRatioMode.KeepAspectRatio,
-                        )
+                image_file = QFile(str(source))
+                if not image_file.open(QIODevice.OpenModeFlag.ReadOnly):
+                    raise ValueError(
+                        "No se pudo abrir la imagen activa para validarla: "
+                        f"{image_file.errorString()}"
                     )
-                if reader.read().isNull():
+
+                reader = None
+                decoded_image = None
+                try:
+                    reader = QImageReader(image_file)
+                    reader.setAutoTransform(True)
+                    image_size = reader.size()
+                    if image_size.isValid():
+                        reader.setScaledSize(
+                            image_size.scaled(
+                                QSize(32, 32),
+                                Qt.AspectRatioMode.KeepAspectRatio,
+                            )
+                        )
+                    decoded_image = reader.read()
+                finally:
+                    # QImageReader can retain its QIODevice after read().
+                    # Detach it and close QFile before attempting to rename
+                    # the same file on Windows, otherwise the worker locks
+                    # its own source and shutil.move raises WinError 32.
+                    if reader is not None:
+                        reader.setDevice(None)
+                    image_file.close()
+
+                if decoded_image is None or decoded_image.isNull():
                     raise ValueError(
                         "El archivo activo tiene una extensión de imagen, "
                         "pero su contenido no es una imagen válida."
