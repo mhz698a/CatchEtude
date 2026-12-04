@@ -916,6 +916,11 @@ class MainWindow(QWidget):
                     "Imagen interna asignada sin mover el archivo. "
                     "El cambio quedó registrado para deshacerlo."
                 )
+            if result.get("active_queue_move"):
+                status = (
+                    "La imagen activa se movió a la carpeta y quedó asignada "
+                    "como icono. Se retiró de la cola y el cambio puede deshacerse."
+                )
             self.show_status(status, 7000)
         except Exception as error:
             logging.exception("Could not finalize the character icon change")
@@ -925,6 +930,16 @@ class MainWindow(QWidget):
                 "La imagen se movió, pero no se pudo registrar la actualización "
                 f"completa:\n{error}",
             )
+        finally:
+            if result.get("active_queue_move"):
+                try:
+                    self.state_manager.complete_background_move(
+                        Path(result["source"])
+                    )
+                except Exception:
+                    logging.exception(
+                        "Could not complete active-file bookkeeping after icon assignment"
+                    )
 
     @QtCore.pyqtSlot(str, int)
     def _capture_character_icon_undo_entry(

@@ -1,10 +1,14 @@
 import json
 import shutil
 from pathlib import Path
+from types import SimpleNamespace
+
+from PyQt6.QtGui import QImage, QColor
 
 from character_icon_change import (
     CharacterIconMoveWorker,
     CharacterIconPathUndoWorker,
+    get_active_image_path,
     restore_character_icon_path,
 )
 
@@ -170,3 +174,88 @@ def test_internal_character_image_is_assigned_without_moving_or_renaming(tmp_pat
     assert restored["character_data"]["icon_path"] == old_icon.name
     assert selected.exists()
     assert selected.read_bytes() == b"selected-image"
+
+
+
+def test_active_image_path_requires_user_deciding_and_supported_file(tmp_path):
+    image_path = tmp_path / "active.png"
+    image = QImage(24, 24, QImage.Format.Format_ARGB32)
+    image.fill(QColor("blue"))
+    assert image.save(str(image_path))
+
+    state_manager = SimpleNamespace(
+        current_state=lambda: SimpleNamespace(name="USER_DECIDING")
+    )
+    main_window = SimpleNamespace(
+        filepath=image_path,
+        state_manager=state_manager,
+    )
+
+    assert get_active_image_path(main_window) == image_path
+
+    state_manager.current_state = lambda: SimpleNamespace(name="IDLE")
+    assert get_active_image_path(main_window) is None
+
+    state_manager.current_state = lambda: SimpleNamespace(name="USER_DECIDING")
+    non_image = tmp_path / "active.mp4"
+    non_image.write_bytes(b"video")
+    main_window.filepath = non_image
+    assert get_active_image_path(main_window) is None
+
+
+def test_active_image_move_validates_real_image_content_and_updates_icon(tmp_path):
+    folder, credential, old_icon = _make_character_folder(tmp_path)
+    source = tmp_path / "active.png"
+    image = QImage(48, 32, QImage.Format.Format_ARGB32)
+    image.fill(QColor("green"))
+    assert image.save(str(source))
+
+    worker = CharacterIconMoveWorker(
+        source,
+        folder,
+        2,
+        tmp_path / "2025",
+        require_valid_image=True,
+    )
+    results = []
+    errors = []
+    worker.completed.connect(results.append)
+    worker.failed.connect(errors.append)
+
+    worker.run()
+
+    assert not errors
+    assert len(results) == 1
+    destination = Path(results[0]["destination"])
+    assert destination.parent == folder
+    assert destination.is_file()
+    assert not source.exists()
+    payload = json.loads(credential.read_text(encoding="utf-8"))
+    assert payload["character_data"]["icon_path"] == destination.name
+    assert results[0]["file_moved"] is True
+    assert old_icon.exists()
+
+
+def test_active_image_move_rejects_fake_image_extension_without_moving_source(tmp_path):
+    folder, credential, old_icon = _make_character_folder(tmp_path)
+    source = tmp_path / "not-really-an-image.png"
+    source.write_bytes(b"this is not an image")
+
+    worker = CharacterIconMoveWorker(
+        source,
+        folder,
+        2,
+        tmp_path / "2025",
+        require_valid_image=True,
+    )
+    errors = []
+    worker.failed.connect(errors.append)
+
+    worker.run()
+
+    assert errors
+    assert "no es una imagen válida" in errors[0]
+    assert source.exists()
+    assert not (folder / source.name).exists()
+    payload = json.loads(credential.read_text(encoding="utf-8"))
+    assert payload["character_data"]["icon_path"] == old_icon.name

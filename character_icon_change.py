@@ -8,13 +8,38 @@ import stat
 import tempfile
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QThread, pyqtSignal, QSize, Qt
+from PyQt6.QtGui import QImageReader
 
 from character_icon_mgr import resolve_character_credential_path
 
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 MAX_ICON_BYTES = 25 * 1024 * 1024
+
+
+def get_active_image_path(main_window) -> Path | None:
+    """Return the active queue file only while CatchEtude is awaiting a decision."""
+    state_manager = getattr(main_window, "state_manager", None)
+    if state_manager is None:
+        return None
+    try:
+        state = state_manager.current_state()
+    except Exception:
+        return None
+    if getattr(state, "name", "") != "USER_DECIDING":
+        return None
+
+    raw_path = getattr(main_window, "filepath", None)
+    if not raw_path:
+        return None
+    try:
+        path = Path(raw_path).expanduser()
+        if path.suffix.lower() not in IMAGE_EXTENSIONS or not path.is_file():
+            return None
+    except (OSError, TypeError, ValueError):
+        return None
+    return path
 
 
 def _is_plain_file(path: Path) -> bool:
@@ -79,12 +104,14 @@ class CharacterIconMoveWorker(QThread):
         decision_id: int,
         display_base: str | Path,
         parent=None,
+        require_valid_image: bool = False,
     ):
         super().__init__(parent)
         self.source_path = Path(source_path)
         self.character_folder = Path(character_folder)
         self.decision_id = int(decision_id)
         self.display_base = Path(display_base)
+        self.require_valid_image = bool(require_valid_image)
 
     @staticmethod
     def _destination_for(source: Path, folder: Path) -> Path:
@@ -138,6 +165,22 @@ class CharacterIconMoveWorker(QThread):
                     "El icono debe tener contenido y no superar los 25 MiB "
                     "para poder respaldarse en Structure."
                 )
+            if self.require_valid_image:
+                reader = QImageReader(str(source))
+                reader.setAutoTransform(True)
+                image_size = reader.size()
+                if image_size.isValid():
+                    reader.setScaledSize(
+                        image_size.scaled(
+                            QSize(32, 32),
+                            Qt.AspectRatioMode.KeepAspectRatio,
+                        )
+                    )
+                if reader.read().isNull():
+                    raise ValueError(
+                        "El archivo activo tiene una extensión de imagen, "
+                        "pero su contenido no es una imagen válida."
+                    )
 
             try:
                 internal_relative_path = source.relative_to(folder)

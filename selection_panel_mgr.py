@@ -677,16 +677,9 @@ class SelectionPanel(QWidget):
         decision_id: int,
         display_base: Path,
     ) -> None:
-        """Move a selected image into the canonical character folder and update JSON."""
-        from character_icon_change import CharacterIconMoveWorker
+        """Choose an image with the gallery and assign it to the character."""
         from image_picker_dialog import ImageGalleryDialog
 
-        # Do not enumerate the character folder on the GUI thread before
-        # showing the picker. The move worker validates the credential after
-        # the user selects an image.
-        
-        # Start in the selected character's own folder; the gallery worker
-        # enumerates it off the UI thread and does not recurse.
         picker = ImageGalleryDialog(
             self,
             start_directory=character_folder,
@@ -696,7 +689,62 @@ class SelectionPanel(QWidget):
         if picker.selected_path is None:
             return
 
-        source = Path(picker.selected_path).expanduser()
+        self._assign_character_icon_from_path(
+            Path(picker.selected_path).expanduser(),
+            character_folder,
+            folder_name,
+            year,
+            decision_id,
+            display_base,
+            active_queue_move=False,
+        )
+
+    def _use_active_image_as_character_icon(
+        self,
+        character_folder: Path,
+        folder_name: str,
+        year: int | None,
+        decision_id: int,
+        display_base: Path,
+    ) -> None:
+        """Move the active queue image to this character folder and assign it."""
+        from character_icon_change import get_active_image_path
+
+        source = get_active_image_path(self.window())
+        if source is None:
+            self.status_requested.emit(
+                "No hay una imagen activa compatible para asignar como icono."
+            )
+            return
+
+        self._assign_character_icon_from_path(
+            source,
+            character_folder,
+            folder_name,
+            year,
+            decision_id,
+            display_base,
+            active_queue_move=True,
+        )
+
+    def _assign_character_icon_from_path(
+        self,
+        source: Path,
+        character_folder: Path,
+        folder_name: str,
+        year: int | None,
+        decision_id: int,
+        display_base: Path,
+        *,
+        active_queue_move: bool,
+    ) -> None:
+        """Confirm, move and persist a character icon using the shared worker."""
+        from character_icon_change import (
+            CharacterIconMoveWorker,
+            get_active_image_path,
+        )
+
+        source = Path(source).expanduser()
         source_path = os.path.normcase(os.path.abspath(str(source)))
         character_root = os.path.normcase(os.path.abspath(str(character_folder)))
         try:
@@ -706,7 +754,18 @@ class SelectionPanel(QWidget):
             )
         except ValueError:
             source_is_internal = False
-        if source_is_internal:
+
+        if active_queue_move:
+            confirmation_text = (
+                "La imagen activa de CatchEtude se moverá a la carpeta del "
+                "personaje y se asignará como su icono. El archivo se retirará "
+                "de la cola cuando termine correctamente.\n\n"
+                f"Imagen: {source}\nDestino: {character_folder}\n\n"
+                "El movimiento y el cambio de icono quedarán registrados para "
+                "poder deshacerlos."
+            )
+            confirmation_title = "Usar imagen activa como icono"
+        elif source_is_internal:
             confirmation_text = (
                 "La imagen ya está dentro de la carpeta del personaje. "
                 "Se conservará el archivo y solo se actualizará icon_path.\n\n"
@@ -734,29 +793,97 @@ class SelectionPanel(QWidget):
         if reply != QtWidgets.QMessageBox.StandardButton.Yes:
             return
 
+        main_window = self.window()
+        state_mgr = getattr(main_window, "state_manager", None)
+        if active_queue_move:
+            # Revalidate after the confirmation dialog. The active item may
+            # have changed while the user was reading the confirmation.
+            active_now = get_active_image_path(main_window)
+            if active_now is None or active_now != source or state_mgr is None:
+                self.status_requested.emit(
+                    "El archivo activo cambió; no se inició el cambio de icono."
+                )
+                return
+            if not state_mgr.start_background_move(source):
+                self.status_requested.emit(
+                    "No se pudo reservar el archivo activo para moverlo."
+                )
+                return
+
+            # start_background_move releases the queue state. Clear the old
+            # preview before the queue processor can deliver the next item.
+            if getattr(main_window, "filepath", None) == source:
+                main_window.filepath = None
+            action_panel = getattr(main_window, "action_panel", None)
+            if action_panel is not None:
+                action_panel.clear()
+            queue_panel = getattr(main_window, "queue_panel", None)
+            if queue_panel is not None:
+                queue_panel.set_progress(0)
+
         worker = CharacterIconMoveWorker(
             source,
             character_folder,
             decision_id,
             display_base,
             self,
+            require_valid_image=active_queue_move,
         )
         self._character_icon_change_workers.add(worker)
-        worker.completed.connect(self.character_icon_changed.emit)
-        worker.failed.connect(
-            lambda message: self.status_requested.emit(
-                "No se pudo cambiar el icono: " + str(message)
+        if active_queue_move:
+            worker.completed.connect(
+                lambda result: self.character_icon_changed.emit(
+                    {**result, "active_queue_move": True}
+                )
             )
+        else:
+            worker.completed.connect(self.character_icon_changed.emit)
+        worker.failed.connect(
+            lambda message, current_source=source, active=active_queue_move:
+                self._on_character_icon_move_failed(
+                    message,
+                    current_source,
+                    active,
+                )
         )
         worker.finished.connect(
             lambda current=worker: self._finish_character_icon_change(current)
         )
+        if active_queue_move:
+            self.status_requested.emit(
+                "Moviendo la imagen activa y asignándola como icono…"
+            )
+        else:
+            self.status_requested.emit(
+                "Asignando imagen interna…"
+                if source_is_internal
+                else "Moviendo imagen y actualizando la credencial…"
+            )
+        try:
+            worker.start()
+        except Exception as error:
+            self._character_icon_change_workers.discard(worker)
+            worker.deleteLater()
+            if active_queue_move and state_mgr is not None:
+                state_mgr.fail_background_move(source)
+            self.status_requested.emit(
+                "No se pudo iniciar el cambio de icono: " + str(error)
+            )
+
+    def _on_character_icon_move_failed(
+        self,
+        message: str,
+        source: Path,
+        active_queue_move: bool,
+    ) -> None:
+        if active_queue_move:
+            main_window = self.window()
+            state_mgr = getattr(main_window, "state_manager", None)
+            if state_mgr is not None:
+                state_mgr.fail_background_move(source)
         self.status_requested.emit(
-            "Asignando imagen interna…"
-            if source_is_internal
-            else "Moviendo imagen y actualizando la credencial…"
+            "No se pudo cambiar el icono: " + str(message)
         )
-        worker.start()
 
     def _finish_character_icon_change(self, worker) -> None:
         self._character_icon_change_workers.discard(worker)
@@ -852,6 +979,10 @@ class SelectionPanel(QWidget):
             return
 
         menu = QtWidgets.QMenu(self)
+        main_window = self.window()
+        state_mgr = getattr(main_window, "state_manager", None)
+        from character_icon_change import get_active_image_path
+        active_image_path = get_active_image_path(main_window)
         act_open = menu.addAction(self.loc.get("menu_open_folder"))
         character_metadata_enabled = (
             decision.get("behaviour_second_line") == "character_metadata"
@@ -867,6 +998,7 @@ class SelectionPanel(QWidget):
 
         act_open_character_icon = None
         act_change_character_icon = None
+        act_use_active_image_as_icon = None
         character_icon_path = None
         is_encoded_character = (
             character_metadata_enabled
@@ -895,6 +1027,19 @@ class SelectionPanel(QWidget):
                 and icon_source_folder is not None
                 and has_source_credential
             )
+            act_use_active_image_as_icon = menu.addAction(
+                "Usar esta imagen activa como icono de esta carpeta"
+            )
+            act_use_active_image_as_icon.setEnabled(
+                is_encoded_character
+                and icon_source_folder is not None
+                and has_source_credential
+                and active_image_path is not None
+            )
+            if active_image_path is None:
+                act_use_active_image_as_icon.setToolTip(
+                    "Requiere un archivo de imagen activo en CatchEtude."
+                )
             menu.addSeparator()
 
         galleryanuary_path = str(getattr(config, "GALLERYANUARY_PATH", "") or "").strip()
@@ -914,7 +1059,6 @@ class SelectionPanel(QWidget):
             act_sync_characters.setEnabled(
                 len(get_character_metadata_decisions(self.classification_registry)) > 1
             )
-        state_mgr = getattr(self.window(), "state_manager", None)
         if state_mgr:
             populate_add_to_queue_menu(self, menu, target_folder, state_mgr, status_callback=self.status_requested.emit)
         act_delete = None
@@ -956,6 +1100,17 @@ class SelectionPanel(QWidget):
             and action == act_change_character_icon
         ):
             self._change_character_icon(
+                icon_source_folder,
+                name,
+                year,
+                int(decision.get("id")),
+                base,
+            )
+        elif (
+            act_use_active_image_as_icon is not None
+            and action == act_use_active_image_as_icon
+        ):
+            self._use_active_image_as_character_icon(
                 icon_source_folder,
                 name,
                 year,

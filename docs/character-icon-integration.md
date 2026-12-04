@@ -8,6 +8,14 @@ Si la imagen seleccionada ya está dentro de la carpeta canónica del personaje 
 
 El JSON se actualiza mediante escritura temporal y reemplazo atómico. La propiedad character_data.icon_path almacena el nombre relativo del archivo dentro de la carpeta del personaje.
 
+## Usar la imagen activa desde el menú contextual
+
+En el menú contextual de una carpeta de personaje aparece **Usar esta imagen activa como icono de esta carpeta**. La acción se habilita únicamente cuando CatchEtude está en estado de decisión y el archivo activo tiene una extensión de imagen compatible.
+
+Al confirmar, CatchEtude reserva el archivo activo como movimiento en segundo plano, lo traslada a la carpeta canónica del personaje y escribe su ruta relativa en `character_data.icon_path`. Antes de moverlo, el worker comprueba que el contenido sea realmente una imagen decodificable; si no lo es, conserva el archivo y lo devuelve a la cola. Cuando la operación termina correctamente, el archivo deja de estar en la cola activa.
+
+El movimiento y el cambio de icono se registran en el historial existente. Deshacer devuelve el archivo a su ubicación original y restaura el `icon_path` previo. La actualización de miniatura y la notificación a AnuarySignature reutilizan el mismo flujo que el selector visual.
+
 ## Historial de deshacer
 
 La operación se registra en el historial e incluye la ruta de la imagen y el valor anterior de icon_path. Si la imagen ya estaba dentro de la carpeta del personaje, no se mueve ni se renombra y el deshacer restaura solo icon_path en un worker. Si venía de otra carpeta, se devuelve a su ubicación original mediante el flujo de deshacer existente y se restaura icon_path.
