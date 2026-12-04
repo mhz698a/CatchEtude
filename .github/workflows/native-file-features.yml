@@ -67,6 +67,8 @@ on:
       - "action_panel_mgr.py"
       - "action_toolbar.py"
       - "selection_panel_mgr.py"
+      - "image_picker_dialog.py"
+      - "tests/test_image_picker_dialog.py"
       - "folder_properties_dialog.py"
       - "overworld_cache_mgr.py"
       - "overworld_service.pyw"

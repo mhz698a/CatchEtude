@@ -1,22 +1,86 @@
 """Visual file picker for character icons with progressive thumbnails."""
 from __future__ import annotations
 
+import ctypes
 import os
+import re
 import stat
 import threading
+from functools import cmp_to_key
 from pathlib import Path
 
 from PyQt6 import QtCore, QtGui, QtWidgets
 
 
 IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"})
+
+# Match the default Name-ascending order used by Windows Explorer.
+# Numeric portions are compared as numbers, not as plain text.
+_SHLWAPI = None
+_STR_CMP_LOGICAL_W = None
+if os.name == "nt":
+    try:
+        _SHLWAPI = ctypes.WinDLL("shlwapi", use_last_error=True)
+        _STR_CMP_LOGICAL_W = _SHLWAPI.StrCmpLogicalW
+        _STR_CMP_LOGICAL_W.argtypes = (ctypes.c_wchar_p, ctypes.c_wchar_p)
+        _STR_CMP_LOGICAL_W.restype = ctypes.c_int
+    except (AttributeError, OSError):
+        _SHLWAPI = None
+        _STR_CMP_LOGICAL_W = None
+
+
+def _natural_name_key(name: str) -> tuple:
+    """Portable fallback for Windows Explorer's numeric name ordering."""
+    return tuple(
+        (1, int(part)) if part.isdigit() else (0, part.casefold())
+        for part in re.split(r"(\d+)", name)
+    )
+
+
+def _compare_windows_names(left: str, right: str) -> int:
+    """Compare names with Windows Explorer-style logical ordering."""
+    if _STR_CMP_LOGICAL_W is not None:
+        comparison = int(_STR_CMP_LOGICAL_W(left, right))
+        if comparison:
+            return -1 if comparison < 0 else 1
+    left_key = _natural_name_key(left)
+    right_key = _natural_name_key(right)
+    return (left_key > right_key) - (left_key < right_key)
+
+
+def _compare_picker_entries(left: tuple, right: tuple) -> int:
+    """Sort directories first, then names in Windows logical order."""
+    directory_group = int(bool(left[0])) - int(bool(right[0]))
+    if directory_group:
+        return directory_group
+    return _compare_windows_names(str(left[1]), str(right[1]))
+
+
+def _read_preview(path: Path, limit: int = 512) -> QtGui.QImage:
+    """Decode a bounded preview image in the worker thread."""
+    reader = QtGui.QImageReader(str(path))
+    reader.setAutoTransform(True)
+    source_size = reader.size()
+    if source_size.isValid():
+        reader.setScaledSize(
+            source_size.scaled(
+                QtCore.QSize(limit, limit),
+                QtCore.Qt.AspectRatioMode.KeepAspectRatio,
+            )
+        )
+    return reader.read()
+
+
 _ACTIVE_WORKERS: set["ImageGalleryWorker"] = set()
 
 
 class ImageGalleryWorker(QtCore.QThread):
     """Read images from one directory only; never recurse or use the Shell."""
 
-    item_found = QtCore.pyqtSignal(int, str, bool, object)
+    item_found = QtCore.pyqtSignal(int, str, bool)
+    thumbnail_found = QtCore.pyqtSignal(int, str, object)
+    item_removed = QtCore.pyqtSignal(int, str)
+    scan_progress = QtCore.pyqtSignal(int, int, int)
     scan_finished = QtCore.pyqtSignal(int, int, str)
 
     def __init__(self, directory: Path, generation: int):
@@ -59,43 +123,56 @@ class ImageGalleryWorker(QtCore.QThread):
                 )
                 if is_directory or is_image:
                     entries.append(
-                        (not is_directory, path.name.casefold(), path, is_directory)
+                        (not is_directory, path.name, path, is_directory)
                     )
 
-            entries.sort(key=lambda entry: (entry[0], entry[1]))
+            # Publish every placeholder in final Explorer order before decoding
+            # thumbnails. Decoding latency therefore cannot change grid order.
+            entries.sort(key=cmp_to_key(_compare_picker_entries))
+            total = len(entries)
+            completed = 0
+            image_entries = []
+            self.scan_progress.emit(self.generation, completed, total)
+
             for _file_sort, _name_sort, path, is_directory in entries:
                 if self._cancel.is_set():
                     return
+                self.item_found.emit(
+                    self.generation, str(path), bool(is_directory)
+                )
                 if is_directory:
-                    self.item_found.emit(
-                        self.generation, str(path), True, QtGui.QImage()
+                    count += 1
+                    completed += 1
+                    self.scan_progress.emit(
+                        self.generation, completed, total
+                    )
+                else:
+                    image_entries.append(path)
+
+            # Replace each file placeholder as soon as its preview is decoded.
+            for path in image_entries:
+                if self._cancel.is_set():
+                    return
+                try:
+                    image = _read_preview(path)
+                except OSError:
+                    image = QtGui.QImage()
+                if image.isNull():
+                    self.item_removed.emit(self.generation, str(path))
+                else:
+                    self.thumbnail_found.emit(
+                        self.generation, str(path), image
                     )
                     count += 1
-                    continue
-
-                reader = QtGui.QImageReader(str(path))
-                reader.setAutoTransform(True)
-                source_size = reader.size()
-                if source_size.isValid():
-                    reader.setScaledSize(
-                        source_size.scaled(
-                            QtCore.QSize(512, 512),
-                            QtCore.Qt.AspectRatioMode.KeepAspectRatio,
-                        )
-                    )
-                image = reader.read()
-                if image.isNull():
-                    continue
-                self.item_found.emit(
-                    self.generation, str(path), False, image
+                completed += 1
+                self.scan_progress.emit(
+                    self.generation, completed, total
                 )
-                count += 1
         except OSError as exc:
             error = str(exc)
 
         if not self._cancel.is_set():
             self.scan_finished.emit(self.generation, count, error)
-
 
 class ImageGalleryDialog(QtWidgets.QDialog):
     """Select an image visually with a thumbnail grid and larger preview."""
@@ -114,6 +191,7 @@ class ImageGalleryDialog(QtWidgets.QDialog):
         self._generation = 0
         self._workers: set[ImageGalleryWorker] = set()
         self._images: dict[str, QtGui.QImage] = {}
+        self._items_by_path: dict[str, QtWidgets.QListWidgetItem] = {}
 
         root = QtWidgets.QVBoxLayout(self)
         navigation = QtWidgets.QHBoxLayout()
@@ -197,6 +275,7 @@ class ImageGalleryDialog(QtWidgets.QDialog):
         self.path_edit.setText(str(self.current_directory))
         self.gallery.clear()
         self._images.clear()
+        self._items_by_path.clear()
         self.selected_path = None
         self.preview.setText("Cargando miniaturas…")
         self.preview_name.clear()
@@ -210,6 +289,9 @@ class ImageGalleryDialog(QtWidgets.QDialog):
         self._workers.add(worker)
         _ACTIVE_WORKERS.add(worker)
         worker.item_found.connect(self._on_item_found)
+        worker.thumbnail_found.connect(self._on_thumbnail_found)
+        worker.item_removed.connect(self._on_item_removed)
+        worker.scan_progress.connect(self._on_scan_progress)
         worker.scan_finished.connect(self._on_scan_finished)
         worker.finished.connect(self._worker_finished)
         worker.finished.connect(
@@ -228,30 +310,59 @@ class ImageGalleryDialog(QtWidgets.QDialog):
         generation: int,
         path_value: str,
         is_directory: bool,
-        image: QtGui.QImage,
     ) -> None:
         if generation != self._generation:
             return
         path = Path(path_value)
         item = QtWidgets.QListWidgetItem(path.name)
         item.setData(QtCore.Qt.ItemDataRole.UserRole, path_value)
-        item.setData(QtCore.Qt.ItemDataRole.UserRole + 1, is_directory)
+        item.setData(QtCore.Qt.ItemDataRole.UserRole + 1, bool(is_directory))
         if is_directory:
             item.setIcon(self.style().standardIcon(
                 QtWidgets.QStyle.StandardPixmap.SP_DirIcon
             ))
             item.setToolTip("Doble clic para entrar en la carpeta")
         else:
-            preview = QtGui.QImage(image)
-            self._images[path_value] = preview
-            thumbnail = preview.scaled(
-                QtCore.QSize(104, 104),
-                QtCore.Qt.AspectRatioMode.KeepAspectRatio,
-                QtCore.Qt.TransformationMode.SmoothTransformation,
-            )
-            item.setIcon(QtGui.QIcon(QtGui.QPixmap.fromImage(thumbnail)))
+            # Keep the cell in its final position while its image is decoded.
+            item.setIcon(self.style().standardIcon(
+                QtWidgets.QStyle.StandardPixmap.SP_FileIcon
+            ))
             item.setToolTip(path.name)
+        self._items_by_path[path_value] = item
         self.gallery.addItem(item)
+
+    def _on_thumbnail_found(
+        self,
+        generation: int,
+        path_value: str,
+        image: QtGui.QImage,
+    ) -> None:
+        if generation != self._generation or image.isNull():
+            return
+        item = self._items_by_path.get(path_value)
+        if item is None:
+            return
+        preview = QtGui.QImage(image)
+        self._images[path_value] = preview
+        thumbnail = preview.scaled(
+            QtCore.QSize(104, 104),
+            QtCore.Qt.AspectRatioMode.KeepAspectRatio,
+            QtCore.Qt.TransformationMode.SmoothTransformation,
+        )
+        item.setIcon(QtGui.QIcon(QtGui.QPixmap.fromImage(thumbnail)))
+        if self.gallery.currentItem() is item:
+            self._selection_changed(item, None)
+
+    def _on_item_removed(self, generation: int, path_value: str) -> None:
+        if generation != self._generation:
+            return
+        item = self._items_by_path.pop(path_value, None)
+        if item is None:
+            return
+        self._images.pop(path_value, None)
+        row = self.gallery.row(item)
+        if row >= 0:
+            self.gallery.takeItem(row)
 
     def _on_scan_finished(self, generation: int, count: int, error: str) -> None:
         if generation != self._generation:
@@ -266,6 +377,18 @@ class ImageGalleryDialog(QtWidgets.QDialog):
             self.status.setText("No hay imágenes compatibles en esta carpeta.")
         if self.gallery.currentItem() is None:
             self.preview.setText("Selecciona una miniatura para ver la vista previa")
+
+    def _on_scan_progress(
+        self,
+        generation: int,
+        completed: int,
+        total: int,
+    ) -> None:
+        if generation != self._generation:
+            return
+        self.status.setText(
+            f"[{completed}/{total}] Leyendo únicamente esta carpeta…"
+        )
 
     def _selection_changed(self, current, _previous) -> None:
         self.selected_path = None
