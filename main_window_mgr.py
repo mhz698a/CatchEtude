@@ -917,10 +917,16 @@ class MainWindow(QWidget):
                     "El cambio quedó registrado para deshacerlo."
                 )
             if result.get("active_queue_move"):
-                status = (
-                    "La imagen activa se movió a la carpeta y quedó asignada "
-                    "como icono. Se retiró de la cola y el cambio puede deshacerse."
-                )
+                if result.get("file_moved", True):
+                    status = (
+                        "La imagen activa se movió a la carpeta y quedó asignada "
+                        "como icono. Se retiró de la cola y el cambio puede deshacerse."
+                    )
+                else:
+                    status = (
+                        "La imagen activa ya estaba dentro de la carpeta. Se asignó "
+                        "como icono, se retiró de la cola y el cambio puede deshacerse."
+                    )
             self.show_status(status, 7000)
         except Exception as error:
             logging.exception("Could not finalize the character icon change")
@@ -934,7 +940,9 @@ class MainWindow(QWidget):
             if result.get("active_queue_move"):
                 try:
                     self.state_manager.complete_background_move(
-                        Path(result["source"])
+                        Path(
+                            result.get("active_queue_source") or result["source"]
+                        )
                     )
                 except Exception:
                     logging.exception(

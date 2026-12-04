@@ -833,7 +833,11 @@ class SelectionPanel(QWidget):
         if active_queue_move:
             worker.completed.connect(
                 lambda result: self.character_icon_changed.emit(
-                    {**result, "active_queue_move": True}
+                    {
+                        **result,
+                        "active_queue_move": True,
+                        "active_queue_source": str(source),
+                    }
                 )
             )
         else:
