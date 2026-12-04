@@ -75,6 +75,8 @@ def test_image_gallery_ui_processes_entries_in_small_event_loop_batches(tmp_path
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     for index in range(60):
         (tmp_path / f"Carpeta {index + 1}").mkdir()
+    for index in range(8):
+        _make_image(tmp_path / f"Imagen {index + 1}.png", "blue")
     dialog = ImageGalleryDialog(start_directory=tmp_path)
     worker = next(iter(dialog._workers))
     loop = QtCore.QEventLoop()
@@ -88,8 +90,9 @@ def test_image_gallery_ui_processes_entries_in_small_event_loop_batches(tmp_path
     try:
         dialog.show()
         loop.exec()
+        assert worker.wait(1000)
         assert not worker.isRunning()
-        assert dialog.gallery.count() == 60
+        assert dialog.gallery.count() == 68
         assert heartbeat["count"] >= 2
     finally:
         ticker.stop()
