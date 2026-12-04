@@ -315,14 +315,8 @@ class ImageGalleryDialog(QtWidgets.QDialog):
         )
         self._workers.add(worker)
         _ACTIVE_WORKERS.add(worker)
-        worker.entries_ready.connect(
-            lambda current_generation, entries, current=worker:
-                self._on_entries_ready(current_generation, entries, current)
-        )
-        worker.thumbnails_ready.connect(
-            lambda current_generation, batch, current=worker:
-                self._on_thumbnails_ready(current_generation, batch, current)
-        )
+        worker.entries_ready.connect(self._on_entries_ready)
+        worker.thumbnails_ready.connect(self._on_thumbnails_ready)
         worker.scan_finished.connect(self._on_scan_finished)
         worker.finished.connect(self._worker_finished)
         worker.finished.connect(
@@ -336,7 +330,8 @@ class ImageGalleryDialog(QtWidgets.QDialog):
         if worker is not None:
             self._workers.discard(worker)
 
-    def _on_entries_ready(self, generation: int, entries, worker: ImageGalleryWorker) -> None:
+    def _on_entries_ready(self, generation: int, entries) -> None:
+        worker = self.sender()
         if generation != self._generation:
             worker.cancel()
             return
@@ -351,7 +346,8 @@ class ImageGalleryDialog(QtWidgets.QDialog):
             self._pending_entry_worker = None
             worker.resume_entries()
 
-    def _on_thumbnails_ready(self, generation: int, batch, worker: ImageGalleryWorker) -> None:
+    def _on_thumbnails_ready(self, generation: int, batch) -> None:
+        worker = self.sender()
         if generation != self._generation:
             worker.cancel()
             return
@@ -403,6 +399,7 @@ class ImageGalleryDialog(QtWidgets.QDialog):
                         continue
                     if image.isNull():
                         self._images.pop(path_value, None)
+                        self._items_by_path.pop(path_value, None)
                         row = self.gallery.row(item)
                         if row >= 0:
                             self.gallery.takeItem(row)
