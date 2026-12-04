@@ -681,15 +681,10 @@ class SelectionPanel(QWidget):
         from character_icon_change import CharacterIconMoveWorker
         from image_picker_dialog import ImageGalleryDialog
 
-        credential = resolve_character_credential_path(character_folder)
-        if credential is None:
-            QtWidgets.QMessageBox.warning(
-                self,
-                "Cambiar icono del personaje",
-                "No se encontró una credencial JSON válida para este personaje.",
-            )
-            return
-
+        # Do not enumerate the character folder on the GUI thread before
+        # showing the picker. The move worker validates the credential after
+        # the user selects an image.
+        
         # Start in the selected character's own folder; the gallery worker
         # enumerates it off the UI thread and does not recurse.
         picker = ImageGalleryDialog(

@@ -6,6 +6,7 @@ import os
 import re
 import stat
 import threading
+from collections import deque
 from functools import cmp_to_key
 from pathlib import Path
 
@@ -75,22 +76,42 @@ _ACTIVE_WORKERS: set["ImageGalleryWorker"] = set()
 
 
 class ImageGalleryWorker(QtCore.QThread):
-    """Read images from one directory only; never recurse or use the Shell."""
+    """Enumerate and decode images in the background, yielding to the UI in batches."""
 
-    item_found = QtCore.pyqtSignal(int, str, bool)
-    thumbnail_found = QtCore.pyqtSignal(int, str, object)
-    item_removed = QtCore.pyqtSignal(int, str)
-    scan_progress = QtCore.pyqtSignal(int, int, int)
+    entries_ready = QtCore.pyqtSignal(int, object)
+    thumbnails_ready = QtCore.pyqtSignal(int, object)
     scan_finished = QtCore.pyqtSignal(int, int, str)
 
-    def __init__(self, directory: Path, generation: int):
+    THUMBNAIL_BATCH_SIZE = 4
+
+    def __init__(self, directory: Path, generation: int, wait_for_ui: bool = False):
         super().__init__()
         self.directory = Path(directory)
         self.generation = int(generation)
         self._cancel = threading.Event()
+        self._wait_for_ui = bool(wait_for_ui)
+        self._entries_ack = threading.Event()
+        self._thumbnails_ack = threading.Event()
 
     def cancel(self) -> None:
         self._cancel.set()
+        self._entries_ack.set()
+        self._thumbnails_ack.set()
+
+    def resume_entries(self) -> None:
+        self._entries_ack.set()
+
+    def resume_thumbnails(self) -> None:
+        self._thumbnails_ack.set()
+
+    def _wait_for_ui_ack(self, event: threading.Event) -> bool:
+        if not self._wait_for_ui:
+            return not self._cancel.is_set()
+        while not self._cancel.is_set():
+            if event.wait(0.05):
+                event.clear()
+                return not self._cancel.is_set()
+        return False
 
     def run(self) -> None:
         count = 0
@@ -117,63 +138,51 @@ class ImageGalleryWorker(QtCore.QThread):
                 ):
                     continue
                 is_directory = stat.S_ISDIR(info.st_mode)
-                is_image = (
-                    stat.S_ISREG(info.st_mode)
-                    and path.suffix.lower() in IMAGE_EXTENSIONS
-                )
+                is_image = stat.S_ISREG(info.st_mode) and path.suffix.lower() in IMAGE_EXTENSIONS
                 if is_directory or is_image:
-                    entries.append(
-                        (not is_directory, path.name, path, is_directory)
-                    )
+                    entries.append((not is_directory, path.name, path, is_directory))
 
-            # Publish every placeholder in final Explorer order before decoding
-            # thumbnails. Decoding latency therefore cannot change grid order.
             entries.sort(key=cmp_to_key(_compare_picker_entries))
-            total = len(entries)
-            completed = 0
-            image_entries = []
-            self.scan_progress.emit(self.generation, completed, total)
+            visible_entries = [
+                (str(path), bool(is_directory))
+                for _file_sort, _name_sort, path, is_directory in entries
+            ]
+            count = sum(1 for _path, is_directory in visible_entries if is_directory)
 
-            for _file_sort, _name_sort, path, is_directory in entries:
-                if self._cancel.is_set():
-                    return
-                self.item_found.emit(
-                    self.generation, str(path), bool(is_directory)
-                )
-                if is_directory:
-                    count += 1
-                    completed += 1
-                    self.scan_progress.emit(
-                        self.generation, completed, total
-                    )
-                else:
-                    image_entries.append(path)
+            self.entries_ready.emit(self.generation, visible_entries)
+            if not self._wait_for_ui_ack(self._entries_ack):
+                return
 
-            # Replace each file placeholder as soon as its preview is decoded.
-            for path in image_entries:
+            image_paths = [
+                Path(path_value)
+                for path_value, is_directory in visible_entries
+                if not is_directory
+            ]
+            thumbnail_batch = []
+            for index, path in enumerate(image_paths):
                 if self._cancel.is_set():
                     return
                 try:
                     image = _read_preview(path)
                 except OSError:
                     image = QtGui.QImage()
-                if image.isNull():
-                    self.item_removed.emit(self.generation, str(path))
-                else:
-                    self.thumbnail_found.emit(
-                        self.generation, str(path), image
-                    )
+                thumbnail_batch.append((str(path), image))
+                if not image.isNull():
                     count += 1
-                completed += 1
-                self.scan_progress.emit(
-                    self.generation, completed, total
-                )
+
+                if (
+                    len(thumbnail_batch) >= self.THUMBNAIL_BATCH_SIZE
+                    or index == len(image_paths) - 1
+                ):
+                    self.thumbnails_ready.emit(self.generation, thumbnail_batch)
+                    if not self._wait_for_ui_ack(self._thumbnails_ack):
+                        return
+                    thumbnail_batch = []
         except OSError as exc:
             error = str(exc)
 
         if not self._cancel.is_set():
             self.scan_finished.emit(self.generation, count, error)
-
 class ImageGalleryDialog(QtWidgets.QDialog):
     """Select an image visually with a thumbnail grid and larger preview."""
 
@@ -192,6 +201,15 @@ class ImageGalleryDialog(QtWidgets.QDialog):
         self._workers: set[ImageGalleryWorker] = set()
         self._images: dict[str, QtGui.QImage] = {}
         self._items_by_path: dict[str, QtWidgets.QListWidgetItem] = {}
+        self._pending_entries = deque()
+        self._pending_thumbnails = deque()
+        self._pending_entry_worker = None
+        self._pending_thumbnail_worker = None
+        self._progress_completed = 0
+        self._progress_total = 0
+        self._ui_batch_timer = QtCore.QTimer(self)
+        self._ui_batch_timer.setInterval(8)
+        self._ui_batch_timer.timeout.connect(self._process_pending_ui_updates)
 
         root = QtWidgets.QVBoxLayout(self)
         navigation = QtWidgets.QHBoxLayout()
@@ -273,6 +291,13 @@ class ImageGalleryDialog(QtWidgets.QDialog):
             os.path.abspath(str(Path(directory).expanduser()))
         )
         self.path_edit.setText(str(self.current_directory))
+        self._ui_batch_timer.stop()
+        self._pending_entries.clear()
+        self._pending_thumbnails.clear()
+        self._pending_entry_worker = None
+        self._pending_thumbnail_worker = None
+        self._progress_completed = 0
+        self._progress_total = 0
         self.gallery.clear()
         self._images.clear()
         self._items_by_path.clear()
@@ -285,13 +310,19 @@ class ImageGalleryDialog(QtWidgets.QDialog):
             self.current_directory.parent != self.current_directory
         )
 
-        worker = ImageGalleryWorker(self.current_directory, generation)
+        worker = ImageGalleryWorker(
+            self.current_directory, generation, wait_for_ui=True
+        )
         self._workers.add(worker)
         _ACTIVE_WORKERS.add(worker)
-        worker.item_found.connect(self._on_item_found)
-        worker.thumbnail_found.connect(self._on_thumbnail_found)
-        worker.item_removed.connect(self._on_item_removed)
-        worker.scan_progress.connect(self._on_scan_progress)
+        worker.entries_ready.connect(
+            lambda current_generation, entries, current=worker:
+                self._on_entries_ready(current_generation, entries, current)
+        )
+        worker.thumbnails_ready.connect(
+            lambda current_generation, batch, current=worker:
+                self._on_thumbnails_ready(current_generation, batch, current)
+        )
         worker.scan_finished.connect(self._on_scan_finished)
         worker.finished.connect(self._worker_finished)
         worker.finished.connect(
@@ -305,64 +336,101 @@ class ImageGalleryDialog(QtWidgets.QDialog):
         if worker is not None:
             self._workers.discard(worker)
 
-    def _on_item_found(
-        self,
-        generation: int,
-        path_value: str,
-        is_directory: bool,
-    ) -> None:
+    def _on_entries_ready(self, generation: int, entries, worker: ImageGalleryWorker) -> None:
         if generation != self._generation:
+            worker.cancel()
             return
-        path = Path(path_value)
-        item = QtWidgets.QListWidgetItem(path.name)
-        item.setData(QtCore.Qt.ItemDataRole.UserRole, path_value)
-        item.setData(QtCore.Qt.ItemDataRole.UserRole + 1, bool(is_directory))
-        if is_directory:
-            item.setIcon(self.style().standardIcon(
-                QtWidgets.QStyle.StandardPixmap.SP_DirIcon
-            ))
-            item.setToolTip("Doble clic para entrar en la carpeta")
+        self._progress_total = len(entries)
+        self._progress_completed = 0
+        self._pending_entries.extend(entries)
+        self._pending_entry_worker = worker
+        self._update_loading_progress()
+        if self._pending_entries:
+            self._ui_batch_timer.start()
         else:
-            # Keep the cell in its final position while its image is decoded.
-            item.setIcon(self.style().standardIcon(
-                QtWidgets.QStyle.StandardPixmap.SP_FileIcon
-            ))
-            item.setToolTip(path.name)
-        self._items_by_path[path_value] = item
-        self.gallery.addItem(item)
+            self._pending_entry_worker = None
+            worker.resume_entries()
 
-    def _on_thumbnail_found(
-        self,
-        generation: int,
-        path_value: str,
-        image: QtGui.QImage,
-    ) -> None:
-        if generation != self._generation or image.isNull():
-            return
-        item = self._items_by_path.get(path_value)
-        if item is None:
-            return
-        preview = QtGui.QImage(image)
-        self._images[path_value] = preview
-        thumbnail = preview.scaled(
-            QtCore.QSize(104, 104),
-            QtCore.Qt.AspectRatioMode.KeepAspectRatio,
-            QtCore.Qt.TransformationMode.SmoothTransformation,
-        )
-        item.setIcon(QtGui.QIcon(QtGui.QPixmap.fromImage(thumbnail)))
-        if self.gallery.currentItem() is item:
-            self._selection_changed(item, None)
-
-    def _on_item_removed(self, generation: int, path_value: str) -> None:
+    def _on_thumbnails_ready(self, generation: int, batch, worker: ImageGalleryWorker) -> None:
         if generation != self._generation:
+            worker.cancel()
             return
-        item = self._items_by_path.pop(path_value, None)
-        if item is None:
-            return
-        self._images.pop(path_value, None)
-        row = self.gallery.row(item)
-        if row >= 0:
-            self.gallery.takeItem(row)
+        self._pending_thumbnails.extend(batch)
+        self._pending_thumbnail_worker = worker
+        if self._pending_thumbnails:
+            self._ui_batch_timer.start()
+        else:
+            self._pending_thumbnail_worker = None
+            worker.resume_thumbnails()
+
+    def _process_pending_ui_updates(self) -> None:
+        # Bound GUI work per timer turn. The worker waits between batches,
+        # keeping queued QImages and QListWidget updates under control.
+        if self._pending_entries:
+            self.gallery.setUpdatesEnabled(False)
+            try:
+                for _ in range(min(24, len(self._pending_entries))):
+                    path_value, is_directory = self._pending_entries.popleft()
+                    path = Path(path_value)
+                    item = QtWidgets.QListWidgetItem(path.name)
+                    item.setData(QtCore.Qt.ItemDataRole.UserRole, path_value)
+                    item.setData(QtCore.Qt.ItemDataRole.UserRole + 1, bool(is_directory))
+                    if is_directory:
+                        item.setIcon(self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_DirIcon))
+                        item.setToolTip("Doble clic para entrar en la carpeta")
+                        self._progress_completed += 1
+                    else:
+                        item.setIcon(self.style().standardIcon(QtWidgets.QStyle.StandardPixmap.SP_FileIcon))
+                        item.setToolTip(path.name)
+                    self._items_by_path[path_value] = item
+                    self.gallery.addItem(item)
+            finally:
+                self.gallery.setUpdatesEnabled(True)
+
+            self._update_loading_progress()
+            if not self._pending_entries and self._pending_entry_worker is not None:
+                worker = self._pending_entry_worker
+                self._pending_entry_worker = None
+                worker.resume_entries()
+
+        if self._pending_thumbnails:
+            self.gallery.setUpdatesEnabled(False)
+            try:
+                for _ in range(min(4, len(self._pending_thumbnails))):
+                    path_value, image = self._pending_thumbnails.popleft()
+                    item = self._items_by_path.get(path_value)
+                    if item is None:
+                        continue
+                    if image.isNull():
+                        self._images.pop(path_value, None)
+                        row = self.gallery.row(item)
+                        if row >= 0:
+                            self.gallery.takeItem(row)
+                    else:
+                        preview = QtGui.QImage(image)
+                        self._images[path_value] = preview
+                        thumbnail = preview.scaled(QtCore.QSize(104, 104), QtCore.Qt.AspectRatioMode.KeepAspectRatio, QtCore.Qt.TransformationMode.SmoothTransformation)
+                        item.setIcon(QtGui.QIcon(QtGui.QPixmap.fromImage(thumbnail)))
+                        if self.gallery.currentItem() is item:
+                            self._selection_changed(item, None)
+                    self._progress_completed += 1
+            finally:
+                self.gallery.setUpdatesEnabled(True)
+
+            self._update_loading_progress()
+            if not self._pending_thumbnails and self._pending_thumbnail_worker is not None:
+                worker = self._pending_thumbnail_worker
+                self._pending_thumbnail_worker = None
+                worker.resume_thumbnails()
+
+        if not self._pending_entries and not self._pending_thumbnails:
+            self._ui_batch_timer.stop()
+
+    def _update_loading_progress(self) -> None:
+        self.status.setText(
+            f"[{self._progress_completed}/{self._progress_total}] "
+            "Leyendo únicamente esta carpeta…"
+        )
 
     def _on_scan_finished(self, generation: int, count: int, error: str) -> None:
         if generation != self._generation:
@@ -377,18 +445,6 @@ class ImageGalleryDialog(QtWidgets.QDialog):
             self.status.setText("No hay imágenes compatibles en esta carpeta.")
         if self.gallery.currentItem() is None:
             self.preview.setText("Selecciona una miniatura para ver la vista previa")
-
-    def _on_scan_progress(
-        self,
-        generation: int,
-        completed: int,
-        total: int,
-    ) -> None:
-        if generation != self._generation:
-            return
-        self.status.setText(
-            f"[{completed}/{total}] Leyendo únicamente esta carpeta…"
-        )
 
     def _selection_changed(self, current, _previous) -> None:
         self.selected_path = None
@@ -461,11 +517,13 @@ class ImageGalleryDialog(QtWidgets.QDialog):
                 self.load_directory(folders[0])
 
     def done(self, result: int) -> None:
+        self._ui_batch_timer.stop()
         for worker in tuple(self._workers):
             worker.cancel()
         super().done(result)
 
     def closeEvent(self, event) -> None:
+        self._ui_batch_timer.stop()
         for worker in tuple(self._workers):
             worker.cancel()
         super().closeEvent(event)
