@@ -6,6 +6,7 @@ import os
 import shutil
 import stat
 import tempfile
+import time
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, pyqtSignal, QSize, Qt
@@ -16,6 +17,8 @@ from character_icon_mgr import resolve_character_credential_path
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 MAX_ICON_BYTES = 25 * 1024 * 1024
+MOVE_LOCK_RETRY_ATTEMPTS = 24
+MOVE_LOCK_RETRY_DELAY_SECONDS = 0.25
 
 
 def get_active_image_path(main_window) -> Path | None:
@@ -52,6 +55,49 @@ def _is_plain_file(path: Path) -> bool:
     if getattr(info, "st_file_attributes", 0) & 0x400:
         return False
     return stat.S_ISREG(info.st_mode)
+
+
+def _move_with_sharing_retry(source: Path, destination: Path) -> Path:
+    """Move a file, retrying transient Windows sharing/lock violations.
+
+    shutil.move can copy the destination before failing to unlink a locked
+    source on cross-volume moves. Remove that partial copy before retrying so
+    a failed operation never leaves an unregistered duplicate in the character
+    folder.
+    """
+    source = Path(source)
+    destination = Path(destination)
+
+    for attempt in range(MOVE_LOCK_RETRY_ATTEMPTS):
+        try:
+            return Path(shutil.move(str(source), str(destination)))
+        except OSError as error:
+            winerror = getattr(error, "winerror", None)
+            if winerror not in (32, 33):
+                raise
+
+            if not source.exists() and destination.is_file():
+                return destination
+
+            if source.exists() and destination.exists():
+                try:
+                    destination.unlink()
+                except OSError as cleanup_error:
+                    raise PermissionError(
+                        "Windows mantiene bloqueada la imagen y no se pudo "
+                        f"retirar la copia parcial: {destination}"
+                    ) from cleanup_error
+
+            if attempt + 1 >= MOVE_LOCK_RETRY_ATTEMPTS:
+                raise PermissionError(
+                    "Windows mantiene la imagen en uso (WinError "
+                    f"{winerror}). Cierra la aplicación que la está usando "
+                    "y vuelve a intentar la asignación."
+                ) from error
+
+            time.sleep(MOVE_LOCK_RETRY_DELAY_SECONDS)
+
+    raise RuntimeError("No se pudo completar el movimiento de la imagen.")
 
 
 def _atomic_write_json(path: Path, payload: dict) -> None:
@@ -196,19 +242,29 @@ class CharacterIconMoveWorker(QThread):
                 new_icon_path = internal_relative_path.as_posix()
             else:
                 destination = self._destination_for(source, folder)
-                shutil.move(str(source), str(destination))
+                destination = _move_with_sharing_retry(source, destination)
                 moved = True
+
+                # Persist only a path derived from the file that was actually
+                # moved and verified inside the canonical character folder.
+                destination = destination.resolve(strict=True)
+                if not destination.is_file():
+                    raise FileNotFoundError(
+                        "La imagen no aparece en la carpeta del personaje "
+                        "después del movimiento."
+                    )
+                try:
+                    relative_destination = destination.relative_to(folder)
+                except ValueError as error:
+                    raise ValueError(
+                        "La imagen movida quedó fuera de la carpeta del personaje."
+                    ) from error
+
                 os.utime(destination, (source_stat.st_atime, source_stat.st_mtime))
-                new_icon_path = destination.name
+                new_icon_path = relative_destination.as_posix()
 
             payload["character_data"]["icon_path"] = new_icon_path
-            try:
-                _atomic_write_json(credential, payload)
-            except Exception:
-                if moved:
-                    shutil.move(str(destination), str(source))
-                    moved = False
-                raise
+            _atomic_write_json(credential, payload)
 
             year_dir = folder.parent.parent
             year = int(year_dir.name) if year_dir.name.isdigit() else 0
@@ -242,12 +298,18 @@ class CharacterIconMoveWorker(QThread):
                 "file_moved": moved,
             })
         except Exception as error:
+            failure_message = str(error)
             if moved and destination is not None and destination.exists() and not source.exists():
                 try:
-                    shutil.move(str(destination), str(source))
-                except OSError:
-                    pass
-            self.failed.emit(str(error))
+                    _move_with_sharing_retry(destination, source)
+                    moved = False
+                except OSError as rollback_error:
+                    failure_message = (
+                        f"{error} La imagen quedó en {destination} porque "
+                        "Windows no permitió revertir el movimiento: "
+                        f"{rollback_error}"
+                    )
+            self.failed.emit(failure_message)
 
 
 class CharacterIconPathUndoWorker(QThread):

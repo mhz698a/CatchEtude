@@ -804,19 +804,35 @@ class SelectionPanel(QWidget):
                     "El archivo activo cambió; no se inició el cambio de icono."
                 )
                 return
+
+            # Stop preview access and release its pixmap while the queue is
+            # still in USER_DECIDING. Only then hand the source to background I/O.
+            action_panel = getattr(main_window, "action_panel", None)
+            panel_has_source = (
+                action_panel is not None
+                and getattr(action_panel, "filepath", None) == source
+            )
+            if panel_has_source:
+                action_panel.suspend_preview_loading(source)
+                action_panel.clear()
+
+            main_window_had_source = getattr(main_window, "filepath", None) == source
+            if main_window_had_source:
+                main_window.filepath = None
+
             if not state_mgr.start_background_move(source):
+                if main_window_had_source:
+                    main_window.filepath = source
+                if panel_has_source:
+                    action_panel.set_file(
+                        source,
+                        getattr(action_panel, "_hide_secure", False),
+                    )
                 self.status_requested.emit(
                     "No se pudo reservar el archivo activo para moverlo."
                 )
                 return
 
-            # start_background_move releases the queue state. Clear the old
-            # preview before the queue processor can deliver the next item.
-            if getattr(main_window, "filepath", None) == source:
-                main_window.filepath = None
-            action_panel = getattr(main_window, "action_panel", None)
-            if action_panel is not None:
-                action_panel.clear()
             queue_panel = getattr(main_window, "queue_panel", None)
             if queue_panel is not None:
                 queue_panel.set_progress(0)

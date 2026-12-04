@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from PyQt6.QtGui import QImage, QColor
 
+import character_icon_change as icon_change
 from character_icon_change import (
     CharacterIconMoveWorker,
     CharacterIconPathUndoWorker,
@@ -256,6 +257,115 @@ def test_active_image_move_rejects_fake_image_extension_without_moving_source(tm
     assert errors
     assert "no es una imagen válida" in errors[0]
     assert source.exists()
+    assert not (folder / source.name).exists()
+    payload = json.loads(credential.read_text(encoding="utf-8"))
+    assert payload["character_data"]["icon_path"] == old_icon.name
+
+
+
+def test_active_image_move_retries_sharing_violation_and_persists_verified_path(
+    tmp_path, monkeypatch
+):
+    folder, credential, _old_icon = _make_character_folder(tmp_path)
+    source = tmp_path / "active.png"
+    image = QImage(48, 32, QImage.Format.Format_ARGB32)
+    image.fill(QColor("purple"))
+    assert image.save(str(source))
+
+    real_move = icon_change.shutil.move
+    attempts = 0
+
+    def move_with_transient_lock(src, dst):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            icon_change.shutil.copy2(src, dst)
+            error = PermissionError("sharing violation")
+            error.winerror = 32
+            raise error
+        if attempts == 2:
+            error = PermissionError("sharing violation")
+            error.winerror = 32
+            raise error
+        return real_move(src, dst)
+
+    original_write = icon_change._atomic_write_json
+    written_paths = []
+
+    def write_only_after_move(path, payload):
+        relative = payload["character_data"]["icon_path"]
+        assigned_file = Path(path).parent / relative
+        assert assigned_file.is_file()
+        assert not source.exists()
+        written_paths.append(relative)
+        return original_write(path, payload)
+
+    monkeypatch.setattr(icon_change.shutil, "move", move_with_transient_lock)
+    monkeypatch.setattr(icon_change.time, "sleep", lambda _delay: None)
+    monkeypatch.setattr(icon_change, "_atomic_write_json", write_only_after_move)
+
+    worker = CharacterIconMoveWorker(
+        source,
+        folder,
+        2,
+        tmp_path / "2025",
+        require_valid_image=True,
+    )
+    results = []
+    errors = []
+    worker.completed.connect(results.append)
+    worker.failed.connect(errors.append)
+
+    worker.run()
+
+    assert not errors
+    assert len(results) == 1
+    assert attempts == 3
+    destination = Path(results[0]["destination"])
+    assert destination.is_file()
+    assert destination.parent == folder
+    assert written_paths == [destination.relative_to(folder).as_posix()]
+    payload = json.loads(credential.read_text(encoding="utf-8"))
+    assert payload["character_data"]["icon_path"] == written_paths[0]
+
+
+def test_active_image_move_preserves_source_when_windows_lock_persists(
+    tmp_path, monkeypatch
+):
+    folder, credential, old_icon = _make_character_folder(tmp_path)
+    source = tmp_path / "locked.png"
+    image = QImage(32, 32, QImage.Format.Format_ARGB32)
+    image.fill(QColor("orange"))
+    assert image.save(str(source))
+
+    attempts = []
+
+    def always_locked(_src, _dst):
+        attempts.append(True)
+        error = PermissionError("sharing violation")
+        error.winerror = 32
+        raise error
+
+    monkeypatch.setattr(icon_change.shutil, "move", always_locked)
+    monkeypatch.setattr(icon_change.time, "sleep", lambda _delay: None)
+    monkeypatch.setattr(icon_change, "MOVE_LOCK_RETRY_ATTEMPTS", 3)
+
+    worker = CharacterIconMoveWorker(
+        source,
+        folder,
+        2,
+        tmp_path / "2025",
+        require_valid_image=True,
+    )
+    errors = []
+    worker.failed.connect(errors.append)
+
+    worker.run()
+
+    assert len(errors) == 1
+    assert "WinError 32" in errors[0]
+    assert len(attempts) == 3
+    assert source.is_file()
     assert not (folder / source.name).exists()
     payload = json.loads(credential.read_text(encoding="utf-8"))
     assert payload["character_data"]["icon_path"] == old_icon.name
