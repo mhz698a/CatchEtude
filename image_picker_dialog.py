@@ -260,7 +260,7 @@ class ImageGalleryDialog(QtWidgets.QDialog):
             self.status.setText(f"No se pudo leer la carpeta: {error}")
         elif count:
             self.status.setText(
-                f"{count} elementos. Doble clic en una carpeta para entrar."
+                f"{count} elementos visibles. Doble clic en una imagen para elegir."
             )
         else:
             self.status.setText("No hay imágenes compatibles en esta carpeta.")
