@@ -199,6 +199,7 @@ class SelectionPanel(QWidget):
         pinned_toolbar_layout.addStretch(1)
         self.pinned_toolbar.hide()
         self._refresh_pinned_destinations_menu()
+        self._update_pinned_toolbar_visibility()
         v_sub.addWidget(self.pinned_toolbar)
 
         bottom_h_row.addLayout(v_sub)
@@ -268,6 +269,7 @@ class SelectionPanel(QWidget):
         for folder in folders:
             action = self.pinned_destinations_menu.addAction(folder["name"])
             action.setToolTip(folder["path"])
+            action.setData(folder["id"])
             action.triggered.connect(
                 lambda checked=False, folder_id=folder["id"]:
                     self._on_pinned_folder_selected(folder_id)
@@ -1101,6 +1103,7 @@ class SelectionPanel(QWidget):
         
     def set_subfolders_enabled(self, enabled):
         self.list_sub.setEnabled(enabled)
+        self.pinned_toolbar.setEnabled(enabled)
 
 
     def _on_subfolder_right_clicked(self, name, pos):
