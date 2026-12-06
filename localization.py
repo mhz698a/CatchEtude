@@ -215,7 +215,6 @@ STRINGS = {
         "crash_msg": "La aplicación se ha cerrado inesperadamente.",
         "lbl_traceback": "Detalles del error (Traceback):",
         "btn_restart_service": "Reiniciar servicio",
-        "btn_keep": "Mantener",
         "msg_file_locked": "El archivo está ocupado. Espere a que se libere.",
         "last_file_open": "Abrir archivo reciente",
         "lbl_post_action": "Después de la acción",
