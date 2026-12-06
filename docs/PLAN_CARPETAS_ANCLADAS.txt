@@ -56,7 +56,7 @@ ETAPA 5 — RETIRADA DE KEEP DOWNLOADS [COMPLETADA]
 - Registrar _conflicts como destino anclado de fábrica cuando se crea por primera vez el registro; no duplicar la carpeta física ni reanclarla si el usuario ya la desancló.
 - Mantener config.CONFLICTS como destino de respaldo de seguridad y conservar el resolvedor histórico para registros de movimientos antiguos.
 - Permitir desanclar _conflicts desde el menú de destinos sin borrar ni mover su contenido.
-- Proteger el centro de destinos frente a eliminación y duplicación en el administrador de clasificaciones.
+- Proteger el centro de destinos frente a desactivación, eliminación y duplicación en el administrador de clasificaciones.
 - Mantener el registro de movimientos y la compatibilidad de Undo; la acción histórica `keep` continúa siendo reconocida por el resolvedor de destinos.
 
 ETAPA 6 — FAST VIEW PARA ICONOS DE PERSONAJES
