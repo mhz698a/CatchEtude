@@ -251,6 +251,9 @@ class MainWindow(QWidget):
             self._on_character_icon_changed
         )
         self.selection_panel.subfolder_clicked.connect(self._move_to_subfolder)
+        self.selection_panel.pinned_folder_clicked.connect(
+            self._move_to_pinned_folder
+        )
         self.selection_panel.copy_to_subfolder_clicked.connect(
             self._copy_selected_queue_files_to_subfolder
         )
@@ -2257,6 +2260,55 @@ class MainWindow(QWidget):
             status_parts.append("No se pudo copiar ningún archivo.")
         self.show_status(" ".join(status_parts), 6000)
 
+    def _move_to_pinned_folder(self, folder: dict):
+        """Move the active queue item to a registered destination folder."""
+        if not isinstance(folder, dict) or not self.filepath or self.filepath.is_dir():
+            return
+
+        target_folder = Path(folder.get("path", ""))
+        if not target_folder.is_dir():
+            self.show_status(
+                self.loc.get("pinned_folder_missing").format(path=target_folder),
+                6000,
+            )
+            self.selection_panel._refresh_pinned_destinations_menu()
+            return
+
+        selected_sources = self.queue_panel.get_selected_paths()
+        if self.filepath not in selected_sources:
+            selected_sources.insert(0, self.filepath)
+        if len(set(selected_sources)) > 1:
+            self._move_selected_queue_files_to_subfolder(
+                target_folder.name,
+                selected_sources,
+                destination_folder=target_folder,
+            )
+            return
+
+        if self.state_manager.current_state() != State.USER_DECIDING:
+            return
+
+        new_name = sanitize_windows_filename(
+            self.action_panel.get_new_name() or self.filepath.stem
+        )
+        decision = {
+            "action": "move_custom",
+            "custom_dir": str(target_folder),
+            "new_name": new_name,
+            "post_action": "none",
+            "pinned_folder_id": folder.get("id"),
+        }
+        candidate = target_folder / (new_name + self.filepath.suffix)
+        action, final_dest = self._check_destination_collision(
+            candidate,
+            on_delete_complete=lambda: self._start_move_task(decision, candidate),
+        )
+        if action == "pending":
+            return
+        if action != "move" or final_dest is None:
+            return
+        self._start_move_task(decision, final_dest)
+
     def _move_to_subfolder(self, sub_name: str, post_action: str = "none"):
         if not self.filepath or self.filepath.is_dir():
             return
@@ -2333,7 +2385,11 @@ class MainWindow(QWidget):
         return None
 
     def _move_selected_queue_files_to_subfolder(
-        self, sub_name: str, selected_sources: list[Path], post_action: str = "none"
+        self,
+        sub_name: str,
+        selected_sources: list[Path],
+        post_action: str = "none",
+        destination_folder: Path | None = None,
     ):
         """Move selected queue entries to a classification subfolder in parallel."""
         active_source = self.filepath
@@ -2364,15 +2420,26 @@ class MainWindow(QWidget):
                     (self.action_panel.get_new_name() or source.stem)
                     if source == active_source else source.stem
                 )
-                decision = {
-                    "action": "move",
-                    "movement_type": sel["type"],
-                    "year": sel["year"],
-                    "sub": sub_name,
-                    "new_name": new_name,
-                    "post_action": post_action,
-                }
-                candidate = compute_destination(decision, source)
+                if destination_folder is not None:
+                    decision = {
+                        "action": "move_custom",
+                        "custom_dir": str(destination_folder),
+                        "new_name": new_name,
+                        "post_action": post_action,
+                    }
+                    candidate = Path(destination_folder) / (
+                        new_name + source.suffix
+                    )
+                else:
+                    decision = {
+                        "action": "move",
+                        "movement_type": sel["type"],
+                        "year": sel["year"],
+                        "sub": sub_name,
+                        "new_name": new_name,
+                        "post_action": post_action,
+                    }
+                    candidate = compute_destination(decision, source)
             except Exception:
                 logging.exception("Could not prepare selected queue file for move: %s", source)
                 if source == active_source:
