@@ -428,7 +428,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
 
     def _handler_label(self, handler: str) -> str:
         labels = {
-            "keep": self.loc.get("decision_manager_handler_keep"),
+            "pinned_destinations": self.loc.get("decision_manager_handler_pinned"),
             "linear_docs": self.loc.get("decision_manager_handler_linear"),
             "move_to_subfolder": self.loc.get(
                 "decision_manager_handler_subfolder"
@@ -527,7 +527,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             -1,
         )
         has_selection = decision is not None
-        protected = has_selection and decision.get("handler") == "keep"
+        protected = has_selection and decision.get("handler") == "pinned_destinations"
         self.btn_duplicate.setEnabled(has_selection and not protected)
         self.btn_remove.setEnabled(has_selection and not protected)
         self.btn_up.setEnabled(has_selection and index > 0)
@@ -605,14 +605,14 @@ class DecisionManagerDialog(QtWidgets.QDialog):
 
     def _update_editor_capabilities(self, decision: dict[str, Any] | None) -> None:
         handler = decision.get("handler") if decision else None
-        is_keep = handler == "keep"
+        is_pinned = handler == "pinned_destinations"
         is_linear = handler == "linear_docs"
         is_folder = handler == "move_to_subfolder"
-        self.destination_tab.setEnabled(decision is not None and not is_keep)
-        self.handler_note.setVisible(is_keep or is_linear)
-        if is_keep:
+        self.destination_tab.setEnabled(decision is not None and not is_pinned)
+        self.handler_note.setVisible(is_pinned or is_linear)
+        if is_pinned:
             self.handler_note.setText(
-                self.loc.get("decision_manager_keep_handler_note")
+                self.loc.get("decision_manager_pinned_handler_note")
             )
         elif is_linear:
             self.handler_note.setText(
@@ -712,7 +712,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         background_color = self._background_color or None
         if background_color != decision.get("background_color"):
             fields["background_color"] = background_color
-        if handler == "keep":
+        if handler == "pinned_destinations":
             return fields
 
         fields["base_path"] = self.base_path_edit.text().strip() or None
@@ -845,7 +845,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             return
         decision_id = self._current_id()
         decision = self.model.get_decision(decision_id)
-        if decision is None or decision.get("handler") == "keep":
+        if decision is None or decision.get("handler") == "pinned_destinations":
             return
         new_name = (
             f"{self.loc.get('decision_manager_copy_prefix')} "
@@ -866,7 +866,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             return
         decision_id = self._current_id()
         decision = self.model.get_decision(decision_id)
-        if decision is None or decision.get("handler") == "keep":
+        if decision is None or decision.get("handler") == "pinned_destinations":
             return
         message = self.loc.get("decision_manager_confirm_delete").format(
             name=self._decision_name(decision)
