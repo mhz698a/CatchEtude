@@ -2002,17 +2002,10 @@ class MainWindow(QWidget):
         for character in self.queue_panel.get_characters():
             self._on_single_character_updated(character)
     def _register_batch_post_action(
-        self,
-        target: Path,
-        post_action: str,
-        task_count: int,
-        *,
-        reset_pinned_options: bool = False,
+        self, target: Path, post_action: str, task_count: int
     ) -> int | None:
         """Register one completion boundary for a multi-file move operation."""
-        if task_count <= 0 or (
-            post_action != "open_folder" and not reset_pinned_options
-        ):
+        if post_action != "open_folder" or task_count <= 0:
             return None
 
         self._batch_post_action_counter += 1
@@ -2020,9 +2013,7 @@ class MainWindow(QWidget):
         self._batch_post_action_batches[batch_id] = {
             "target": Path(target),
             "remaining": task_count,
-            "open_folder": post_action == "open_folder",
             "successful_moves": 0,
-            "reset_pinned_options": reset_pinned_options,
         }
         return batch_id
 
@@ -2044,10 +2035,8 @@ class MainWindow(QWidget):
             return
 
         self._batch_post_action_batches.pop(batch_id, None)
-        if batch.get("open_folder") and batch["successful_moves"] > 0:
+        if batch["successful_moves"] > 0:
             self._run_post_action(batch["target"], "open_folder")
-        if batch.get("reset_pinned_options") and hasattr(self, "selection_panel"):
-            self.selection_panel.reset_pinned_move_options()
 
     def _keep_all_queued_files(self, post_action: str = "none"):
         """Queue a keep operation for every file currently in the download queue."""
