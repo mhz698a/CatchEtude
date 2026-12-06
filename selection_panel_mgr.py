@@ -397,14 +397,20 @@ class SelectionPanel(QWidget):
         if not accepted:
             return
 
-        raw_name = str(name or "").strip()
-        name = sanitize_windows_filename(raw_name)
+        name = sanitize_windows_filename(str(name or "").strip())
+        reserved_names = {
+            "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+            *(f"COM{index}" for index in range(1, 10)),
+            *(f"LPT{index}" for index in range(1, 10)),
+        }
         if (
             not name
             or name in {".", ".."}
             or Path(name).name != name
             or name.endswith((".", " "))
+            or name.upper() in reserved_names
         ):
+            self.status_requested.emit(self.loc.get("pinned_folder_invalid_name"))
             return
         new_path = old_path.with_name(name)
         if name.casefold() == old_path.name.casefold():
