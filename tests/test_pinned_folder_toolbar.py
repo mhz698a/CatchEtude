@@ -51,6 +51,13 @@ class TestPinnedFolderToolbar(unittest.TestCase):
         self.panel.list_type.setCurrentRow(1)
         self.assertFalse(self.panel.pinned_toolbar.isHidden())
 
+    def test_decision_one_is_the_pinned_destinations_hub(self):
+        decision = self.panel.classification_registry.get_decision(1)
+        self.assertEqual(decision["handler"], "pinned_destinations")
+        self.assertFalse(self.panel.pinned_toolbar.isHidden())
+        self.assertFalse(self.panel.list_sub.isEnabled())
+        self.assertEqual(self.panel.list_sub._buttons, {})
+
     def test_pinned_destinations_are_menu_actions_not_subfolder_buttons(self):
         menu_ids = {
             action.data()
