@@ -99,6 +99,9 @@ class ClassificationRegistry:
                 decision.pop("name", None)
             if old_handler in _LEGACY_HANDLERS:
                 decision["handler"]=_LEGACY_HANDLERS[old_handler]
+                if old_handler == "keep":
+                    # Decision 1 is now the permanent entry point to pinned destinations.
+                    decision["enabled"] = True
                 old_default_path = _OLD_DEFAULT_PATHS.get(decision.get("id"))
                 if old_default_path and decision.get("base_path") == old_default_path:
                     decision["base_path"] = default.get("base_path")
