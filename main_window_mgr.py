@@ -2307,6 +2307,7 @@ class MainWindow(QWidget):
                 target_folder.name,
                 selected_sources,
                 destination_folder=target_folder,
+                pinned_folder_id=folder.get("id"),
             )
             return
 
@@ -2413,20 +2414,11 @@ class MainWindow(QWidget):
         selected_sources: list[Path],
         post_action: str = "none",
         destination_folder: Path | None = None,
+        pinned_folder_id: str | None = None,
     ):
         """Move selected queue entries to a classification subfolder in parallel."""
         active_source = self.filepath
         sel = self.selection_panel.get_selection()
-        pinned_folder_id = None
-        if destination_folder is not None:
-            pinned_folder_id = next(
-                (
-                    folder.get("id")
-                    for folder in self.selection_panel.pinned_folder_registry.get_folders()
-                    if Path(folder.get("path", "")).resolve() == Path(destination_folder).resolve()
-                ),
-                None,
-            )
         prepared = []
         reserved_destinations = set()
 
@@ -2459,7 +2451,7 @@ class MainWindow(QWidget):
                         "custom_dir": str(destination_folder),
                         "new_name": new_name,
                         "post_action": post_action,
-                        "pinned_folder_id": getattr(self, "_active_pinned_folder_id", None),
+                        "pinned_folder_id": pinned_folder_id,
                     }
                     candidate = Path(destination_folder) / (
                         new_name + source.suffix
