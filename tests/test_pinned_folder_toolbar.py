@@ -71,6 +71,15 @@ class TestPinnedFolderToolbar(unittest.TestCase):
         self.panel.set_subfolders_enabled(True)
         self.assertTrue(self.panel.pinned_toolbar.isEnabled())
 
+    def test_pinned_move_options_reset_after_action_dispatch(self):
+        self.panel.pinned_open_after_move_cb.setChecked(True)
+        self.panel.pinned_move_all_queue_cb.setChecked(True)
+
+        self.panel.reset_pinned_move_options()
+
+        self.assertFalse(self.panel.pinned_open_after_move_cb.isChecked())
+        self.assertFalse(self.panel.pinned_move_all_queue_cb.isChecked())
+
     def test_unpin_context_action_keeps_physical_folder(self):
         record = self.registry.get_folder(self.custom_record["id"])
         self.panel._unpin_pinned_folder(record)
