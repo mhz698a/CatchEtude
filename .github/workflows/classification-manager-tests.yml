@@ -50,6 +50,7 @@ on:
       - "classification_registry.py"
       - "pinned_folders_registry.py"
       - "tests/test_pinned_folders_registry.py"
+      - "tests/test_pinned_folder_toolbar.py"
       - "decision_manager_dialog.py"
       - "tests/test_decision_editor_model.py"
       - "tests/test_decision_dispatcher.py"
