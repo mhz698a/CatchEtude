@@ -52,7 +52,7 @@ ETAPA 5 — RETIRADA DE KEEP DOWNLOADS [COMPLETADA]
 - Sustituir la clasificación heredada «Keep in downloads» por el centro de destinos anclados en la decisión 1.
 - Retirar el menú de acciones Keep/Save to another folder y su conexión con el panel principal.
 - Migrar de forma automática las configuraciones antiguas de `handler: keep` al nuevo `pinned_destinations`, elevando el esquema de clasificación de 5 a 6.
-- Mantener el ID 1, el orden, el estado, el icono y los ajustes visuales de la clasificación existente.
+- Mantener el ID 1, el orden, el icono y los ajustes visuales de la clasificación existente; forzar su estado habilitado para conservar el acceso al centro de destinos.
 - Registrar _conflicts como destino anclado de fábrica cuando se crea por primera vez el registro; no duplicar la carpeta física ni reanclarla si el usuario ya la desancló.
 - Mantener config.CONFLICTS como destino de respaldo de seguridad y conservar el resolvedor histórico para registros de movimientos antiguos.
 - Permitir desanclar _conflicts desde el menú de destinos sin borrar ni mover su contenido.
