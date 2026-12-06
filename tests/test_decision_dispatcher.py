@@ -159,6 +159,33 @@ class TestDecisionDispatcher(unittest.TestCase):
         saved = json.loads(self.config_path.read_text(encoding="utf-8"))
         self.assertEqual(saved["schema_version"], 5)
 
+    def test_legacy_keep_decision_migrates_to_pinned_destinations(self):
+        legacy = {
+            "id": 1,
+            "name": "Keep in downloads",
+            "name_key": "type_1",
+            "icon": "descargas.png",
+            "enabled": True,
+            "order": 1,
+            "handler": "keep",
+            "year_mode": "none",
+            "folder_source": "none",
+        }
+        registry = self._write_decisions([legacy])
+        decision = registry.get_decision(1)
+
+        self.assertEqual(decision["handler"], "pinned_destinations")
+        self.assertNotIn("name", decision)
+        saved = json.loads(self.config_path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["schema_version"], 6)
+
+        source = self.root / "pending.txt"
+        source.write_text("pending", encoding="utf-8")
+        destination = DecisionDispatcher(registry=registry).resolve_destination(
+            decision, source, new_name="renamed"
+        )
+        self.assertEqual(destination, self.conflicts / "renamed.txt")
+
     def test_episode_default_declares_folder_contains_and_secondary_line(self):
         episode=ClassificationRegistry(self.config_path).get_decision(3)
         self.assertEqual(episode["folder_contains"],"___[")
