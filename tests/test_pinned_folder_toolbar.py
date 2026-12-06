@@ -71,6 +71,28 @@ class TestPinnedFolderToolbar(unittest.TestCase):
         self.panel.set_subfolders_enabled(True)
         self.assertTrue(self.panel.pinned_toolbar.isEnabled())
 
+    def test_unpin_context_action_keeps_physical_folder(self):
+        record = self.registry.get_folder(self.custom_record["id"])
+        self.panel._unpin_pinned_folder(record)
+
+        self.assertTrue(self.custom_folder.is_dir())
+        self.assertIsNone(self.registry.get_folder(self.custom_record["id"]))
+
+    def test_rename_context_action_updates_path_and_preserves_id(self):
+        record = self.registry.get_folder(self.custom_record["id"])
+        renamed = self.custom_folder.with_name("Archive Renamed")
+        with patch(
+            "selection_panel_mgr.QtWidgets.QInputDialog.getText",
+            return_value=("Archive Renamed", True),
+        ):
+            self.panel._rename_pinned_folder(record)
+
+        self.assertFalse(self.custom_folder.exists())
+        self.assertTrue(renamed.is_dir())
+        updated = self.registry.get_folder(self.custom_record["id"])
+        self.assertEqual(updated["id"], self.custom_record["id"])
+        self.assertEqual(Path(updated["path"]), renamed.resolve())
+
 
 if __name__ == "__main__":
     unittest.main()
