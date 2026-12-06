@@ -269,12 +269,16 @@ class SelectionPanel(QWidget):
         else:
             self.refresh_classification_ui(force=True)
     def _update_pinned_toolbar_visibility(self) -> None:
-        """Show the pinned-folder controls only while decision 1 is selected."""
-        if hasattr(self, "pinned_toolbar"):
-            self.pinned_toolbar.setVisible(self._selected_type_id() == 1)
+        """Show controls only in decision 1 and discard options when leaving it."""
+        if not hasattr(self, "pinned_toolbar"):
+            return
+        is_pinned_decision = self._selected_type_id() == 1
+        self.pinned_toolbar.setVisible(is_pinned_decision)
+        if not is_pinned_decision:
+            self.reset_pinned_move_options()
 
     def reset_pinned_move_options(self) -> None:
-        """Clear the one-shot options after a pinned-destination action is dispatched."""
+        """Clear the one-shot options after dispatch or when leaving decision 1."""
         self.pinned_open_after_move_cb.setChecked(False)
         self.pinned_move_all_queue_cb.setChecked(False)
 
