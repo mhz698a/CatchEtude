@@ -121,6 +121,15 @@ class TestPinnedFolderToolbar(unittest.TestCase):
             self.panel.loc.get("pinned_no_destinations"),
         )
 
+    def test_pinned_toolbar_does_not_widen_subfolder_column(self):
+        toolbar_layout = self.panel.pinned_toolbar.layout()
+
+        self.assertIsInstance(toolbar_layout, QtWidgets.QVBoxLayout)
+        self.assertLessEqual(
+            self.panel.pinned_toolbar.sizeHint().width(),
+            self.panel.list_sub.minimumWidth(),
+        )
+
     def test_toolbar_options_start_unchecked(self):
         self.assertFalse(self.panel.pinned_open_after_move_cb.isChecked())
         self.assertFalse(self.panel.pinned_move_all_queue_cb.isChecked())
