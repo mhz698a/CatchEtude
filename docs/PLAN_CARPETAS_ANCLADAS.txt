@@ -59,13 +59,15 @@ ETAPA 5 — RETIRADA DE KEEP DOWNLOADS [COMPLETADA]
 - Proteger el centro de destinos frente a desactivación, eliminación y duplicación en el administrador de clasificaciones.
 - Mantener el registro de movimientos y la compatibilidad de Undo; la acción histórica `keep` continúa siendo reconocida por el resolvedor de destinos.
 
-ETAPA 6 — FAST VIEW PARA ICONOS DE PERSONAJES
+ETAPA 6 — FAST VIEW PARA ICONOS DE PERSONAJES [IMPLEMENTADA]
 - Sustituir la apertura con el programa predeterminado del sistema por Fast View.
 - Reutilizar fast_image_viewer.py y open_image_viewer(); no crear otro visor.
 - Cargar directamente el icono resuelto para la carpeta del personaje.
 - Conservar la resolución de iconos heredados de clasificaciones principales.
 - No modificar character_data.icon_path ni mover el archivo del icono.
 - Mantener intactas la selección y la asignación de iconos.
+- Si el archivo del icono ya no existe, no abrir el visor; los errores de apertura se registran y se notifican en la interfaz.
+- Añadir cobertura para apertura del icono en la ventana Fast View compartida y para rutas inexistentes.
 
 CRITERIOS TRANSVERSALES
 - Una sola PR para todas las etapas; no crear PR adicionales.
