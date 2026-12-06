@@ -2095,7 +2095,7 @@ class MainWindow(QWidget):
                     self.loc.get("pinned_folder_missing").format(path=target_folder),
                     6000,
                 )
-                self.selection_panel._refresh_pinned_destinations_menu()
+                self.selection_panel._refresh_pinned_folder_list()
                 return
 
             if self.state_manager.current_state() != State.USER_DECIDING:
