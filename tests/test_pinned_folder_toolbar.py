@@ -97,6 +97,30 @@ class TestPinnedFolderToolbar(unittest.TestCase):
         self.assertFalse(self.panel.pinned_open_after_move_cb.isChecked())
         self.assertFalse(self.panel.pinned_move_all_queue_cb.isChecked())
 
+    def test_character_icon_opens_in_shared_fast_view(self):
+        icon_path = self.custom_folder / "character-icon.png"
+        icon_path.write_bytes(b"test image payload")
+        viewer = object()
+
+        with patch(
+            "selection_panel_mgr.open_image_viewer",
+            return_value=viewer,
+        ) as open_viewer:
+            result = self.panel._open_character_icon_in_fast_view(icon_path)
+
+        self.assertIs(result, viewer)
+        open_viewer.assert_called_once_with(icon_path, self.panel.window())
+        self.assertTrue(icon_path.is_file())
+
+    def test_missing_character_icon_does_not_open_fast_view(self):
+        missing_path = self.custom_folder / "missing-icon.png"
+
+        with patch("selection_panel_mgr.open_image_viewer") as open_viewer:
+            result = self.panel._open_character_icon_in_fast_view(missing_path)
+
+        self.assertIsNone(result)
+        open_viewer.assert_not_called()
+
     def test_unpin_context_action_keeps_physical_folder(self):
         record = self.registry.get_folder(self.custom_record["id"])
         self.panel._unpin_pinned_folder(record)
