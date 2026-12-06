@@ -184,18 +184,22 @@ class SelectionPanel(QWidget):
         self.pinned_toolbar = QtWidgets.QWidget(self)
         self.pinned_toolbar.setObjectName("PinnedFoldersToolbar")
         self.pinned_toolbar.setMaximumWidth(self.list_sub.minimumWidth())
-        pinned_toolbar_layout = QtWidgets.QVBoxLayout(self.pinned_toolbar)
+        pinned_toolbar_layout = QtWidgets.QHBoxLayout(self.pinned_toolbar)
         pinned_toolbar_layout.setContentsMargins(0, 4, 0, 0)
-        pinned_toolbar_layout.setSpacing(4)
+        pinned_toolbar_layout.setSpacing(8)
 
         self.pinned_add_button = QtWidgets.QPushButton(
             self.loc.get("pinned_add_folder"), self.pinned_toolbar
+        )
+        self.pinned_add_button.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Maximum,
+            QtWidgets.QSizePolicy.Policy.Fixed,
         )
         self.pinned_add_button.clicked.connect(self._add_pinned_folder)
         pinned_toolbar_layout.addWidget(
             self.pinned_add_button,
             0,
-            QtCore.Qt.AlignmentFlag.AlignLeft,
+            QtCore.Qt.AlignmentFlag.AlignVCenter,
         )
 
         self.pinned_open_after_move_cb = QtWidgets.QCheckBox(
@@ -207,6 +211,10 @@ class SelectionPanel(QWidget):
             self.pinned_open_after_move_cb,
             self.pinned_toolbar,
         )
+        self.pinned_open_after_move_label.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Maximum,
+            QtWidgets.QSizePolicy.Policy.Preferred,
+        )
         self.pinned_open_after_move_cb.setToolTip(
             self.loc.get("pinned_open_after_move")
         )
@@ -217,7 +225,9 @@ class SelectionPanel(QWidget):
             self._build_pinned_option_row(
                 self.pinned_open_after_move_cb,
                 self.pinned_open_after_move_label,
-            )
+            ),
+            0,
+            QtCore.Qt.AlignmentFlag.AlignVCenter,
         )
 
         self.pinned_move_all_queue_cb = QtWidgets.QCheckBox(
@@ -229,6 +239,10 @@ class SelectionPanel(QWidget):
             self.pinned_move_all_queue_cb,
             self.pinned_toolbar,
         )
+        self.pinned_move_all_queue_label.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Maximum,
+            QtWidgets.QSizePolicy.Policy.Preferred,
+        )
         self.pinned_move_all_queue_cb.setToolTip(
             self.loc.get("pinned_move_all_queue")
         )
@@ -239,13 +253,17 @@ class SelectionPanel(QWidget):
             self._build_pinned_option_row(
                 self.pinned_move_all_queue_cb,
                 self.pinned_move_all_queue_label,
-            )
+            ),
+            0,
+            QtCore.Qt.AlignmentFlag.AlignVCenter,
         )
+        pinned_toolbar_layout.addStretch(1)
         self.pinned_toolbar.hide()
         self._refresh_pinned_folder_list()
         self._update_pinned_toolbar_visibility()
         v_sub.addWidget(self.pinned_toolbar)
-
+        
+        # adding final
         bottom_h_row.addLayout(v_sub)
         layout.addLayout(bottom_h_row)
         
