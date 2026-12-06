@@ -1,0 +1,17 @@
+QTableWidget {
+    border: none;
+    background: #252525;
+    color: white
+}
+QTableWidget::item {
+    border-radius: 4px;
+    padding: 4px;
+}
+QTableWidget::item:selected {
+    background-color: #464646;
+    color: white;
+}
+QTableWidget::item:disabled {
+    background-color: #252525;
+    color: rgb(126, 126, 126);
+}

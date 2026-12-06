@@ -113,11 +113,12 @@ class SelectionPanel(QWidget):
         self._last_loaded_year = None
         self._recent_subfolders = []
         self._recent_items_by_label = {}
+        self._pinned_toolbar_height_offset = 0
+        self._sub_base_max_height: int | None = None
         self._build_ui()
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
                 
         # -------------------
         # Type Column
@@ -138,7 +139,7 @@ class SelectionPanel(QWidget):
         self.list_type.setFixedHeight(45)
         self._fill_type_list()
         self.list_type.currentRowChanged.connect(self._on_type_changed)
-        self.list_type.setStyleSheet(load_stylesheet("selection_panel_type.css"))
+        self.list_type.setStyleSheet(load_stylesheet("clasification_panel.css"))
         
         type_decition_bar.addWidget(self.list_type, 1)
         layout.addLayout(type_decition_bar)
@@ -148,7 +149,7 @@ class SelectionPanel(QWidget):
         # Fila de Desicion y Años (top row)
         # ==========================
         bottom_h_row = QHBoxLayout()
-
+        
         # -------------------
         # Year Column (top row)
         # -------------------
@@ -156,9 +157,9 @@ class SelectionPanel(QWidget):
         v_year = QVBoxLayout()
 
         self.list_year = YearsTableWidget(config.YEARS, self)
-        self.list_year.setMaximumHeight(430)
+        self.list_year.setMaximumHeight(440)
         self.list_year.setMaximumWidth(100)
-        self.list_year.setStyleSheet(load_stylesheet("selection_panel_year.css"))
+        self.list_year.setStyleSheet(load_stylesheet("year_panel.css"))
         self.list_year.yearChanged.connect(self._on_year_changed)
         self.list_year.setEnabled(False)
 
@@ -172,6 +173,8 @@ class SelectionPanel(QWidget):
 
         # Subfolder Column
         v_sub = QVBoxLayout()
+        v_sub.setContentsMargins(0, 0, 0, 0)
+        v_sub.setSpacing(0)
         self.list_sub = SubfolderButtonList()
         self.list_sub.setEnabled(False)
         self.list_sub.clicked.connect(self._on_subfolder_clicked)
@@ -183,10 +186,17 @@ class SelectionPanel(QWidget):
         # subfolder list. Keep this toolbar within that same column width.
         self.pinned_toolbar = QtWidgets.QWidget(self)
         self.pinned_toolbar.setObjectName("PinnedFoldersToolbar")
-        self.pinned_toolbar.setMaximumWidth(self.list_sub.minimumWidth())
+        self.pinned_toolbar.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding,
+            QtWidgets.QSizePolicy.Policy.Fixed,
+        )
+        self.pinned_toolbar.setMaximumHeight(25)
+        self.pinned_toolbar.setStyleSheet(
+            "#PinnedFoldersToolbar { background-color: #252525; }"
+        )        
         pinned_toolbar_layout = QtWidgets.QHBoxLayout(self.pinned_toolbar)
-        pinned_toolbar_layout.setContentsMargins(0, 4, 0, 0)
-        pinned_toolbar_layout.setSpacing(8)
+        pinned_toolbar_layout.setContentsMargins(0, 0, 0, 0)
+        pinned_toolbar_layout.setSpacing(3)
 
         self.pinned_add_button = QtWidgets.QPushButton(
             self.loc.get("pinned_add_folder"), self.pinned_toolbar
@@ -268,6 +278,47 @@ class SelectionPanel(QWidget):
         layout.addLayout(bottom_h_row)
         
 
+    def _sync_subfolder_list_height_for_pinned_toolbar(self, visible: bool) -> None:
+        """Subtract pinned_toolbar height from list_sub while visible."""
+        if not hasattr(self, "list_sub") or not hasattr(self, "pinned_toolbar"):
+            return
+
+        if visible:
+            # Ensure layout geometry is up to date before reading sizeHint().
+            self.pinned_toolbar.adjustSize()
+            toolbar_h = self.pinned_toolbar.sizeHint().height()
+            if toolbar_h <= 0:
+                toolbar_h = self.pinned_toolbar.height()
+
+            # Include vertical spacing added by v_sub when toolbar is visible.
+            parent_layout = self.pinned_toolbar.parentWidget().layout() if self.pinned_toolbar.parentWidget() else None
+            spacing = parent_layout.spacing() if isinstance(parent_layout, QtWidgets.QVBoxLayout) else 0
+            total_deduction = max(0, toolbar_h + spacing)
+
+            if self._pinned_toolbar_height_offset != total_deduction:
+                # Restore previous deduction before applying the new one.
+                if self._pinned_toolbar_height_offset > 0 and self.list_sub.maximumHeight() < QtWidgets.QWIDGETSIZE_MAX:
+                    self.list_sub.setMaximumHeight(
+                        self.list_sub.maximumHeight() + self._pinned_toolbar_height_offset
+                    )
+
+                current_h = self.list_sub.height()
+                if current_h > 0:
+                    target_max = max(60, current_h - total_deduction)
+                    self.list_sub.setMaximumHeight(target_max)
+                    self._pinned_toolbar_height_offset = total_deduction
+        else:
+            if self._pinned_toolbar_height_offset > 0:
+                if self.list_sub.maximumHeight() < QtWidgets.QWIDGETSIZE_MAX:
+                    self.list_sub.setMaximumHeight(
+                        self.list_sub.maximumHeight() + self._pinned_toolbar_height_offset
+                    )
+                # If no explicit cap existed originally, release back to unlimited.
+                if self._sub_base_max_height is None:
+                    self.list_sub.setMaximumHeight(QtWidgets.QWIDGETSIZE_MAX)
+                else:
+                    self.list_sub.setMaximumHeight(self._sub_base_max_height)
+                self._pinned_toolbar_height_offset = 0
 
     def on_classification_registry_changed(self):
         """Refresh the selection panel after the registry has been saved."""
@@ -311,12 +362,14 @@ class SelectionPanel(QWidget):
             self._populate_recent_subfolders()
         else:
             self.refresh_classification_ui(force=True)
+            
     def _update_pinned_toolbar_visibility(self) -> None:
         """Show controls only in decision 1 and discard options when leaving it."""
         if not hasattr(self, "pinned_toolbar"):
             return
         is_pinned_decision = self._selected_type_id() == 1
         self.pinned_toolbar.setVisible(is_pinned_decision)
+        self._sync_subfolder_list_height_for_pinned_toolbar(is_pinned_decision)
         if not is_pinned_decision:
             self.reset_pinned_move_options()
 
@@ -598,6 +651,7 @@ class SelectionPanel(QWidget):
         year = recent.get("year")
         classification = f"{type_label} ({year})" if year is not None else type_label
         return f'{recent["name"]} — {classification}'
+    
     def _populate_recent_subfolders(self):
         """Display the MRU folders directly in the subfolder list."""
         self._update_pinned_toolbar_visibility()
