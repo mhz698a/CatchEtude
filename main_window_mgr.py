@@ -2451,18 +2451,31 @@ class MainWindow(QWidget):
         post_action: str = "none",
         destination_folder: Path | None = None,
         pinned_folder_id: str | None = None,
+        move_all_queue: bool = False,
     ):
-        """Move selected queue entries to a classification subfolder in parallel."""
+        """Move selected entries or the complete pending queue to one destination."""
         active_source = self.filepath
         sel = self.selection_panel.get_selection()
+        if move_all_queue:
+            selected_sources = self.state_manager.start_all_background_moves()
+            if not selected_sources:
+                self.selection_panel.set_subfolders_enabled(True)
+                self.show_status("No hay archivos en cola para mover.", 5000)
+                return
         prepared = []
         reserved_destinations = set()
 
         for source in dict.fromkeys(selected_sources):
             if not source.exists() or source.is_dir():
+                if move_all_queue:
+                    self.state_manager.fail_background_move(source)
                 continue
 
             if is_file_locked(source):
+                if move_all_queue:
+                    logging.warning("Skipping locked queued file for pinned move: %s", source)
+                    self.state_manager.fail_background_move(source)
+                    continue
                 if source == active_source:
                     self.show_status(self.loc.get("msg_file_locked"), 5000)
                     self.selection_panel.set_subfolders_enabled(True)
@@ -2504,6 +2517,9 @@ class MainWindow(QWidget):
                     candidate = compute_destination(decision, source)
             except Exception:
                 logging.exception("Could not prepare selected queue file for move: %s", source)
+                if move_all_queue:
+                    self.state_manager.fail_background_move(source)
+                    continue
                 if source == active_source:
                     self.selection_panel.set_subfolders_enabled(True)
                     self.show_status("No se pudo preparar el archivo activo para moverlo.", 5000)
@@ -2512,6 +2528,9 @@ class MainWindow(QWidget):
 
             destination = self._check_batch_destination_collision(candidate)
             if destination is None:
+                if move_all_queue:
+                    self.state_manager.fail_background_move(source)
+                    continue
                 if source == active_source:
                     self.selection_panel.set_subfolders_enabled(True)
                     self.show_status(
@@ -2536,21 +2555,35 @@ class MainWindow(QWidget):
                 "source_meta": source_meta,
             })
 
-        if not prepared or active_source not in {task["source"] for task in prepared}:
-            self.selection_panel.set_subfolders_enabled(True)
-            self.show_status("No se pudieron preparar archivos seleccionados para mover.", 5000)
+        if not prepared:
+            if move_all_queue:
+                self.filepath = None
+                self.action_panel.clear()
+                self.show_status("No se pudieron preparar archivos de la cola para mover.", 5000)
+            else:
+                self.selection_panel.set_subfolders_enabled(True)
+                self.show_status("No se pudieron preparar archivos seleccionados para mover.", 5000)
             return
 
-        sources = self.state_manager.reserve_selected_background_moves(
-            [task["source"] for task in prepared]
-        )
-        if not sources:
-            self.selection_panel.set_subfolders_enabled(True)
-            self.show_status("La cola cambió; no se movió ningún archivo seleccionado.", 5000)
-            return
+        if move_all_queue:
+            move_tasks = prepared
+        else:
+            if active_source not in {task["source"] for task in prepared}:
+                self.selection_panel.set_subfolders_enabled(True)
+                self.show_status("No se pudieron preparar archivos seleccionados para mover.", 5000)
+                return
 
-        reserved_sources = set(sources)
-        move_tasks = [task for task in prepared if task["source"] in reserved_sources]
+            sources = self.state_manager.reserve_selected_background_moves(
+                [task["source"] for task in prepared]
+            )
+            if not sources:
+                self.selection_panel.set_subfolders_enabled(True)
+                self.show_status("La cola cambió; no se movió ningún archivo seleccionado.", 5000)
+                return
+
+            reserved_sources = set(sources)
+            move_tasks = [task for task in prepared if task["source"] in reserved_sources]
+
         batch_post_action_id = None
         if not self._bulk_subfolder_name and post_action == "open_folder" and move_tasks:
             batch_post_action_id = self._register_batch_post_action(
@@ -2580,7 +2613,9 @@ class MainWindow(QWidget):
                     logging.exception("Could not enqueue selected queue move: %s", source)
                     self.state_manager.fail_background_move(source)
                     if batch_post_action_id is not None:
-                        self._complete_batch_post_action(batch_post_action_id)
+                        self._complete_batch_post_action(
+                            batch_post_action_id, success=False
+                        )
                     continue
 
                 scheduled_count += 1
@@ -2591,7 +2626,8 @@ class MainWindow(QWidget):
         finally:
             self.filepath = None
             self.action_panel.clear()
-            self.state_manager.finish_selected_background_moves()
+            if not move_all_queue:
+                self.state_manager.finish_selected_background_moves()
 
         if scheduled_count:
             status = f"Moviendo {scheduled_count} archivo(s) a {sub_name}."
