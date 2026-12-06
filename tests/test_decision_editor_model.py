@@ -330,7 +330,7 @@ class TestClassificationRegistryPersistence(unittest.TestCase):
 
         migrated = ClassificationRegistry(self.config_path)
 
-        self.assertEqual(migrated.SCHEMA_VERSION, 5)
+        self.assertEqual(migrated.SCHEMA_VERSION, 6)
         self.assertEqual(migrated.get_decision(2)["background_color"], "")
         self.assertTrue(migrated.get_decision(2)["show_character_icons"])
         self.assertTrue(migrated.get_decision(9)["show_character_icons"])
