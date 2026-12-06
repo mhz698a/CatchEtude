@@ -2460,7 +2460,7 @@ class MainWindow(QWidget):
             selected_sources = self.state_manager.start_all_background_moves()
             if not selected_sources:
                 self.selection_panel.set_subfolders_enabled(True)
-                self.show_status("No hay archivos en cola para mover.", 5000)
+                self.show_status(self.loc.get("pinned_move_queue_empty"), 5000)
                 return
         prepared = []
         reserved_destinations = set()
@@ -2559,7 +2559,7 @@ class MainWindow(QWidget):
             if move_all_queue:
                 self.filepath = None
                 self.action_panel.clear()
-                self.show_status("No se pudieron preparar archivos de la cola para mover.", 5000)
+                self.show_status(self.loc.get("pinned_move_queue_prepare_failed"), 5000)
             else:
                 self.selection_panel.set_subfolders_enabled(True)
                 self.show_status("No se pudieron preparar archivos seleccionados para mover.", 5000)
