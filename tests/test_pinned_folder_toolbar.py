@@ -80,6 +80,49 @@ class TestPinnedFolderToolbar(unittest.TestCase):
         self.assertFalse(self.panel.pinned_open_after_move_cb.isChecked())
         self.assertFalse(self.panel.pinned_move_all_queue_cb.isChecked())
 
+    def test_batch_post_action_opens_once_after_successful_completion(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from main_window_mgr import MainWindow
+
+        target = self.custom_folder
+        fake = SimpleNamespace(
+            _batch_post_action_counter=0,
+            _batch_post_action_batches={},
+            _run_post_action=Mock(),
+        )
+        batch_id = MainWindow._register_batch_post_action(
+            fake, target, "open_folder", 2
+        )
+
+        MainWindow._complete_batch_post_action(fake, batch_id, success=False)
+        fake._run_post_action.assert_not_called()
+
+        MainWindow._complete_batch_post_action(fake, batch_id, success=True)
+        fake._run_post_action.assert_called_once_with(target, "open_folder")
+        self.assertNotIn(batch_id, fake._batch_post_action_batches)
+
+    def test_batch_post_action_does_not_open_when_all_moves_fail(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from main_window_mgr import MainWindow
+
+        target = self.custom_folder
+        fake = SimpleNamespace(
+            _batch_post_action_counter=0,
+            _batch_post_action_batches={},
+            _run_post_action=Mock(),
+        )
+        batch_id = MainWindow._register_batch_post_action(
+            fake, target, "open_folder", 2
+        )
+
+        MainWindow._complete_batch_post_action(fake, batch_id, success=False)
+        MainWindow._complete_batch_post_action(fake, batch_id, success=False)
+
+        fake._run_post_action.assert_not_called()
+        self.assertNotIn(batch_id, fake._batch_post_action_batches)
+
     def test_unpin_context_action_keeps_physical_folder(self):
         record = self.registry.get_folder(self.custom_record["id"])
         self.panel._unpin_pinned_folder(record)
