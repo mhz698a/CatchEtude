@@ -47,6 +47,28 @@ from character_folder_sync import (
     validate_character_folder_name,
 )
 
+class CheckBoxTextLabel(QtWidgets.QLabel):
+    """Wrapped checkbox label that toggles its associated checkbox when clicked."""
+
+    def __init__(self, text: str, checkbox: QtWidgets.QCheckBox, parent=None):
+        super().__init__(text, parent)
+        self._checkbox = checkbox
+        self.setBuddy(checkbox)
+        self.setWordWrap(True)
+        self.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        self.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Preferred,
+        )
+
+    def mousePressEvent(self, event):
+        if event.button() == QtCore.Qt.MouseButton.LeftButton:
+            self._checkbox.toggle()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+
 class SelectionPanel(QWidget):
     """
     Panel for selecting classification type, year, and subfolder.
@@ -158,12 +180,10 @@ class SelectionPanel(QWidget):
         v_sub.addWidget(self.list_sub)
 
         # Decision 1 displays pinned destinations directly in the standard
-        # subfolder list. The toolbar only provides add and one-shot move options.
+        # subfolder list. Keep this toolbar within that same column width.
         self.pinned_toolbar = QtWidgets.QWidget(self)
         self.pinned_toolbar.setObjectName("PinnedFoldersToolbar")
-        # Keep controls in a vertical stack. A single horizontal row would
-        # add the full width of both checkbox labels to the subfolder column's
-        # size hint, making decision 1 wider than every other classification.
+        self.pinned_toolbar.setMaximumWidth(self.list_sub.minimumWidth())
         pinned_toolbar_layout = QtWidgets.QVBoxLayout(self.pinned_toolbar)
         pinned_toolbar_layout.setContentsMargins(0, 4, 0, 0)
         pinned_toolbar_layout.setSpacing(4)
@@ -179,14 +199,36 @@ class SelectionPanel(QWidget):
         )
 
         self.pinned_open_after_move_cb = QtWidgets.QCheckBox(
-            self.loc.get("pinned_open_after_move"), self.pinned_toolbar
+            "",
+            self.pinned_toolbar,
         )
-        pinned_toolbar_layout.addWidget(self.pinned_open_after_move_cb)
+        self.pinned_open_after_move_label = CheckBoxTextLabel(
+            self.loc.get("pinned_open_after_move"),
+            self.pinned_open_after_move_cb,
+            self.pinned_toolbar,
+        )
+        pinned_toolbar_layout.addWidget(
+            self._build_pinned_option_row(
+                self.pinned_open_after_move_cb,
+                self.pinned_open_after_move_label,
+            )
+        )
 
         self.pinned_move_all_queue_cb = QtWidgets.QCheckBox(
-            self.loc.get("pinned_move_all_queue"), self.pinned_toolbar
+            "",
+            self.pinned_toolbar,
         )
-        pinned_toolbar_layout.addWidget(self.pinned_move_all_queue_cb)
+        self.pinned_move_all_queue_label = CheckBoxTextLabel(
+            self.loc.get("pinned_move_all_queue"),
+            self.pinned_move_all_queue_cb,
+            self.pinned_toolbar,
+        )
+        pinned_toolbar_layout.addWidget(
+            self._build_pinned_option_row(
+                self.pinned_move_all_queue_cb,
+                self.pinned_move_all_queue_label,
+            )
+        )
         self.pinned_toolbar.hide()
         self._refresh_pinned_folder_list()
         self._update_pinned_toolbar_visibility()
@@ -227,8 +269,10 @@ class SelectionPanel(QWidget):
         selected_type_id = self._selected_type_id()
         self._fill_type_list(selected_type_id)
         self.pinned_add_button.setText(self.loc.get("pinned_add_folder"))
-        self.pinned_open_after_move_cb.setText(self.loc.get("pinned_open_after_move"))
-        self.pinned_move_all_queue_cb.setText(self.loc.get("pinned_move_all_queue"))
+        self.pinned_open_after_move_label.setText(self.loc.get("pinned_open_after_move"))
+        self.pinned_open_after_move_cb.setToolTip(self.loc.get("pinned_open_after_move"))
+        self.pinned_move_all_queue_label.setText(self.loc.get("pinned_move_all_queue"))
+        self.pinned_move_all_queue_cb.setToolTip(self.loc.get("pinned_move_all_queue"))
         self._refresh_pinned_folder_list()
         self._update_pinned_toolbar_visibility()
         if self._selected_type_id() == 0:
@@ -260,6 +304,20 @@ class SelectionPanel(QWidget):
 
     def _is_pinned_folder_busy(self, folder_id: str) -> bool:
         return folder_id in self._pinned_folder_busy_ids
+
+    def _build_pinned_option_row(
+        self,
+        checkbox: QtWidgets.QCheckBox,
+        label: CheckBoxTextLabel,
+    ) -> QtWidgets.QWidget:
+        """Create a compact, wrapping checkbox row inside the pinned toolbar."""
+        row = QtWidgets.QWidget(self.pinned_toolbar)
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(0, 0, 0, 0)
+        row_layout.setSpacing(6)
+        row_layout.addWidget(checkbox, 0, QtCore.Qt.AlignmentFlag.AlignTop)
+        row_layout.addWidget(label, 1)
+        return row
 
     def _refresh_pinned_folder_list(self) -> None:
         """Render every registered destination as a regular subfolder-list row."""
