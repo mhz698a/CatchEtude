@@ -473,7 +473,9 @@ class DecisionManagerDialog(QtWidgets.QDialog):
                 | QtCore.Qt.ItemFlag.ItemIsEnabled
                 | QtCore.Qt.ItemFlag.ItemIsSelectable
             )
-            if decision.get("handler") != "pinned_destinations":
+            if decision.get("handler") == "pinned_destinations":
+                item_flags &= ~QtCore.Qt.ItemFlag.ItemIsUserCheckable
+            else:
                 item_flags |= QtCore.Qt.ItemFlag.ItemIsUserCheckable
             item.setFlags(item_flags)
             item.setCheckState(
