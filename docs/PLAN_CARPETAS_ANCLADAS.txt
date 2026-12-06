@@ -48,14 +48,16 @@ ETAPA 4 — MOVIMIENTOS Y OPCIONES TEMPORALES [COMPLETADA]
 - Las opciones son temporales y no persisten entre decisiones ni operaciones.
 - Traducciones y pruebas del reinicio de opciones incorporadas; compilación y suites CI relacionadas aprobadas.
 
-ETAPA 5 — RETIRADA DE KEEP DOWNLOADS
-- Retirar el botón y las referencias visuales de Keep Downloads.
-- Convertir _conflicts en un destino anclado de fábrica, sin crear una carpeta duplicada.
-- Conservar el comportamiento actual que utiliza _conflicts como destino de respaldo.
-- Migrar la configuración de forma segura, sin borrar carpetas ni archivos.
-- Permitir desanclar _conflicts sin perder su contenido.
-- Mantener compatibilidad con entradas históricas de Undo.
-- _conflicts deja de ser una función especial de interfaz y pasa a ser un destino más del registro.
+ETAPA 5 — RETIRADA DE KEEP DOWNLOADS [COMPLETADA]
+- Sustituir la clasificación heredada «Keep in downloads» por el centro de destinos anclados en la decisión 1.
+- Retirar el menú de acciones Keep/Save to another folder y su conexión con el panel principal.
+- Migrar de forma automática las configuraciones antiguas de `handler: keep` al nuevo `pinned_destinations`, elevando el esquema de clasificación de 5 a 6.
+- Mantener el ID 1, el orden, el estado, el icono y los ajustes visuales de la clasificación existente.
+- Registrar _conflicts como destino anclado de fábrica cuando se crea por primera vez el registro; no duplicar la carpeta física ni reanclarla si el usuario ya la desancló.
+- Mantener config.CONFLICTS como destino de respaldo de seguridad y conservar el resolvedor histórico para registros de movimientos antiguos.
+- Permitir desanclar _conflicts desde el menú de destinos sin borrar ni mover su contenido.
+- Proteger el centro de destinos frente a eliminación y duplicación en el administrador de clasificaciones.
+- Mantener el registro de movimientos y la compatibilidad de Undo; la acción histórica `keep` continúa siendo reconocida por el resolvedor de destinos.
 
 ETAPA 6 — FAST VIEW PARA ICONOS DE PERSONAJES
 - Sustituir la apertura con el programa predeterminado del sistema por Fast View.
