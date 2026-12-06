@@ -71,6 +71,16 @@ class TestPinnedFolderToolbar(unittest.TestCase):
         self.panel.set_subfolders_enabled(True)
         self.assertTrue(self.panel.pinned_toolbar.isEnabled())
 
+    def test_pinned_move_options_reset_when_leaving_decision_one(self):
+        self.panel.pinned_open_after_move_cb.setChecked(True)
+        self.panel.pinned_move_all_queue_cb.setChecked(True)
+
+        self.panel.list_type.setCurrentRow(0)
+
+        self.assertTrue(self.panel.pinned_toolbar.isHidden())
+        self.assertFalse(self.panel.pinned_open_after_move_cb.isChecked())
+        self.assertFalse(self.panel.pinned_move_all_queue_cb.isChecked())
+
     def test_pinned_move_options_reset_after_action_dispatch(self):
         self.panel.pinned_open_after_move_cb.setChecked(True)
         self.panel.pinned_move_all_queue_cb.setChecked(True)
