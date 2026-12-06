@@ -120,7 +120,7 @@ class TestPinnedFolderToolbar(unittest.TestCase):
         record = self.registry.get_folder(self.custom_record["id"])
         with patch(
             "selection_panel_mgr.QtWidgets.QInputDialog.getText",
-            return_value=("CON", True),
+            return_value=("CON.txt", True),
         ):
             self.panel._rename_pinned_folder(record)
 
