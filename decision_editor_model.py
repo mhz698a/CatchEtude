@@ -291,7 +291,10 @@ class DecisionEditorModel:
     def set_enabled(self, decision_id: int, enabled: bool) -> None:
         if not isinstance(enabled, bool):
             raise TypeError("enabled must be a boolean")
-        self._decisions[self._index_of(decision_id)]["enabled"] = enabled
+        decision = self._decisions[self._index_of(decision_id)]
+        if decision.get("handler") == "pinned_destinations" and not enabled:
+            raise ValueError("The pinned destinations classification cannot be disabled")
+        decision["enabled"] = enabled
 
     def move(self, decision_id: int, offset: int) -> None:
         if offset not in (-1, 1):
