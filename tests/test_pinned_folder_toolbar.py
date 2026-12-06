@@ -136,6 +136,57 @@ class TestPinnedFolderToolbar(unittest.TestCase):
             QtWidgets.QSizePolicy.Policy.Ignored,
         )
 
+    def test_another_folder_button_follows_add_folder(self):
+        layout = self.panel.pinned_button_row.layout()
+        self.assertIs(layout.itemAt(0).widget(), self.panel.pinned_add_button)
+        self.assertIs(layout.itemAt(1).widget(), self.panel.pinned_another_button)
+        self.assertEqual(
+            self.panel.pinned_another_button.text(),
+            self.panel.loc.get("pinned_another_folder"),
+        )
+
+    def test_another_folder_picker_emits_temporary_destination(self):
+        another = Path(self.temp.name) / "Temporary Destination"
+        another.mkdir()
+        emitted = []
+        self.panel.another_folder_clicked.connect(emitted.append)
+        self.panel.pinned_open_after_move_cb.setChecked(True)
+        self.panel.pinned_move_all_queue_cb.setChecked(True)
+
+        with patch(
+            "selection_panel_mgr.QtWidgets.QFileDialog.getExistingDirectory",
+            return_value=str(another),
+        ) as picker:
+            self.panel._choose_another_folder()
+
+        picker.assert_called_once()
+        self.assertEqual(
+            emitted,
+            [{
+                "id": None,
+                "name": another.name,
+                "path": str(another.resolve()),
+            }],
+        )
+        self.assertTrue(self.panel.pinned_open_after_move_cb.isChecked())
+        self.assertTrue(self.panel.pinned_move_all_queue_cb.isChecked())
+
+    def test_canceling_another_folder_picker_resets_one_shot_options(self):
+        emitted = []
+        self.panel.another_folder_clicked.connect(emitted.append)
+        self.panel.pinned_open_after_move_cb.setChecked(True)
+        self.panel.pinned_move_all_queue_cb.setChecked(True)
+
+        with patch(
+            "selection_panel_mgr.QtWidgets.QFileDialog.getExistingDirectory",
+            return_value="",
+        ):
+            self.panel._choose_another_folder()
+
+        self.assertEqual(emitted, [])
+        self.assertFalse(self.panel.pinned_open_after_move_cb.isChecked())
+        self.assertFalse(self.panel.pinned_move_all_queue_cb.isChecked())
+
     def test_toolbar_options_start_unchecked(self):
         self.assertFalse(self.panel.pinned_open_after_move_cb.isChecked())
         self.assertFalse(self.panel.pinned_move_all_queue_cb.isChecked())
