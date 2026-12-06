@@ -28,7 +28,7 @@ class TestPinnedFolderRegistry(unittest.TestCase):
         self.assertEqual(len(folders), 1)
         self.assertEqual(folders[0]["id"], PinnedFolderRegistry.FACTORY_CONFLICTS_ID)
         self.assertEqual(folders[0]["kind"], "conflicts")
-        self.assertEqual(Path(folders[0]["path"]), self.conflicts)
+        self.assertEqual(Path(folders[0]["path"]).resolve(), self.conflicts.resolve())
         self.assertTrue(self.settings.is_file())
 
     def test_factory_folder_can_be_unpinned_without_deleting_directory(self):
