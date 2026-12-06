@@ -255,6 +255,9 @@ class MainWindow(QWidget):
         self.selection_panel.pinned_folder_clicked.connect(
             self._move_to_pinned_folder
         )
+        self.selection_panel.another_folder_clicked.connect(
+            self._move_to_pinned_folder
+        )
         self.selection_panel.copy_to_subfolder_clicked.connect(
             self._copy_selected_queue_files_to_subfolder
         )
@@ -2080,7 +2083,7 @@ class MainWindow(QWidget):
             )
 
     def _move_to_pinned_folder(self, folder: dict):
-        """Move the active file, selected files, or the entire queue to a pinned destination."""
+        """Move the active file, selected files, or the entire queue to a pinned or temporary destination."""
         open_after_move = self.selection_panel.pinned_open_after_move_cb.isChecked()
         move_all_queue = self.selection_panel.pinned_move_all_queue_cb.isChecked()
         post_action = "open_folder" if open_after_move else "none"
@@ -2091,11 +2094,16 @@ class MainWindow(QWidget):
 
             target_folder = Path(folder.get("path", ""))
             if not target_folder.is_dir():
+                message_key = (
+                    "pinned_folder_missing" if folder.get("id")
+                    else "destination_folder_missing"
+                )
                 self.show_status(
-                    self.loc.get("pinned_folder_missing").format(path=target_folder),
+                    self.loc.get(message_key).format(path=target_folder),
                     6000,
                 )
-                self.selection_panel._refresh_pinned_folder_list()
+                if folder.get("id"):
+                    self.selection_panel._refresh_pinned_folder_list()
                 return
 
             if self.state_manager.current_state() != State.USER_DECIDING:
