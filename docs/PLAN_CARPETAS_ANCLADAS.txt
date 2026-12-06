@@ -18,7 +18,8 @@ ETAPA 1 — MOTOR Y REGISTRO DE CARPETAS ANCLADAS
 
 ETAPA 2 — INTEGRACIÓN VISUAL EN DECISIÓN 1
 - Añadir una toolbar en la parte inferior de la lista de subcarpetas, visible exclusivamente en la decisión 1.
-- Incluir un botón para agregar carpetas.
+- Incluir el botón «Agregar carpeta» para registrar destinos anclados.
+- Añadir «Otra carpeta», que abre un selector de directorios y mueve allí el archivo activo, la selección de la cola o toda la cola según las opciones temporales, sin registrar ese destino como carpeta anclada.
 - Incluir las opciones «Abrir carpeta tras mover» y «Mover todos los archivos de la cola de descargas».
 - Presentar las carpetas ancladas como botones dentro de la lista de subcarpetas existente de la decisión 1, reutilizando su presentación, scroll y clics. No crear un menú desplegable de destinos ni una segunda lista.
 - Seleccionar un destino anclado mueve el archivo activo o los archivos seleccionados de la cola mediante el motor de movimientos existente.
