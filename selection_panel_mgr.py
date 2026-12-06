@@ -25,7 +25,7 @@ from character_icon_mgr import (
     resolve_character_credential_path,
     resolve_character_icon_path,
 )
-from utils import is_internal_available, delete_to_recycle_bin
+from utils import is_internal_available, delete_to_recycle_bin, sanitize_windows_filename
 from years_selector import YearsTableWidget
 from episode_cache_mgr import EpisodeCacheManager
 from subfolder_queue_addmore import populate_add_to_queue_menu
@@ -45,6 +45,24 @@ from character_folder_sync import (
     sync_renamed_character_folder,
     validate_character_folder_name,
 )
+
+class PinnedFolderMenu(QtWidgets.QMenu):
+    """QMenu that exposes a context request for an individual pinned destination."""
+
+    folder_context_requested = QtCore.pyqtSignal(str, QtCore.QPoint)
+
+    def mousePressEvent(self, event):
+        if event.button() == QtCore.Qt.MouseButton.RightButton:
+            action = self.actionAt(event.pos())
+            folder_id = action.data() if action is not None else None
+            if isinstance(folder_id, str) and folder_id:
+                self.folder_context_requested.emit(
+                    folder_id, event.globalPosition().toPoint()
+                )
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
 
 class SelectionPanel(QWidget):
     """
@@ -179,8 +197,11 @@ class SelectionPanel(QWidget):
         self.pinned_destinations_button.setPopupMode(
             QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup
         )
-        self.pinned_destinations_menu = QtWidgets.QMenu(
+        self.pinned_destinations_menu = PinnedFolderMenu(
             self.pinned_destinations_button
+        )
+        self.pinned_destinations_menu.folder_context_requested.connect(
+            self._on_pinned_folder_context_menu
         )
         self.pinned_destinations_button.setMenu(
             self.pinned_destinations_menu
@@ -296,6 +317,106 @@ class SelectionPanel(QWidget):
         self._refresh_pinned_destinations_menu()
         self.status_requested.emit(
             self.loc.get("pinned_folder_added").format(name=folder["name"])
+        )
+
+    def _on_pinned_folder_context_menu(
+        self, folder_id: str, global_position: QtCore.QPoint
+    ) -> None:
+        """Show management actions for the pinned folder under the pointer."""
+        folder = self.pinned_folder_registry.get_folder(folder_id)
+        if folder is None:
+            self._refresh_pinned_destinations_menu()
+            return
+
+        folder_path = Path(folder["path"])
+        if not folder_path.is_dir():
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_missing").format(path=folder_path)
+            )
+            return
+
+        menu = QtWidgets.QMenu(self)
+        open_action = menu.addAction(self.loc.get("pinned_open_folder"))
+        rename_action = menu.addAction(self.loc.get("pinned_rename_folder"))
+        unpin_action = menu.addAction(self.loc.get("pinned_unpin_folder"))
+        selected = menu.exec(global_position)
+
+        if selected == open_action:
+            try:
+                os.startfile(str(folder_path))
+            except OSError as exc:
+                logging.exception("Could not open pinned folder: %s", folder_path)
+                self.status_requested.emit(
+                    self.loc.get("pinned_folder_action_failed").format(error=exc)
+                )
+        elif selected == rename_action:
+            self._rename_pinned_folder(folder)
+        elif selected == unpin_action:
+            self._unpin_pinned_folder(folder)
+
+    def _rename_pinned_folder(self, folder: dict) -> None:
+        """Rename the physical directory and then persist its new path."""
+        old_path = Path(folder["path"])
+        name, accepted = QtWidgets.QInputDialog.getText(
+            self,
+            self.loc.get("pinned_rename_title"),
+            self.loc.get("pinned_rename_label"),
+            text=old_path.name,
+        )
+        if not accepted:
+            return
+
+        name = sanitize_windows_filename(str(name or "").strip())
+        if not name or name in {".", ".."}:
+            return
+        new_path = old_path.with_name(name)
+        if new_path == old_path:
+            return
+        if new_path.exists():
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_action_failed").format(
+                    error=f"Ya existe una carpeta con ese nombre: {new_path}"
+                )
+            )
+            return
+
+        try:
+            old_path.rename(new_path)
+            try:
+                self.pinned_folder_registry.update_folder_path(
+                    folder["id"], new_path
+                )
+            except Exception:
+                new_path.rename(old_path)
+                raise
+        except Exception as exc:
+            logging.exception("Could not rename pinned folder %s", old_path)
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_action_failed").format(error=exc)
+            )
+            return
+
+        self._refresh_pinned_destinations_menu()
+        self.status_requested.emit(
+            self.loc.get("pinned_folder_renamed").format(name=new_path.name)
+        )
+
+    def _unpin_pinned_folder(self, folder: dict) -> None:
+        """Remove the registry entry only; the physical directory remains untouched."""
+        try:
+            removed = self.pinned_folder_registry.unpin_folder(folder["id"])
+        except Exception as exc:
+            logging.exception("Could not unpin folder %s", folder.get("path"))
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_action_failed").format(error=exc)
+            )
+            return
+
+        if removed is None:
+            return
+        self._refresh_pinned_destinations_menu()
+        self.status_requested.emit(
+            self.loc.get("pinned_folder_unpinned").format(name=removed["name"])
         )
 
     def _on_pinned_folder_selected(self, folder_id: str) -> None:
