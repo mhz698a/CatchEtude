@@ -157,7 +157,7 @@ class TestDecisionDispatcher(unittest.TestCase):
         self.assertEqual(custom["base_path"], "D:/Custom")
 
         saved = json.loads(self.config_path.read_text(encoding="utf-8"))
-        self.assertEqual(saved["schema_version"], 5)
+        self.assertEqual(saved["schema_version"], 6)
 
     def test_legacy_keep_decision_migrates_to_pinned_destinations(self):
         legacy = {
