@@ -65,6 +65,12 @@ class TestPinnedFolderToolbar(unittest.TestCase):
         self.assertFalse(self.panel.pinned_open_after_move_cb.isChecked())
         self.assertFalse(self.panel.pinned_move_all_queue_cb.isChecked())
 
+    def test_toolbar_follows_selection_lock(self):
+        self.panel.set_subfolders_enabled(False)
+        self.assertFalse(self.panel.pinned_toolbar.isEnabled())
+        self.panel.set_subfolders_enabled(True)
+        self.assertTrue(self.panel.pinned_toolbar.isEnabled())
+
 
 if __name__ == "__main__":
     unittest.main()
