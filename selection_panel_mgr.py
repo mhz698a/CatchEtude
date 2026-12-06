@@ -1494,6 +1494,7 @@ class SelectionPanel(QWidget):
 
     def set_keep_mode(self, enabled: bool):
         self.list_type.setEnabled(not enabled)
+        self.pinned_toolbar.setEnabled(not enabled)
         if enabled:
             self.list_year.setEnabled(False)
             self.list_sub.setEnabled(False)
