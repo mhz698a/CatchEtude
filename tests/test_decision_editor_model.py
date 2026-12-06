@@ -337,7 +337,7 @@ class TestClassificationRegistryPersistence(unittest.TestCase):
         self.assertFalse(migrated.get_decision(2)["use_primary_character_icons"])
         self.assertFalse(migrated.get_decision(9)["use_primary_character_icons"])
         stored = json.loads(self.config_path.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], 5)
+        self.assertEqual(stored["schema_version"], 6)
         self.assertEqual(
             next(item for item in stored["decisions"] if item["id"] == 2)["background_color"],
             "",
