@@ -126,8 +126,14 @@ class TestPinnedFolderToolbar(unittest.TestCase):
 
         self.assertIsInstance(toolbar_layout, QtWidgets.QVBoxLayout)
         self.assertLessEqual(
-            self.panel.pinned_toolbar.sizeHint().width(),
+            self.panel.pinned_toolbar.maximumWidth(),
             self.panel.list_sub.minimumWidth(),
+        )
+        self.assertTrue(self.panel.pinned_open_after_move_label.wordWrap())
+        self.assertTrue(self.panel.pinned_move_all_queue_label.wordWrap())
+        self.assertEqual(
+            self.panel.pinned_move_all_queue_label.sizePolicy().horizontalPolicy(),
+            QtWidgets.QSizePolicy.Policy.Ignored,
         )
 
     def test_toolbar_options_start_unchecked(self):
