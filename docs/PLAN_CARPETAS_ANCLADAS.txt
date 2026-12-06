@@ -20,7 +20,9 @@ ETAPA 2 — INTEGRACIÓN VISUAL EN DECISIÓN 1
 - Añadir una toolbar en la parte inferior de la lista de subcarpetas, visible exclusivamente en la decisión 1.
 - Incluir un botón para agregar carpetas.
 - Incluir las opciones «Abrir carpeta tras mover» y «Mover todos los archivos de la cola de descargas».
-- Presentar las carpetas ancladas como destinos de clasificación sin insertarlas en la lista de subcarpetas ni crear una segunda lista.
+- Presentar las carpetas ancladas como destinos de clasificación mediante un menú compacto en la toolbar, sin insertarlas en la lista de subcarpetas ni crear una segunda lista.
+- Seleccionar un destino anclado mueve el archivo activo o los archivos seleccionados de la cola mediante el motor de movimientos existente.
+- Los checkboxes se muestran desmarcados y no persisten; su comportamiento temporal completo se implementa en la etapa 4.
 - Añadir menú contextual a cada carpeta anclada: abrir, renombrar y desanclar.
 - El renombrado cambiará el nombre físico de la carpeta y actualizará el registro de forma segura.
 
