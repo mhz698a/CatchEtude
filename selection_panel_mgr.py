@@ -273,6 +273,11 @@ class SelectionPanel(QWidget):
         if hasattr(self, "pinned_toolbar"):
             self.pinned_toolbar.setVisible(self._selected_type_id() == 1)
 
+    def reset_pinned_move_options(self) -> None:
+        """Clear the one-shot options after a pinned-destination action is dispatched."""
+        self.pinned_open_after_move_cb.setChecked(False)
+        self.pinned_move_all_queue_cb.setChecked(False)
+
     def set_pinned_folder_busy(self, folder_id: str, busy: bool) -> None:
         """Track destinations currently used by background moves."""
         if not folder_id:
