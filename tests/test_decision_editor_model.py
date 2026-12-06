@@ -54,6 +54,11 @@ class TestDecisionEditorModel(unittest.TestCase):
             self.model.duplicate(1, "Copy of pinned destinations")
         self.assertIsNotNone(self.model.get_decision(1))
 
+    def test_pinned_destinations_cannot_be_disabled(self):
+        with self.assertRaisesRegex(ValueError, "cannot be disabled"):
+            self.model.set_enabled(1, False)
+        self.assertTrue(self.model.get_decision(1)["enabled"])
+
     def test_delete_removes_decision_and_reindexes_order(self):
         self.model.add("Temporal")
         self.model.delete(4)
