@@ -99,8 +99,9 @@ class ClassificationRegistry:
                 decision.pop("name", None)
             if old_handler in _LEGACY_HANDLERS:
                 decision["handler"]=_LEGACY_HANDLERS[old_handler]
-                if decision.get("base_path")==_OLD_DEFAULT_PATHS.get(decision.get("id")):
-                    decision["base_path"]=default["base_path"]
+                old_default_path = _OLD_DEFAULT_PATHS.get(decision.get("id"))
+                if old_default_path and decision.get("base_path") == old_default_path:
+                    decision["base_path"] = default.get("base_path")
                 for key in ("folder_contains","folder_fallback","behaviour_second_line","requires_internal","allow_create","allow_rename","allow_delete"):
                     if key in default:
                         decision[key]=default[key]
