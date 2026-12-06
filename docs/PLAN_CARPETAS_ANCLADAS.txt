@@ -23,8 +23,8 @@ ETAPA 2 — INTEGRACIÓN VISUAL EN DECISIÓN 1
 - Presentar las carpetas ancladas como botones dentro de la lista de subcarpetas existente de la decisión 1, reutilizando su presentación, scroll y clics. No crear un menú desplegable de destinos ni una segunda lista.
 - Seleccionar un destino anclado mueve el archivo activo o los archivos seleccionados de la cola mediante el motor de movimientos existente.
 - Los checkboxes se muestran desmarcados y no persisten; su comportamiento temporal completo se implementa en la etapa 4.
-- Añadir menú contextual a cada destino del menú anclado: abrir, renombrar y desanclar.
-- El menú contextual se abre con clic derecho sobre el destino dentro del desplegable.
+- Añadir menú contextual a cada botón de carpeta anclada: abrir, renombrar y desanclar.
+- El menú contextual se abre con clic derecho directamente sobre la carpeta en la lista de subcarpetas.
 - El renombrado cambia el nombre físico y actualiza la ruta registrada conservando el ID; si falla la persistencia, intenta restaurar el nombre anterior.
 
 ETAPA 3 — ACCIONES Y ADMINISTRACIÓN DE CARPETAS [COMPLETADA]
