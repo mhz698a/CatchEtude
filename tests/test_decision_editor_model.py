@@ -46,11 +46,12 @@ class TestDecisionEditorModel(unittest.TestCase):
         )
         ClassificationRegistry.validate_decisions(decisions)
 
-    def test_keep_cannot_be_deleted_or_duplicated(self):
-        with self.assertRaisesRegex(ValueError, "Keep"):
+    def test_pinned_destinations_cannot_be_deleted_or_duplicated(self):
+        self.assertEqual(self.model.get_decision(1)["handler"], "pinned_destinations")
+        with self.assertRaisesRegex(ValueError, "pinned destinations"):
             self.model.delete(1)
-        with self.assertRaisesRegex(ValueError, "Keep"):
-            self.model.duplicate(1, "Copia de Keep")
+        with self.assertRaisesRegex(ValueError, "pinned destinations"):
+            self.model.duplicate(1, "Copy of pinned destinations")
         self.assertIsNotNone(self.model.get_decision(1))
 
     def test_delete_removes_decision_and_reindexes_order(self):
