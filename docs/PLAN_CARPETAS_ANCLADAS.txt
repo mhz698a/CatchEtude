@@ -38,7 +38,7 @@ ETAPA 3 — ACCIONES Y ADMINISTRACIÓN DE CARPETAS [COMPLETADA]
 - Si falla la actualización del registro después del cambio físico, intentar restaurar el nombre anterior.
 - Aplicar las mismas facultades a _conflicts, incluida su desanclación.
 
-ETAPA 4 — MOVIMIENTOS Y OPCIONES TEMPORALES
+ETAPA 4 — MOVIMIENTOS Y OPCIONES TEMPORALES [EN IMPLEMENTACIÓN]
 - «Abrir carpeta tras mover»: abrir el destino solo después de un movimiento exitoso; abrir una sola vez cuando se procese toda la cola.
 - «Mover todos los archivos de la cola de descargas»: al activarse, enviar todos los archivos pendientes al destino anclado seleccionado; desactivado, conservar el alcance habitual de la acción.
 - Reutilizar el motor de movimientos en segundo plano, sin duplicarlo.
