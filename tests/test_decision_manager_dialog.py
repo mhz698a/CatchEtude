@@ -50,12 +50,15 @@ class TestDecisionManagerDialog(unittest.TestCase):
                 return row
         raise AssertionError(f"Classification {decision_id} was not listed")
 
-    def test_dialog_loads_classifications_and_protects_keep(self):
+    def test_dialog_loads_classifications_and_protects_pinned_destinations(self):
         self.assertEqual(self.dialog.list_widget.count(), len(self.registry.decisions))
         self.dialog.list_widget.setCurrentRow(self._row_for_id(1))
         self.assertFalse(self.dialog.btn_remove.isEnabled())
         self.assertFalse(self.dialog.btn_duplicate.isEnabled())
-        self.assertEqual(self.dialog.handler_value.text(), self.dialog._handler_label("keep"))
+        self.assertEqual(
+            self.dialog.handler_value.text(),
+            self.dialog._handler_label("pinned_destinations"),
+        )
 
     def test_edits_are_saved_to_registry_and_json(self):
         self.dialog.list_widget.setCurrentRow(self._row_for_id(3))
