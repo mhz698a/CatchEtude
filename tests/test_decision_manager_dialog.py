@@ -59,6 +59,8 @@ class TestDecisionManagerDialog(unittest.TestCase):
             self.dialog.handler_value.text(),
             self.dialog._handler_label("pinned_destinations"),
         )
+        item = self.dialog.list_widget.item(self._row_for_id(1))
+        self.assertFalse(item.flags() & QtCore.Qt.ItemFlag.ItemIsUserCheckable)
 
     def test_edits_are_saved_to_registry_and_json(self):
         self.dialog.list_widget.setCurrentRow(self._row_for_id(3))
