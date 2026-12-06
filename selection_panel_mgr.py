@@ -207,6 +207,12 @@ class SelectionPanel(QWidget):
             self.pinned_open_after_move_cb,
             self.pinned_toolbar,
         )
+        self.pinned_open_after_move_cb.setToolTip(
+            self.loc.get("pinned_open_after_move")
+        )
+        self.pinned_open_after_move_cb.setAccessibleName(
+            self.loc.get("pinned_open_after_move")
+        )
         pinned_toolbar_layout.addWidget(
             self._build_pinned_option_row(
                 self.pinned_open_after_move_cb,
@@ -222,6 +228,12 @@ class SelectionPanel(QWidget):
             self.loc.get("pinned_move_all_queue"),
             self.pinned_move_all_queue_cb,
             self.pinned_toolbar,
+        )
+        self.pinned_move_all_queue_cb.setToolTip(
+            self.loc.get("pinned_move_all_queue")
+        )
+        self.pinned_move_all_queue_cb.setAccessibleName(
+            self.loc.get("pinned_move_all_queue")
         )
         pinned_toolbar_layout.addWidget(
             self._build_pinned_option_row(
@@ -271,8 +283,10 @@ class SelectionPanel(QWidget):
         self.pinned_add_button.setText(self.loc.get("pinned_add_folder"))
         self.pinned_open_after_move_label.setText(self.loc.get("pinned_open_after_move"))
         self.pinned_open_after_move_cb.setToolTip(self.loc.get("pinned_open_after_move"))
+        self.pinned_open_after_move_cb.setAccessibleName(self.loc.get("pinned_open_after_move"))
         self.pinned_move_all_queue_label.setText(self.loc.get("pinned_move_all_queue"))
         self.pinned_move_all_queue_cb.setToolTip(self.loc.get("pinned_move_all_queue"))
+        self.pinned_move_all_queue_cb.setAccessibleName(self.loc.get("pinned_move_all_queue"))
         self._refresh_pinned_folder_list()
         self._update_pinned_toolbar_visibility()
         if self._selected_type_id() == 0:
