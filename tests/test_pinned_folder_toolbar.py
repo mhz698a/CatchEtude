@@ -1,4 +1,4 @@
-"""UI integration tests for the pinned destination toolbar."""
+"""UI integration tests for pinned destinations in the subfolder list."""
 import os
 import tempfile
 import unittest
@@ -51,22 +51,75 @@ class TestPinnedFolderToolbar(unittest.TestCase):
         self.panel.list_type.setCurrentRow(1)
         self.assertFalse(self.panel.pinned_toolbar.isHidden())
 
-    def test_decision_one_is_the_pinned_destinations_hub(self):
+    def test_decision_one_displays_pinned_folders_in_the_subfolder_list(self):
         decision = self.panel.classification_registry.get_decision(1)
         self.assertEqual(decision["handler"], "pinned_destinations")
         self.assertFalse(self.panel.pinned_toolbar.isHidden())
-        self.assertFalse(self.panel.list_sub.isEnabled())
-        self.assertEqual(self.panel.list_sub._buttons, {})
+        self.assertTrue(self.panel.list_sub.isEnabled())
+        self.assertIn(
+            PinnedFolderRegistry.FACTORY_CONFLICTS_ID,
+            self.panel.list_sub._buttons,
+        )
+        self.assertIn(self.custom_record["id"], self.panel.list_sub._buttons)
 
-    def test_pinned_destinations_are_menu_actions_not_subfolder_buttons(self):
-        menu_ids = {
-            action.data()
-            for action in self.panel.pinned_destinations_menu.actions()
-            if action.data()
-        }
-        self.assertIn(PinnedFolderRegistry.FACTORY_CONFLICTS_ID, menu_ids)
-        self.assertIn(self.custom_record["id"], menu_ids)
-        self.assertNotIn(self.custom_record["name"], self.panel.list_sub._buttons)
+    def test_pinned_folder_rows_use_names_and_paths_from_the_registry(self):
+        button = self.panel.list_sub._buttons[self.custom_record["id"]]
+        self.assertEqual(button.text(), self.custom_record["name"])
+        self.assertEqual(button.toolTip(), self.custom_record["path"])
+
+    def test_duplicate_folder_names_keep_distinct_rows(self):
+        second_parent = self.custom_folder.parent / "Other"
+        second_parent.mkdir()
+        second_archive = second_parent / "Archive"
+        second_archive.mkdir()
+        second_record = self.registry.add_folder(second_archive)
+        self.panel._refresh_pinned_folder_list()
+
+        first_button = self.panel.list_sub._buttons[self.custom_record["id"]]
+        second_button = self.panel.list_sub._buttons[second_record["id"]]
+        self.assertEqual(first_button.text(), "Archive")
+        self.assertEqual(second_button.text(), "Archive")
+        self.assertNotEqual(
+            self.custom_record["id"],
+            second_record["id"],
+        )
+
+    def test_clicking_pinned_folder_row_emits_its_registry_record(self):
+        emitted = []
+        self.panel.pinned_folder_clicked.connect(emitted.append)
+
+        self.panel.list_sub._buttons[self.custom_record["id"]].click()
+
+        self.assertEqual(
+            emitted,
+            [self.registry.get_folder(self.custom_record["id"])],
+        )
+
+    def test_right_clicking_pinned_folder_row_opens_its_management_menu(self):
+        from PyQt6 import QtCore
+
+        position = QtCore.QPoint(10, 10)
+        with patch.object(
+            self.panel, "_on_pinned_folder_context_menu"
+        ) as show_menu:
+            self.panel._on_subfolder_right_clicked(
+                self.custom_record["id"], position
+            )
+
+        show_menu.assert_called_once_with(self.custom_record["id"], position)
+
+    def test_empty_registry_shows_placeholder_in_the_subfolder_list(self):
+        self.registry.unpin_folder(self.custom_record["id"])
+        self.registry.unpin_folder(PinnedFolderRegistry.FACTORY_CONFLICTS_ID)
+        self.panel._refresh_pinned_folder_list()
+
+        self.assertTrue(self.panel.list_sub.isEnabled())
+        self.assertEqual(self.panel.list_sub._buttons, {})
+        self.assertIsNotNone(self.panel.list_sub._empty_button)
+        self.assertEqual(
+            self.panel.list_sub._empty_button.text(),
+            self.panel.loc.get("pinned_no_destinations"),
+        )
 
     def test_toolbar_options_start_unchecked(self):
         self.assertFalse(self.panel.pinned_open_after_move_cb.isChecked())
