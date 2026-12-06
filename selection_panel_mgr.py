@@ -161,15 +161,22 @@ class SelectionPanel(QWidget):
         # subfolder list. The toolbar only provides add and one-shot move options.
         self.pinned_toolbar = QtWidgets.QWidget(self)
         self.pinned_toolbar.setObjectName("PinnedFoldersToolbar")
-        pinned_toolbar_layout = QHBoxLayout(self.pinned_toolbar)
+        # Keep controls in a vertical stack. A single horizontal row would
+        # add the full width of both checkbox labels to the subfolder column's
+        # size hint, making decision 1 wider than every other classification.
+        pinned_toolbar_layout = QtWidgets.QVBoxLayout(self.pinned_toolbar)
         pinned_toolbar_layout.setContentsMargins(0, 4, 0, 0)
-        pinned_toolbar_layout.setSpacing(6)
+        pinned_toolbar_layout.setSpacing(4)
 
         self.pinned_add_button = QtWidgets.QPushButton(
             self.loc.get("pinned_add_folder"), self.pinned_toolbar
         )
         self.pinned_add_button.clicked.connect(self._add_pinned_folder)
-        pinned_toolbar_layout.addWidget(self.pinned_add_button)
+        pinned_toolbar_layout.addWidget(
+            self.pinned_add_button,
+            0,
+            QtCore.Qt.AlignmentFlag.AlignLeft,
+        )
 
         self.pinned_open_after_move_cb = QtWidgets.QCheckBox(
             self.loc.get("pinned_open_after_move"), self.pinned_toolbar
@@ -180,7 +187,6 @@ class SelectionPanel(QWidget):
             self.loc.get("pinned_move_all_queue"), self.pinned_toolbar
         )
         pinned_toolbar_layout.addWidget(self.pinned_move_all_queue_cb)
-        pinned_toolbar_layout.addStretch(1)
         self.pinned_toolbar.hide()
         self._refresh_pinned_folder_list()
         self._update_pinned_toolbar_visibility()
