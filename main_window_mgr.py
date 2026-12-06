@@ -2277,15 +2277,16 @@ class MainWindow(QWidget):
         selected_sources = self.queue_panel.get_selected_paths()
         if self.filepath not in selected_sources:
             selected_sources.insert(0, self.filepath)
+        if self.state_manager.current_state() != State.USER_DECIDING:
+            return
+
+        self.selection_panel.set_subfolders_enabled(False)
         if len(set(selected_sources)) > 1:
             self._move_selected_queue_files_to_subfolder(
                 target_folder.name,
                 selected_sources,
                 destination_folder=target_folder,
             )
-            return
-
-        if self.state_manager.current_state() != State.USER_DECIDING:
             return
 
         new_name = sanitize_windows_filename(
@@ -2306,6 +2307,7 @@ class MainWindow(QWidget):
         if action == "pending":
             return
         if action != "move" or final_dest is None:
+            self.selection_panel.set_subfolders_enabled(True)
             return
         self._start_move_task(decision, final_dest)
 
