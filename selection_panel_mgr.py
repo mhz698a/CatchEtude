@@ -91,6 +91,7 @@ class SelectionPanel(QWidget):
     status_requested = QtCore.pyqtSignal(str)
     character_icon_changed = QtCore.pyqtSignal(object)
     pinned_folder_clicked = QtCore.pyqtSignal(object)
+    another_folder_clicked = QtCore.pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -190,27 +191,42 @@ class SelectionPanel(QWidget):
             QtWidgets.QSizePolicy.Policy.Expanding,
             QtWidgets.QSizePolicy.Policy.Fixed,
         )
-        self.pinned_toolbar.setMaximumHeight(25)
+        self.pinned_toolbar.setMaximumWidth(self.list_sub.minimumWidth())
         self.pinned_toolbar.setStyleSheet(
             "#PinnedFoldersToolbar { background-color: #252525; }"
-        )        
-        pinned_toolbar_layout = QtWidgets.QHBoxLayout(self.pinned_toolbar)
+        )
+        pinned_toolbar_layout = QtWidgets.QVBoxLayout(self.pinned_toolbar)
         pinned_toolbar_layout.setContentsMargins(0, 0, 0, 0)
-        pinned_toolbar_layout.setSpacing(3)
+        pinned_toolbar_layout.setSpacing(4)
+
+        self.pinned_button_row = QtWidgets.QWidget(self.pinned_toolbar)
+        pinned_button_row_layout = QHBoxLayout(self.pinned_button_row)
+        pinned_button_row_layout.setContentsMargins(0, 0, 0, 0)
+        pinned_button_row_layout.setSpacing(3)
 
         self.pinned_add_button = QtWidgets.QPushButton(
-            self.loc.get("pinned_add_folder"), self.pinned_toolbar
+            self.loc.get("pinned_add_folder"), self.pinned_button_row
         )
+        self.pinned_add_button.setObjectName("PinnedAddFolderButton")
         self.pinned_add_button.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Maximum,
             QtWidgets.QSizePolicy.Policy.Fixed,
         )
         self.pinned_add_button.clicked.connect(self._add_pinned_folder)
-        pinned_toolbar_layout.addWidget(
-            self.pinned_add_button,
-            0,
-            QtCore.Qt.AlignmentFlag.AlignVCenter,
+        pinned_button_row_layout.addWidget(self.pinned_add_button)
+
+        self.pinned_another_button = QtWidgets.QPushButton(
+            self.loc.get("pinned_another_folder"), self.pinned_button_row
         )
+        self.pinned_another_button.setObjectName("PinnedAnotherFolderButton")
+        self.pinned_another_button.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Maximum,
+            QtWidgets.QSizePolicy.Policy.Fixed,
+        )
+        self.pinned_another_button.clicked.connect(self._choose_another_folder)
+        pinned_button_row_layout.addWidget(self.pinned_another_button)
+        pinned_button_row_layout.addStretch(1)
+        pinned_toolbar_layout.addWidget(self.pinned_button_row)
 
         self.pinned_open_after_move_cb = QtWidgets.QCheckBox(
             "",
@@ -220,10 +236,6 @@ class SelectionPanel(QWidget):
             self.loc.get("pinned_open_after_move"),
             self.pinned_open_after_move_cb,
             self.pinned_toolbar,
-        )
-        self.pinned_open_after_move_label.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Maximum,
-            QtWidgets.QSizePolicy.Policy.Preferred,
         )
         self.pinned_open_after_move_cb.setToolTip(
             self.loc.get("pinned_open_after_move")
@@ -236,8 +248,6 @@ class SelectionPanel(QWidget):
                 self.pinned_open_after_move_cb,
                 self.pinned_open_after_move_label,
             ),
-            0,
-            QtCore.Qt.AlignmentFlag.AlignVCenter,
         )
 
         self.pinned_move_all_queue_cb = QtWidgets.QCheckBox(
@@ -248,10 +258,6 @@ class SelectionPanel(QWidget):
             self.loc.get("pinned_move_all_queue"),
             self.pinned_move_all_queue_cb,
             self.pinned_toolbar,
-        )
-        self.pinned_move_all_queue_label.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Maximum,
-            QtWidgets.QSizePolicy.Policy.Preferred,
         )
         self.pinned_move_all_queue_cb.setToolTip(
             self.loc.get("pinned_move_all_queue")
@@ -264,10 +270,7 @@ class SelectionPanel(QWidget):
                 self.pinned_move_all_queue_cb,
                 self.pinned_move_all_queue_label,
             ),
-            0,
-            QtCore.Qt.AlignmentFlag.AlignVCenter,
         )
-        pinned_toolbar_layout.addStretch(1)
         self.pinned_toolbar.hide()
         self._refresh_pinned_folder_list()
         self._update_pinned_toolbar_visibility()
@@ -350,6 +353,7 @@ class SelectionPanel(QWidget):
         selected_type_id = self._selected_type_id()
         self._fill_type_list(selected_type_id)
         self.pinned_add_button.setText(self.loc.get("pinned_add_folder"))
+        self.pinned_another_button.setText(self.loc.get("pinned_another_folder"))
         self.pinned_open_after_move_label.setText(self.loc.get("pinned_open_after_move"))
         self.pinned_open_after_move_cb.setToolTip(self.loc.get("pinned_open_after_move"))
         self.pinned_open_after_move_cb.setAccessibleName(self.loc.get("pinned_open_after_move"))
@@ -442,6 +446,32 @@ class SelectionPanel(QWidget):
         self.status_requested.emit(
             self.loc.get("pinned_folder_added").format(name=folder["name"])
         )
+
+    def _choose_another_folder(self) -> None:
+        """Choose an ad-hoc destination and dispatch it through the existing move flow."""
+        selected = QtWidgets.QFileDialog.getExistingDirectory(
+            self,
+            self.loc.get("pinned_another_folder"),
+            str(config.DOWNLOADS),
+            QtWidgets.QFileDialog.Option.ShowDirsOnly,
+        )
+        if not selected:
+            self.reset_pinned_move_options()
+            return
+
+        target_folder = Path(selected).resolve()
+        if not target_folder.is_dir():
+            self.status_requested.emit(
+                self.loc.get("destination_folder_missing").format(path=target_folder)
+            )
+            self.reset_pinned_move_options()
+            return
+
+        self.another_folder_clicked.emit({
+            "id": None,
+            "name": target_folder.name,
+            "path": str(target_folder),
+        })
 
     def _on_pinned_folder_context_menu(
         self, folder_id: str, global_position: QtCore.QPoint
