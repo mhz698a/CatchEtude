@@ -38,13 +38,15 @@ ETAPA 3 — ACCIONES Y ADMINISTRACIÓN DE CARPETAS [COMPLETADA]
 - Si falla la actualización del registro después del cambio físico, intentar restaurar el nombre anterior.
 - Aplicar las mismas facultades a _conflicts, incluida su desanclación.
 
-ETAPA 4 — MOVIMIENTOS Y OPCIONES TEMPORALES [EN IMPLEMENTACIÓN]
-- «Abrir carpeta tras mover»: abrir el destino solo después de un movimiento exitoso; abrir una sola vez cuando se procese toda la cola.
-- «Mover todos los archivos de la cola de descargas»: al activarse, enviar todos los archivos pendientes al destino anclado seleccionado; desactivado, conservar el alcance habitual de la acción.
+ETAPA 4 — MOVIMIENTOS Y OPCIONES TEMPORALES [COMPLETADA]
+- «Abrir carpeta tras mover»: abre el destino después de un movimiento exitoso; en lotes, lo abre una sola vez al finalizar todos los intentos y solo si al menos un archivo se movió correctamente.
+- «Mover todos los archivos de la cola de descargas»: al activarse, reserva la cola completa en el StateManager y envía todos los archivos pendientes al destino anclado seleccionado; desactivado, conserva el alcance habitual del archivo activo y los seleccionados.
+- Los archivos bloqueados, inexistentes, omitidos por colisión o que no se puedan preparar/enviar vuelven a la cola cuando siguen disponibles.
 - Reutilizar el motor de movimientos en segundo plano, sin duplicarlo.
 - Conservar resolución de colisiones, registro de movimientos y Undo.
-- Desmarcar ambas opciones después de la acción, incluso ante error o cancelación.
-- Las opciones son temporales y no deben persistir entre decisiones ni operaciones.
+- Desmarcar ambas opciones al terminar el despacho de la acción, incluso ante error, destino inválido o cancelación.
+- Las opciones son temporales y no persisten entre decisiones ni operaciones.
+- Traducciones y pruebas del reinicio de opciones incorporadas; compilación y suites CI relacionadas aprobadas.
 
 ETAPA 5 — RETIRADA DE KEEP DOWNLOADS
 - Retirar el botón y las referencias visuales de Keep Downloads.
