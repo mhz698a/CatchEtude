@@ -47,24 +47,6 @@ from character_folder_sync import (
     validate_character_folder_name,
 )
 
-class PinnedFolderMenu(QtWidgets.QMenu):
-    """QMenu that exposes a context request for an individual pinned destination."""
-
-    folder_context_requested = QtCore.pyqtSignal(str, QtCore.QPoint)
-
-    def mousePressEvent(self, event):
-        if event.button() == QtCore.Qt.MouseButton.RightButton:
-            action = self.actionAt(event.pos())
-            folder_id = action.data() if action is not None else None
-            if isinstance(folder_id, str) and folder_id:
-                self.folder_context_requested.emit(
-                    folder_id, event.globalPosition().toPoint()
-                )
-                event.accept()
-                return
-        super().mousePressEvent(event)
-
-
 class SelectionPanel(QWidget):
     """
     Panel for selecting classification type, year, and subfolder.
@@ -175,8 +157,8 @@ class SelectionPanel(QWidget):
         self.list_sub.emptyCreateClicked.connect(self._on_empty_create_folder_clicked)
         v_sub.addWidget(self.list_sub)
 
-        # Pinned destinations belong to decision 1 only. Keep them in a compact
-        # menu rather than mixing them into the filesystem subfolder buttons.
+        # Decision 1 displays pinned destinations directly in the standard
+        # subfolder list. The toolbar only provides add and one-shot move options.
         self.pinned_toolbar = QtWidgets.QWidget(self)
         self.pinned_toolbar.setObjectName("PinnedFoldersToolbar")
         pinned_toolbar_layout = QHBoxLayout(self.pinned_toolbar)
@@ -189,26 +171,6 @@ class SelectionPanel(QWidget):
         self.pinned_add_button.clicked.connect(self._add_pinned_folder)
         pinned_toolbar_layout.addWidget(self.pinned_add_button)
 
-        self.pinned_destinations_button = QtWidgets.QToolButton(
-            self.pinned_toolbar
-        )
-        self.pinned_destinations_button.setText(
-            self.loc.get("pinned_destinations")
-        )
-        self.pinned_destinations_button.setPopupMode(
-            QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup
-        )
-        self.pinned_destinations_menu = PinnedFolderMenu(
-            self.pinned_destinations_button
-        )
-        self.pinned_destinations_menu.folder_context_requested.connect(
-            self._on_pinned_folder_context_menu
-        )
-        self.pinned_destinations_button.setMenu(
-            self.pinned_destinations_menu
-        )
-        pinned_toolbar_layout.addWidget(self.pinned_destinations_button)
-
         self.pinned_open_after_move_cb = QtWidgets.QCheckBox(
             self.loc.get("pinned_open_after_move"), self.pinned_toolbar
         )
@@ -220,7 +182,7 @@ class SelectionPanel(QWidget):
         pinned_toolbar_layout.addWidget(self.pinned_move_all_queue_cb)
         pinned_toolbar_layout.addStretch(1)
         self.pinned_toolbar.hide()
-        self._refresh_pinned_destinations_menu()
+        self._refresh_pinned_folder_list()
         self._update_pinned_toolbar_visibility()
         v_sub.addWidget(self.pinned_toolbar)
 
@@ -259,10 +221,9 @@ class SelectionPanel(QWidget):
         selected_type_id = self._selected_type_id()
         self._fill_type_list(selected_type_id)
         self.pinned_add_button.setText(self.loc.get("pinned_add_folder"))
-        self.pinned_destinations_button.setText(self.loc.get("pinned_destinations"))
         self.pinned_open_after_move_cb.setText(self.loc.get("pinned_open_after_move"))
         self.pinned_move_all_queue_cb.setText(self.loc.get("pinned_move_all_queue"))
-        self._refresh_pinned_destinations_menu()
+        self._refresh_pinned_folder_list()
         self._update_pinned_toolbar_visibility()
         if self._selected_type_id() == 0:
             self._populate_recent_subfolders()
@@ -294,29 +255,21 @@ class SelectionPanel(QWidget):
     def _is_pinned_folder_busy(self, folder_id: str) -> bool:
         return folder_id in self._pinned_folder_busy_ids
 
-    def _refresh_pinned_destinations_menu(self) -> None:
-        """Rebuild the destination menu from the independent pinned-folder registry."""
-        if not hasattr(self, "pinned_destinations_menu"):
-            return
-        self.pinned_destinations_menu.clear()
-        folders = self.pinned_folder_registry.get_folders()
-        if not folders:
-            empty_action = self.pinned_destinations_menu.addAction(
-                self.loc.get("pinned_no_destinations")
-            )
-            empty_action.setEnabled(False)
-            self.pinned_destinations_button.setEnabled(False)
+    def _refresh_pinned_folder_list(self) -> None:
+        """Render every registered destination as a regular subfolder-list row."""
+        if self._selected_type_id() != 1 or not hasattr(self, "list_sub"):
             return
 
-        self.pinned_destinations_button.setEnabled(True)
-        for folder in folders:
-            action = self.pinned_destinations_menu.addAction(folder["name"])
-            action.setToolTip(folder["path"])
-            action.setData(folder["id"])
-            action.triggered.connect(
-                lambda checked=False, folder_id=folder["id"]:
-                    self._on_pinned_folder_selected(folder_id)
+        self._active_subfolder_base = None
+        folders = self.pinned_folder_registry.get_folders()
+        if folders:
+            self.list_sub.add_items(folders)
+        else:
+            self.list_sub.show_message_placeholder(
+                self.loc.get("pinned_no_destinations")
             )
+        self.list_sub.setEnabled(True)
+        self.subfolders_refreshed.emit()
 
     def _add_pinned_folder(self) -> None:
         """Register an existing folder without changing its physical contents."""
@@ -336,7 +289,7 @@ class SelectionPanel(QWidget):
             )
             return
 
-        self._refresh_pinned_destinations_menu()
+        self._refresh_pinned_folder_list()
         self.status_requested.emit(
             self.loc.get("pinned_folder_added").format(name=folder["name"])
         )
@@ -347,7 +300,7 @@ class SelectionPanel(QWidget):
         """Show management actions for the pinned folder under the pointer."""
         folder = self.pinned_folder_registry.get_folder(folder_id)
         if folder is None:
-            self._refresh_pinned_destinations_menu()
+            self._refresh_pinned_folder_list()
             return
 
         folder_path = Path(folder["path"])
@@ -456,7 +409,7 @@ class SelectionPanel(QWidget):
             )
             return
 
-        self._refresh_pinned_destinations_menu()
+        self._refresh_pinned_folder_list()
         self.status_requested.emit(
             self.loc.get("pinned_folder_renamed").format(name=new_path.name)
         )
@@ -478,7 +431,7 @@ class SelectionPanel(QWidget):
 
         if removed is None:
             return
-        self._refresh_pinned_destinations_menu()
+        self._refresh_pinned_folder_list()
         self.status_requested.emit(
             self.loc.get("pinned_folder_unpinned").format(name=removed["name"])
         )
@@ -487,7 +440,7 @@ class SelectionPanel(QWidget):
         """Resolve the current registry entry before handing it to the move controller."""
         folder = self.pinned_folder_registry.get_folder(folder_id)
         if folder is None:
-            self._refresh_pinned_destinations_menu()
+            self._refresh_pinned_folder_list()
             return
         folder_path = Path(folder["path"])
         if not folder_path.is_dir():
@@ -515,8 +468,12 @@ class SelectionPanel(QWidget):
                 self._choose_recent_subfolder(recent)
             return
         decision = self.get_current_decision()
-        if decision is not None:
-            self.decision_dispatcher.dispatch_subfolder_click(decision, name)
+        if decision is None:
+            return
+        if decision.get("handler") == "pinned_destinations":
+            self._on_pinned_folder_selected(name)
+            return
+        self.decision_dispatcher.dispatch_subfolder_click(decision, name)
 
     def _remember_recent_subfolder(self, name: str):
         decision = self.get_current_decision()
@@ -667,9 +624,10 @@ class SelectionPanel(QWidget):
         self._last_loaded_type, self._last_loaded_year = type_id, year
 
         if handler == "pinned_destinations":
-            self.list_sub.clear()
-            self.list_sub.setEnabled(False)
+            self._cancel_subfolder_scans()
+            self._active_subfolder_base = None
             self.list_year.setEnabled(False)
+            self._refresh_pinned_folder_list()
             return
         if handler == "linear_docs":
             self.list_sub.add_subfolders(["Guardar en el año seleccionado","Guardar en el año actual"])
@@ -1302,7 +1260,12 @@ class SelectionPanel(QWidget):
         if self._selected_type_id() == 0:
             return
         decision = self.get_current_decision()
-        if not decision or decision.get("folder_source") == "none" or not decision.get("context_menu", True):
+        if not decision:
+            return
+        if decision.get("handler") == "pinned_destinations":
+            self._on_pinned_folder_context_menu(name, pos)
+            return
+        if decision.get("folder_source") == "none" or not decision.get("context_menu", True):
             return
         needs_year = self.decision_dispatcher.requires_year(decision)
         year = self.list_year.current_year() if needs_year else None
