@@ -19,6 +19,7 @@ on:
       - "character_icon_mgr.py"
       - "character_folder_sync.py"
       - "tests/test_character_folder_sync.py"
+      - "tests/test_classification_registry_migration.py"
       - "localization.py"
       - "tests/test_pinned_folders_registry.py"
       - "tests/test_pinned_folder_toolbar.py"
@@ -45,6 +46,7 @@ on:
       - "character_icon_mgr.py"
       - "localization.py"
       - "tests/test_character_folder_sync.py"
+      - "tests/test_classification_registry_migration.py"
       - "character_folder_sync.py"
       - "subfolder_list_mgr.py"
       - "classification_registry.py"
@@ -79,6 +81,8 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m unittest discover -s tests -p "test_pinned_folder_toolbar.py" -v
+      - name: Test classification registry migrations
+        run: python -m unittest discover -s tests -p "test_classification_registry_migration.py" -v
       - name: Test classification editor model and registry
         run: python -m unittest discover -s tests -p "test_decision_editor_model.py" -v
       - name: Test JSON decision dispatcher regressions
