@@ -408,7 +408,7 @@ class SelectionPanel(QWidget):
             or name in {".", ".."}
             or Path(name).name != name
             or name.endswith((".", " "))
-            or name.upper() in reserved_names
+            or name.split(".", 1)[0].upper() in reserved_names
         ):
             self.status_requested.emit(self.loc.get("pinned_folder_invalid_name"))
             return
