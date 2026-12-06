@@ -81,7 +81,6 @@ class SelectionPanel(QWidget):
     move_and_enable_secure_clicked = QtCore.pyqtSignal(str)
     type_changed = QtCore.pyqtSignal(int)
     year_changed = QtCore.pyqtSignal(int)
-    keep_action_clicked = QtCore.pyqtSignal(str)
     linear_docs_action_clicked = QtCore.pyqtSignal(str)
     undo_clicked = QtCore.pyqtSignal()
     status_requested = QtCore.pyqtSignal(str)
@@ -666,20 +665,9 @@ class SelectionPanel(QWidget):
             return
         self._last_loaded_type, self._last_loaded_year = type_id, year
 
-        if handler == "keep":
-            self.list_sub.add_subfolders([
-                self.loc.get("keep_this_file"),
-                self.loc.get("keep_this_file_open_file"),
-                self.loc.get("keep_this_file_open_folder"),
-                self.loc.get("keep_all_files"),
-                self.loc.get("keep_all_files_open_folder"),
-                self.loc.get("save_another_folder"),
-                self.loc.get("save_another_folder_open_file"),
-                self.loc.get("save_another_folder_open_folder"),
-                self.loc.get("save_all_another_folder"),
-                self.loc.get("save_all_another_folder_open_folder"),
-            ])
-            self.list_sub.setEnabled(True)
+        if handler == "pinned_destinations":
+            self.list_sub.clear()
+            self.list_sub.setEnabled(False)
             self.list_year.setEnabled(False)
             return
         if handler == "linear_docs":
@@ -1676,16 +1664,6 @@ class SelectionPanel(QWidget):
                 self.folder_structure_changed.emit()
             except Exception:
                 logging.exception(f"Failed to delete folder: {folder_path}")
-
-    def set_keep_mode(self, enabled: bool):
-        self.list_type.setEnabled(not enabled)
-        self.pinned_toolbar.setEnabled(not enabled)
-        if enabled:
-            self.list_year.setEnabled(False)
-            self.list_sub.setEnabled(False)
-        else:
-            self.refresh_classification_ui()
-
 
     def _type_icon_for(self, decision: dict) -> QIcon:
         icon_name = decision.get("icon")
