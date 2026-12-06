@@ -536,7 +536,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             and index < len(self.model.decisions) - 1
         )
         tooltip = (
-            self.loc.get("decision_manager_keep_protected") if protected else ""
+            self.loc.get("decision_manager_pinned_protected") if protected else ""
         )
         self.btn_duplicate.setToolTip(tooltip)
         self.btn_remove.setToolTip(tooltip)
