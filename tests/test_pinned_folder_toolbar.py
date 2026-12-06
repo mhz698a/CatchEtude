@@ -64,7 +64,7 @@ class TestPinnedFolderToolbar(unittest.TestCase):
 
     def test_pinned_folder_rows_use_names_and_paths_from_the_registry(self):
         button = self.panel.list_sub._buttons[self.custom_record["id"]]
-        self.assertEqual(button.text(), self.custom_record["name"])
+        self.assertEqual(button.lbl_name.text(), self.custom_record["name"])
         self.assertEqual(button.toolTip(), self.custom_record["path"])
 
     def test_duplicate_folder_names_keep_distinct_rows(self):
@@ -77,8 +77,8 @@ class TestPinnedFolderToolbar(unittest.TestCase):
 
         first_button = self.panel.list_sub._buttons[self.custom_record["id"]]
         second_button = self.panel.list_sub._buttons[second_record["id"]]
-        self.assertEqual(first_button.text(), "Archive")
-        self.assertEqual(second_button.text(), "Archive")
+        self.assertEqual(first_button.lbl_name.text(), "Archive")
+        self.assertEqual(second_button.lbl_name.text(), "Archive")
         self.assertNotEqual(
             self.custom_record["id"],
             second_record["id"],
