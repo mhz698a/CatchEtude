@@ -115,6 +115,7 @@ class MainWindow(QWidget):
         self._pending_post_actions = {}
         self._batch_post_action_counter = 0
         self._batch_post_action_batches = {}
+        self._pinned_folder_move_counts: dict[str, int] = {}
         self._post_action_consumed = False
         self._gallery_notification_targets: dict[str, set[str]] = {}
         self._load_config()       
@@ -2260,6 +2261,26 @@ class MainWindow(QWidget):
             status_parts.append("No se pudo copiar ningún archivo.")
         self.show_status(" ".join(status_parts), 6000)
 
+    def _set_pinned_folder_move_busy(self, folder_id: str | None, busy: bool) -> None:
+        """Reference-count active moves so a destination stays locked until all finish."""
+        if not folder_id:
+            return
+        current = self._pinned_folder_move_counts.get(folder_id, 0)
+        if busy:
+            current += 1
+            self._pinned_folder_move_counts[folder_id] = current
+        elif current > 1:
+            self._pinned_folder_move_counts[folder_id] = current - 1
+        elif current == 1:
+            self._pinned_folder_move_counts.pop(folder_id, None)
+        else:
+            return
+
+        if hasattr(self, "selection_panel"):
+            self.selection_panel.set_pinned_folder_busy(
+                folder_id, self._pinned_folder_move_counts.get(folder_id, 0) > 0
+            )
+
     def _move_to_pinned_folder(self, folder: dict):
         """Move the active queue item to a registered destination folder."""
         if not isinstance(folder, dict) or not self.filepath or self.filepath.is_dir():
@@ -2396,6 +2417,16 @@ class MainWindow(QWidget):
         """Move selected queue entries to a classification subfolder in parallel."""
         active_source = self.filepath
         sel = self.selection_panel.get_selection()
+        pinned_folder_id = None
+        if destination_folder is not None:
+            pinned_folder_id = next(
+                (
+                    folder.get("id")
+                    for folder in self.selection_panel.pinned_folder_registry.get_folders()
+                    if Path(folder.get("path", "")).resolve() == Path(destination_folder).resolve()
+                ),
+                None,
+            )
         prepared = []
         reserved_destinations = set()
 
@@ -2428,6 +2459,7 @@ class MainWindow(QWidget):
                         "custom_dir": str(destination_folder),
                         "new_name": new_name,
                         "post_action": post_action,
+                        "pinned_folder_id": getattr(self, "_active_pinned_folder_id", None),
                     }
                     candidate = Path(destination_folder) / (
                         new_name + source.suffix
@@ -2507,10 +2539,16 @@ class MainWindow(QWidget):
                     decision["_batch_post_action_id"] = batch_post_action_id
 
                 try:
+                    self._set_pinned_folder_move_busy(
+                        decision.get("pinned_folder_id"), True
+                    )
                     self.background_move_mgr.enqueue_move(
                         source, task["destination"], decision, task["source_meta"]
                     )
                 except Exception:
+                    self._set_pinned_folder_move_busy(
+                        decision.get("pinned_folder_id"), False
+                    )
                     logging.exception("Could not enqueue selected queue move: %s", source)
                     self.state_manager.fail_background_move(source)
                     if batch_post_action_id is not None:
@@ -2603,6 +2641,9 @@ class MainWindow(QWidget):
 
     @QtCore.pyqtSlot(Path, Path, bool, str, dict, dict)
     def _on_background_move_finished(self, src: Path, dst: Path, ok: bool, msg: str, src_meta: dict, decision: dict):
+        self._set_pinned_folder_move_busy(
+            decision.get("pinned_folder_id"), False
+        )
         if self._closing:
             return
         logging.info(f"[MainWindow][finish-boundary] background finish received: {src} -> {dst} ok={ok} msg={msg}")
@@ -2679,8 +2720,18 @@ class MainWindow(QWidget):
             self.action_panel.clear()
             return
 
-        # Enqueue the move task inside our new BackgroundMoveManager
-        self.background_move_mgr.enqueue_move(src, final_dest, decision, src_meta)
+        # Lock a pinned destination before the worker can start using it.
+        pinned_folder_id = decision.get("pinned_folder_id")
+        self._set_pinned_folder_move_busy(pinned_folder_id, True)
+        try:
+            self.background_move_mgr.enqueue_move(src, final_dest, decision, src_meta)
+        except Exception as exc:
+            self._set_pinned_folder_move_busy(pinned_folder_id, False)
+            logging.exception("Could not enqueue background move to %s", final_dest)
+            self.queue_panel.resume_character_scanning()
+            self.selection_panel.set_subfolders_enabled(True)
+            self.show_status(f"No se pudo iniciar el movimiento: {exc}", 6000)
+            return
 
         if not self.state_manager.start_background_move(src):
             logging.warning(f"StateManager failed to start background move for {src}")
