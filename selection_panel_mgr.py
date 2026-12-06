@@ -31,6 +31,7 @@ from episode_cache_mgr import EpisodeCacheManager
 from subfolder_queue_addmore import populate_add_to_queue_menu
 from ui_utils_mgr import load_stylesheet
 from classification_registry import ClassificationRegistry
+from pinned_folders_registry import PinnedFolderRegistry
 from decision_dispatcher import DecisionDispatcher
 from character_metadata import (
     format_character_metadata_line,
@@ -67,12 +68,14 @@ class SelectionPanel(QWidget):
     undo_clicked = QtCore.pyqtSignal()
     status_requested = QtCore.pyqtSignal(str)
     character_icon_changed = QtCore.pyqtSignal(object)
+    pinned_folder_clicked = QtCore.pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.loc = LocalizationManager()
         self._app_icon = QIcon(config.ICON_PATH)
         self.classification_registry = ClassificationRegistry()
+        self.pinned_folder_registry = PinnedFolderRegistry()
         self.decision_dispatcher = DecisionDispatcher(self, self.classification_registry)
         
         self._sub_scanner = None
@@ -152,7 +155,52 @@ class SelectionPanel(QWidget):
         self.list_sub.rightClicked.connect(self._on_subfolder_right_clicked)
         self.list_sub.emptyCreateClicked.connect(self._on_empty_create_folder_clicked)
         v_sub.addWidget(self.list_sub)
-        
+
+        # Pinned destinations belong to decision 1 only. Keep them in a compact
+        # menu rather than mixing them into the filesystem subfolder buttons.
+        self.pinned_toolbar = QtWidgets.QWidget(self)
+        self.pinned_toolbar.setObjectName("PinnedFoldersToolbar")
+        pinned_toolbar_layout = QHBoxLayout(self.pinned_toolbar)
+        pinned_toolbar_layout.setContentsMargins(0, 4, 0, 0)
+        pinned_toolbar_layout.setSpacing(6)
+
+        self.pinned_add_button = QtWidgets.QPushButton(
+            self.loc.get("pinned_add_folder"), self.pinned_toolbar
+        )
+        self.pinned_add_button.clicked.connect(self._add_pinned_folder)
+        pinned_toolbar_layout.addWidget(self.pinned_add_button)
+
+        self.pinned_destinations_button = QtWidgets.QToolButton(
+            self.pinned_toolbar
+        )
+        self.pinned_destinations_button.setText(
+            self.loc.get("pinned_destinations")
+        )
+        self.pinned_destinations_button.setPopupMode(
+            QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup
+        )
+        self.pinned_destinations_menu = QtWidgets.QMenu(
+            self.pinned_destinations_button
+        )
+        self.pinned_destinations_button.setMenu(
+            self.pinned_destinations_menu
+        )
+        pinned_toolbar_layout.addWidget(self.pinned_destinations_button)
+
+        self.pinned_open_after_move_cb = QtWidgets.QCheckBox(
+            self.loc.get("pinned_open_after_move"), self.pinned_toolbar
+        )
+        pinned_toolbar_layout.addWidget(self.pinned_open_after_move_cb)
+
+        self.pinned_move_all_queue_cb = QtWidgets.QCheckBox(
+            self.loc.get("pinned_move_all_queue"), self.pinned_toolbar
+        )
+        pinned_toolbar_layout.addWidget(self.pinned_move_all_queue_cb)
+        pinned_toolbar_layout.addStretch(1)
+        self.pinned_toolbar.hide()
+        self._refresh_pinned_destinations_menu()
+        v_sub.addWidget(self.pinned_toolbar)
+
         bottom_h_row.addLayout(v_sub)
         layout.addLayout(bottom_h_row)
         
@@ -187,10 +235,81 @@ class SelectionPanel(QWidget):
     def retranslate_ui(self):
         selected_type_id = self._selected_type_id()
         self._fill_type_list(selected_type_id)
+        self.pinned_add_button.setText(self.loc.get("pinned_add_folder"))
+        self.pinned_destinations_button.setText(self.loc.get("pinned_destinations"))
+        self.pinned_open_after_move_cb.setText(self.loc.get("pinned_open_after_move"))
+        self.pinned_move_all_queue_cb.setText(self.loc.get("pinned_move_all_queue"))
+        self._refresh_pinned_destinations_menu()
+        self._update_pinned_toolbar_visibility()
         if self._selected_type_id() == 0:
             self._populate_recent_subfolders()
         else:
             self.refresh_classification_ui(force=True)
+    def _update_pinned_toolbar_visibility(self) -> None:
+        """Show the pinned-folder controls only while decision 1 is selected."""
+        if hasattr(self, "pinned_toolbar"):
+            self.pinned_toolbar.setVisible(self._selected_type_id() == 1)
+
+    def _refresh_pinned_destinations_menu(self) -> None:
+        """Rebuild the destination menu from the independent pinned-folder registry."""
+        if not hasattr(self, "pinned_destinations_menu"):
+            return
+        self.pinned_destinations_menu.clear()
+        folders = self.pinned_folder_registry.get_folders()
+        if not folders:
+            empty_action = self.pinned_destinations_menu.addAction(
+                self.loc.get("pinned_no_destinations")
+            )
+            empty_action.setEnabled(False)
+            self.pinned_destinations_button.setEnabled(False)
+            return
+
+        self.pinned_destinations_button.setEnabled(True)
+        for folder in folders:
+            action = self.pinned_destinations_menu.addAction(folder["name"])
+            action.setToolTip(folder["path"])
+            action.triggered.connect(
+                lambda checked=False, folder_id=folder["id"]:
+                    self._on_pinned_folder_selected(folder_id)
+            )
+
+    def _add_pinned_folder(self) -> None:
+        """Register an existing folder without changing its physical contents."""
+        selected = QtWidgets.QFileDialog.getExistingDirectory(
+            self,
+            self.loc.get("pinned_add_folder"),
+            str(config.DOWNLOADS),
+        )
+        if not selected:
+            return
+        try:
+            folder = self.pinned_folder_registry.add_folder(selected)
+        except (OSError, ValueError) as exc:
+            logging.warning("Could not pin folder %s: %s", selected, exc)
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_add_failed").format(error=exc)
+            )
+            return
+
+        self._refresh_pinned_destinations_menu()
+        self.status_requested.emit(
+            self.loc.get("pinned_folder_added").format(name=folder["name"])
+        )
+
+    def _on_pinned_folder_selected(self, folder_id: str) -> None:
+        """Resolve the current registry entry before handing it to the move controller."""
+        folder = self.pinned_folder_registry.get_folder(folder_id)
+        if folder is None:
+            self._refresh_pinned_destinations_menu()
+            return
+        folder_path = Path(folder["path"])
+        if not folder_path.is_dir():
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_missing").format(path=folder_path)
+            )
+            return
+        self.pinned_folder_clicked.emit(folder)
+
     def _selected_type_id(self) -> int:
         """Return the classification ID stored on the selected decision item."""
         item = self.list_type.currentItem()
@@ -241,6 +360,7 @@ class SelectionPanel(QWidget):
         return f'{recent["name"]} — {classification}'
     def _populate_recent_subfolders(self):
         """Display the MRU folders directly in the subfolder list."""
+        self._update_pinned_toolbar_visibility()
         self.list_sub.set_background_color(None)
         self._cancel_subfolder_scans()
         self._last_loaded_type = None
@@ -296,6 +416,7 @@ class SelectionPanel(QWidget):
     def _on_type_changed(self, idx):
         if idx < 0:
             return
+        self._update_pinned_toolbar_visibility()
         type_id = self._selected_type_id()
         if type_id == 0:
             self._populate_recent_subfolders()
@@ -338,6 +459,7 @@ class SelectionPanel(QWidget):
         return {"type": type_id, "year": year}
 
     def refresh_classification_ui(self, force=False):
+        self._update_pinned_toolbar_visibility()
         decision = self.get_current_decision()
         self.list_sub.set_background_color(
             decision.get("background_color") if decision else None
