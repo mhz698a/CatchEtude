@@ -94,6 +94,7 @@ class SelectionPanel(QWidget):
         self._app_icon = QIcon(config.ICON_PATH)
         self.classification_registry = ClassificationRegistry()
         self.pinned_folder_registry = PinnedFolderRegistry()
+        self._pinned_folder_busy_ids: set[str] = set()
         self.decision_dispatcher = DecisionDispatcher(self, self.classification_registry)
         
         self._sub_scanner = None
@@ -272,6 +273,18 @@ class SelectionPanel(QWidget):
         if hasattr(self, "pinned_toolbar"):
             self.pinned_toolbar.setVisible(self._selected_type_id() == 1)
 
+    def set_pinned_folder_busy(self, folder_id: str, busy: bool) -> None:
+        """Track destinations currently used by background moves."""
+        if not folder_id:
+            return
+        if busy:
+            self._pinned_folder_busy_ids.add(folder_id)
+        else:
+            self._pinned_folder_busy_ids.discard(folder_id)
+
+    def _is_pinned_folder_busy(self, folder_id: str) -> bool:
+        return folder_id in self._pinned_folder_busy_ids
+
     def _refresh_pinned_destinations_menu(self) -> None:
         """Rebuild the destination menu from the independent pinned-folder registry."""
         if not hasattr(self, "pinned_destinations_menu"):
@@ -339,6 +352,13 @@ class SelectionPanel(QWidget):
         open_action = menu.addAction(self.loc.get("pinned_open_folder"))
         rename_action = menu.addAction(self.loc.get("pinned_rename_folder"))
         unpin_action = menu.addAction(self.loc.get("pinned_unpin_folder"))
+        folder_busy = self._is_pinned_folder_busy(folder_id)
+        rename_action.setEnabled(not folder_busy)
+        unpin_action.setEnabled(not folder_busy)
+        if folder_busy:
+            busy_text = self.loc.get("pinned_folder_busy")
+            rename_action.setToolTip(busy_text)
+            unpin_action.setToolTip(busy_text)
         selected = menu.exec(global_position)
 
         if selected == open_action:
@@ -356,7 +376,18 @@ class SelectionPanel(QWidget):
 
     def _rename_pinned_folder(self, folder: dict) -> None:
         """Rename the physical directory and then persist its new path."""
+        folder_id = str(folder.get("id", ""))
+        if self._is_pinned_folder_busy(folder_id):
+            self.status_requested.emit(self.loc.get("pinned_folder_busy"))
+            return
+
         old_path = Path(folder["path"])
+        if not old_path.is_dir():
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_missing").format(path=old_path)
+            )
+            return
+
         name, accepted = QtWidgets.QInputDialog.getText(
             self,
             self.loc.get("pinned_rename_title"),
@@ -366,11 +397,25 @@ class SelectionPanel(QWidget):
         if not accepted:
             return
 
-        name = sanitize_windows_filename(str(name or "").strip())
-        if not name or name in {".", ".."}:
+        raw_name = str(name or "").strip()
+        name = sanitize_windows_filename(raw_name)
+        if (
+            not name
+            or name in {".", ".."}
+            or Path(name).name != name
+            or name.endswith((".", " "))
+        ):
             return
         new_path = old_path.with_name(name)
-        if new_path == old_path:
+        if name.casefold() == old_path.name.casefold():
+            return
+        if self._is_pinned_folder_busy(folder_id):
+            self.status_requested.emit(self.loc.get("pinned_folder_busy"))
+            return
+        if not old_path.is_dir():
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_missing").format(path=old_path)
+            )
             return
         if new_path.exists():
             self.status_requested.emit(
@@ -403,6 +448,10 @@ class SelectionPanel(QWidget):
 
     def _unpin_pinned_folder(self, folder: dict) -> None:
         """Remove the registry entry only; the physical directory remains untouched."""
+        folder_id = str(folder.get("id", ""))
+        if self._is_pinned_folder_busy(folder_id):
+            self.status_requested.emit(self.loc.get("pinned_folder_busy"))
+            return
         try:
             removed = self.pinned_folder_registry.unpin_folder(folder["id"])
         except Exception as exc:
