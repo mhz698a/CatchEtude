@@ -31,7 +31,7 @@ def validate_decision_configuration(decision: dict[str, Any]) -> None:
         raise ValueError(f"Decision {decision_id}: name cannot be empty")
 
     handler = decision.get("handler")
-    if handler not in {"keep", "linear_docs", "move_to_subfolder"}:
+    if handler not in {"pinned_destinations", "linear_docs", "move_to_subfolder"}:
         raise ValueError(f"Decision {decision_id}: unsupported handler")
     year_mode = decision.get("year_mode", "none")
     if year_mode not in {"none", "required"}:
@@ -249,8 +249,8 @@ class DecisionEditorModel:
     def duplicate(self, decision_id: int, name: str) -> int:
         source_index = self._index_of(decision_id)
         source = self._decisions[source_index]
-        if source.get("handler") == "keep":
-            raise ValueError("The Keep classification cannot be duplicated")
+        if source.get("handler") == "pinned_destinations":
+            raise ValueError("The pinned destinations classification cannot be duplicated")
         normalized_name = str(name or "").strip()
         if not normalized_name:
             raise ValueError("A duplicated classification requires a name")
@@ -266,8 +266,8 @@ class DecisionEditorModel:
 
     def delete(self, decision_id: int) -> None:
         index = self._index_of(decision_id)
-        if self._decisions[index].get("handler") == "keep":
-            raise ValueError("The Keep classification cannot be deleted")
+        if self._decisions[index].get("handler") == "pinned_destinations":
+            raise ValueError("The pinned destinations classification cannot be deleted")
         del self._decisions[index]
         self._normalise_order()
 
