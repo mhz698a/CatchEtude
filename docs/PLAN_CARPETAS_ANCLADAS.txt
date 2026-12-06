@@ -1,0 +1,70 @@
+PLAN DE IMPLEMENTACIÓN — CARPETAS ANCLADAS Y FAST VIEW
+Proyecto: CatchEtude
+Rama de trabajo: feat/pinned-folders-system
+Estrategia: una sola Pull Request para las seis etapas. Los cambios se incorporarán incrementalmente a esta misma rama y PR.
+
+OBJETIVO
+Sustituir Keep Downloads por un sistema de carpetas ancladas. _conflicts será una carpeta anclada de fábrica, pero podrá desanclarse sin borrar ni mover su contenido. El usuario podrá registrar otras carpetas como destinos de clasificación. Las carpetas ancladas no formarán una segunda lista de subcarpetas: serán destinos independientes.
+
+ETAPA 1 — MOTOR Y REGISTRO DE CARPETAS ANCLADAS
+- Crear un registro independiente de las decisiones de clasificación.
+- Registrar _conflicts como carpeta anclada de fábrica, usando la ruta configurada actualmente en config.CONFLICTS.
+- Permitir desanclar _conflicts sin borrar ni modificar la carpeta física.
+- Permitir registrar carpetas personalizadas mediante su ruta absoluta.
+- Persistir el registro en AppData, separado de classifications.json y de las carpetas físicas.
+- Asignar identificadores estables independientes del nombre y de la ruta.
+- Validar rutas inexistentes, duplicadas, inválidas o no disponibles.
+- No convertir las carpetas ancladas en decisiones ni alterar las clasificaciones existentes.
+
+ETAPA 2 — INTEGRACIÓN VISUAL EN DECISIÓN 1
+- Añadir una toolbar en la parte inferior de la lista de subcarpetas, visible exclusivamente en la decisión 1.
+- Incluir un botón para agregar carpetas.
+- Incluir las opciones «Abrir carpeta tras mover» y «Mover todos los archivos de la cola de descargas».
+- Presentar las carpetas ancladas como destinos de clasificación sin insertarlas en la lista de subcarpetas ni crear una segunda lista.
+- Añadir menú contextual a cada carpeta anclada: abrir, renombrar y desanclar.
+- El renombrado cambiará el nombre físico de la carpeta y actualizará el registro de forma segura.
+
+ETAPA 3 — ACCIONES Y ADMINISTRACIÓN DE CARPETAS
+- Abrir la carpeta anclada en el Explorador de Windows.
+- Renombrar la carpeta física y actualizar su ruta registrada sin perder su identidad.
+- Desanclar únicamente elimina la entrada del registro; no borra, mueve ni altera el contenido.
+- Impedir renombrar o desanclar mientras exista una operación de movimiento que dependa del destino.
+- Evitar nombres duplicados y validar conflictos de ruta.
+- Aplicar las mismas facultades a _conflicts, incluida su desanclación.
+
+ETAPA 4 — MOVIMIENTOS Y OPCIONES TEMPORALES
+- «Abrir carpeta tras mover»: abrir el destino solo después de un movimiento exitoso; abrir una sola vez cuando se procese toda la cola.
+- «Mover todos los archivos de la cola de descargas»: al activarse, enviar todos los archivos pendientes al destino anclado seleccionado; desactivado, conservar el alcance habitual de la acción.
+- Reutilizar el motor de movimientos en segundo plano, sin duplicarlo.
+- Conservar resolución de colisiones, registro de movimientos y Undo.
+- Desmarcar ambas opciones después de la acción, incluso ante error o cancelación.
+- Las opciones son temporales y no deben persistir entre decisiones ni operaciones.
+
+ETAPA 5 — RETIRADA DE KEEP DOWNLOADS
+- Retirar el botón y las referencias visuales de Keep Downloads.
+- Convertir _conflicts en un destino anclado de fábrica, sin crear una carpeta duplicada.
+- Conservar el comportamiento actual que utiliza _conflicts como destino de respaldo.
+- Migrar la configuración de forma segura, sin borrar carpetas ni archivos.
+- Permitir desanclar _conflicts sin perder su contenido.
+- Mantener compatibilidad con entradas históricas de Undo.
+- _conflicts deja de ser una función especial de interfaz y pasa a ser un destino más del registro.
+
+ETAPA 6 — FAST VIEW PARA ICONOS DE PERSONAJES
+- Sustituir la apertura con el programa predeterminado del sistema por Fast View.
+- Reutilizar fast_image_viewer.py y open_image_viewer(); no crear otro visor.
+- Cargar directamente el icono resuelto para la carpeta del personaje.
+- Conservar la resolución de iconos heredados de clasificaciones principales.
+- No modificar character_data.icon_path ni mover el archivo del icono.
+- Mantener intactas la selección y la asignación de iconos.
+
+CRITERIOS TRANSVERSALES
+- Una sola PR para todas las etapas; no crear PR adicionales.
+- Trabajar incrementalmente en la rama feat/pinned-folders-system.
+- No reestructurar CatchEtude de forma amplia ni eliminar código/estilos ajenos al alcance.
+- No alterar decisiones, rutas o flujos de clasificación existentes salvo donde sea necesario para sustituir Keep Downloads.
+- No borrar carpetas ni contenido al desanclar.
+- No duplicar el motor de movimientos ni el visor Fast View.
+- Mantener la interfaz receptiva y las operaciones de disco fuera del hilo principal cuando corresponda.
+- Mantener traducciones en español e inglés.
+- Revisar las conexiones reales del código antes de modificar cada punto de integración.
+- Las pruebas se ejecutarán como validación técnica, pero no constituyen etapas funcionales del plan.
