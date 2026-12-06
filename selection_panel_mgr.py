@@ -19,6 +19,7 @@ import config
 from localization import LocalizationManager
 from subfolder_list_mgr import SubfolderButtonList
 from classification_mgr import EpisodeSubfolderListWorker, SubfolderScanner
+from fast_image_viewer import open_image_viewer
 from character_icon_mgr import (
     CharacterIconScanWorker,
     build_character_icon_scan_folders,
@@ -1279,6 +1280,24 @@ class SelectionPanel(QWidget):
         self.pinned_toolbar.setEnabled(enabled)
 
 
+    def _open_character_icon_in_fast_view(self, icon_path):
+        """Open the resolved character icon in the shared native Fast View window."""
+        if icon_path is None:
+            return None
+        path = Path(icon_path)
+        if not path.is_file():
+            return None
+        try:
+            return open_image_viewer(path, self.window())
+        except Exception as exc:
+            logging.exception("Could not open the character icon in Fast View: %s", path)
+            QtWidgets.QMessageBox.warning(
+                self,
+                self.loc.get("menu_open_character_icon"),
+                str(exc),
+            )
+            return None
+
     def _on_subfolder_right_clicked(self, name, pos):
         if self._selected_type_id() == 0:
             return
@@ -1402,17 +1421,7 @@ class SelectionPanel(QWidget):
             act_open_character_icon is not None
             and action == act_open_character_icon
         ):
-            if character_icon_path is None or not character_icon_path.is_file():
-                return
-            try:
-                os.startfile(str(character_icon_path))
-            except OSError as exc:
-                logging.exception("Could not open the character icon: %s", character_icon_path)
-                QtWidgets.QMessageBox.warning(
-                    self,
-                    self.loc.get("menu_open_character_icon"),
-                    str(exc),
-                )
+            self._open_character_icon_in_fast_view(character_icon_path)
         elif (
             act_change_character_icon is not None
             and action == act_change_character_icon
