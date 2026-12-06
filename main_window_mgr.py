@@ -2002,10 +2002,17 @@ class MainWindow(QWidget):
         for character in self.queue_panel.get_characters():
             self._on_single_character_updated(character)
     def _register_batch_post_action(
-        self, target: Path, post_action: str, task_count: int
+        self,
+        target: Path,
+        post_action: str,
+        task_count: int,
+        *,
+        reset_pinned_options: bool = False,
     ) -> int | None:
-        """Register a single post-action to run when a batch's moves have all finished."""
-        if post_action != "open_folder" or task_count <= 0:
+        """Register one completion boundary for a multi-file move operation."""
+        if task_count <= 0 or (
+            post_action != "open_folder" and not reset_pinned_options
+        ):
             return None
 
         self._batch_post_action_counter += 1
@@ -2013,11 +2020,16 @@ class MainWindow(QWidget):
         self._batch_post_action_batches[batch_id] = {
             "target": Path(target),
             "remaining": task_count,
+            "open_folder": post_action == "open_folder",
+            "successful_moves": 0,
+            "reset_pinned_options": reset_pinned_options,
         }
         return batch_id
 
-    def _complete_batch_post_action(self, batch_id: int | None) -> None:
-        """Open a batch destination once, after every move in the batch has reported."""
+    def _complete_batch_post_action(
+        self, batch_id: int | None, *, success: bool = False
+    ) -> None:
+        """Finalize one batch after all scheduled moves have reported."""
         if batch_id is None:
             return
 
@@ -2025,12 +2037,17 @@ class MainWindow(QWidget):
         if batch is None:
             return
 
+        if success:
+            batch["successful_moves"] += 1
         batch["remaining"] -= 1
         if batch["remaining"] > 0:
             return
 
         self._batch_post_action_batches.pop(batch_id, None)
-        self._run_post_action(batch["target"], "open_folder")
+        if batch.get("open_folder") and batch["successful_moves"] > 0:
+            self._run_post_action(batch["target"], "open_folder")
+        if batch.get("reset_pinned_options") and hasattr(self, "selection_panel"):
+            self.selection_panel.reset_pinned_move_options()
 
     def _keep_all_queued_files(self, post_action: str = "none"):
         """Queue a keep operation for every file currently in the download queue."""
@@ -2282,56 +2299,75 @@ class MainWindow(QWidget):
             )
 
     def _move_to_pinned_folder(self, folder: dict):
-        """Move the active queue item to a registered destination folder."""
-        if not isinstance(folder, dict) or not self.filepath or self.filepath.is_dir():
-            return
+        """Move the active file, selected files, or the entire queue to a pinned destination."""
+        open_after_move = self.selection_panel.pinned_open_after_move_cb.isChecked()
+        move_all_queue = self.selection_panel.pinned_move_all_queue_cb.isChecked()
+        post_action = "open_folder" if open_after_move else "none"
 
-        target_folder = Path(folder.get("path", ""))
-        if not target_folder.is_dir():
-            self.show_status(
-                self.loc.get("pinned_folder_missing").format(path=target_folder),
-                6000,
+        try:
+            if not isinstance(folder, dict) or not self.filepath or self.filepath.is_dir():
+                return
+
+            target_folder = Path(folder.get("path", ""))
+            if not target_folder.is_dir():
+                self.show_status(
+                    self.loc.get("pinned_folder_missing").format(path=target_folder),
+                    6000,
+                )
+                self.selection_panel._refresh_pinned_destinations_menu()
+                return
+
+            if self.state_manager.current_state() != State.USER_DECIDING:
+                return
+
+            self.selection_panel.set_subfolders_enabled(False)
+            if move_all_queue:
+                self._move_selected_queue_files_to_subfolder(
+                    target_folder.name,
+                    [],
+                    post_action=post_action,
+                    destination_folder=target_folder,
+                    pinned_folder_id=folder.get("id"),
+                    move_all_queue=True,
+                )
+                return
+
+            selected_sources = self.queue_panel.get_selected_paths()
+            if self.filepath not in selected_sources:
+                selected_sources.insert(0, self.filepath)
+            if len(set(selected_sources)) > 1:
+                self._move_selected_queue_files_to_subfolder(
+                    target_folder.name,
+                    selected_sources,
+                    post_action=post_action,
+                    destination_folder=target_folder,
+                    pinned_folder_id=folder.get("id"),
+                )
+                return
+
+            new_name = sanitize_windows_filename(
+                self.action_panel.get_new_name() or self.filepath.stem
             )
-            self.selection_panel._refresh_pinned_destinations_menu()
-            return
-
-        selected_sources = self.queue_panel.get_selected_paths()
-        if self.filepath not in selected_sources:
-            selected_sources.insert(0, self.filepath)
-        if self.state_manager.current_state() != State.USER_DECIDING:
-            return
-
-        self.selection_panel.set_subfolders_enabled(False)
-        if len(set(selected_sources)) > 1:
-            self._move_selected_queue_files_to_subfolder(
-                target_folder.name,
-                selected_sources,
-                destination_folder=target_folder,
-                pinned_folder_id=folder.get("id"),
+            decision = {
+                "action": "move_custom",
+                "custom_dir": str(target_folder),
+                "new_name": new_name,
+                "post_action": post_action,
+                "pinned_folder_id": folder.get("id"),
+            }
+            candidate = target_folder / (new_name + self.filepath.suffix)
+            action, final_dest = self._check_destination_collision(
+                candidate,
+                on_delete_complete=lambda: self._start_move_task(decision, candidate),
             )
-            return
-
-        new_name = sanitize_windows_filename(
-            self.action_panel.get_new_name() or self.filepath.stem
-        )
-        decision = {
-            "action": "move_custom",
-            "custom_dir": str(target_folder),
-            "new_name": new_name,
-            "post_action": "none",
-            "pinned_folder_id": folder.get("id"),
-        }
-        candidate = target_folder / (new_name + self.filepath.suffix)
-        action, final_dest = self._check_destination_collision(
-            candidate,
-            on_delete_complete=lambda: self._start_move_task(decision, candidate),
-        )
-        if action == "pending":
-            return
-        if action != "move" or final_dest is None:
-            self.selection_panel.set_subfolders_enabled(True)
-            return
-        self._start_move_task(decision, final_dest)
+            if action == "pending":
+                return
+            if action != "move" or final_dest is None:
+                self.selection_panel.set_subfolders_enabled(True)
+                return
+            self._start_move_task(decision, final_dest)
+        finally:
+            self.selection_panel.reset_pinned_move_options()
 
     def _move_to_subfolder(self, sub_name: str, post_action: str = "none"):
         if not self.filepath or self.filepath.is_dir():
@@ -2683,7 +2719,10 @@ class MainWindow(QWidget):
                 self.state_manager.fail_background_move(src)
 
         self._hide_if_idle()
-        self._complete_batch_post_action(decision.get("_batch_post_action_id"))
+        self._complete_batch_post_action(
+            decision.get("_batch_post_action_id"),
+            success=ok or msg == "TIMESTAMP_RESTORE_FAILED",
+        )
 
     def _start_move_task(self, decision: dict, final_dest: Path):
         src = self.filepath
