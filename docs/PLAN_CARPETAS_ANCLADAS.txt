@@ -27,12 +27,15 @@ ETAPA 2 — INTEGRACIÓN VISUAL EN DECISIÓN 1
 - El menú contextual se abre con clic derecho sobre el destino dentro del desplegable.
 - El renombrado cambia el nombre físico y actualiza la ruta registrada conservando el ID; si falla la persistencia, intenta restaurar el nombre anterior.
 
-ETAPA 3 — ACCIONES Y ADMINISTRACIÓN DE CARPETAS
-- Abrir la carpeta anclada en el Explorador de Windows.
-- Renombrar la carpeta física y actualizar su ruta registrada sin perder su identidad.
+ETAPA 3 — ACCIONES Y ADMINISTRACIÓN DE CARPETAS [COMPLETADA]
+- Abrir la carpeta anclada en el Explorador de Windows; esta acción sigue disponible durante un movimiento.
+- Renombrar la carpeta física y actualizar su ruta registrada sin perder su identidad estable.
 - Desanclar únicamente elimina la entrada del registro; no borra, mueve ni altera el contenido.
-- Impedir renombrar o desanclar mientras exista una operación de movimiento que dependa del destino.
-- Evitar nombres duplicados y validar conflictos de ruta.
+- Bloquear renombrado y desanclado mientras existan movimientos activos hacia el destino.
+- Mantener un contador de movimientos por ID para soportar varios archivos en paralelo; liberar el bloqueo al finalizar cada movimiento, tanto si tiene éxito como si falla.
+- Validar carpetas inexistentes, destinos físicos ya ocupados, nombres inválidos y nombres reservados de Windows.
+- Revalidar el estado ocupado y la existencia del directorio después del diálogo de renombrado para evitar carreras.
+- Si falla la actualización del registro después del cambio físico, intentar restaurar el nombre anterior.
 - Aplicar las mismas facultades a _conflicts, incluida su desanclación.
 
 ETAPA 4 — MOVIMIENTOS Y OPCIONES TEMPORALES
