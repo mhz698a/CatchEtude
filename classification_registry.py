@@ -95,8 +95,22 @@ class ClassificationRegistry:
             merged=copy.deepcopy(default)
             merged.update(decision)
             decision=merged
-            if decision.get("name") in {_LEGACY_NAMES.get(decision_id), "Mantener en descargas"}:
+            legacy_names = {
+                name
+                for name in (_LEGACY_NAMES.get(decision_id), "Mantener en descargas")
+                if isinstance(name, str)
+            }
+            stored_name = decision.get("name")
+            if isinstance(stored_name, str) and stored_name in legacy_names:
                 decision.pop("name", None)
+            elif isinstance(stored_name, dict):
+                localized_names = [
+                    value.strip()
+                    for value in stored_name.values()
+                    if isinstance(value, str) and value.strip()
+                ]
+                if localized_names and all(name in legacy_names for name in localized_names):
+                    decision.pop("name", None)
             if old_handler in _LEGACY_HANDLERS:
                 decision["handler"]=_LEGACY_HANDLERS[old_handler]
                 if old_handler == "keep":
