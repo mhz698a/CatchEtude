@@ -108,6 +108,26 @@ class TestPinnedFolderToolbar(unittest.TestCase):
         unchanged = self.registry.get_folder(record["id"])
         self.assertEqual(Path(unchanged["path"]), self.custom_folder.resolve())
 
+    def test_busy_state_can_be_released_after_move(self):
+        folder_id = self.custom_record["id"]
+        self.panel.set_pinned_folder_busy(folder_id, True)
+        self.assertTrue(self.panel._is_pinned_folder_busy(folder_id))
+
+        self.panel.set_pinned_folder_busy(folder_id, False)
+        self.assertFalse(self.panel._is_pinned_folder_busy(folder_id))
+
+    def test_rename_rejects_reserved_windows_folder_name(self):
+        record = self.registry.get_folder(self.custom_record["id"])
+        with patch(
+            "selection_panel_mgr.QtWidgets.QInputDialog.getText",
+            return_value=("CON", True),
+        ):
+            self.panel._rename_pinned_folder(record)
+
+        self.assertTrue(self.custom_folder.is_dir())
+        unchanged = self.registry.get_folder(record["id"])
+        self.assertEqual(Path(unchanged["path"]), self.custom_folder.resolve())
+
     def test_rename_context_action_updates_path_and_preserves_id(self):
         record = self.registry.get_folder(self.custom_record["id"])
         renamed = self.custom_folder.with_name("Archive Renamed")
