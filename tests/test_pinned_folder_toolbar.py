@@ -78,6 +78,36 @@ class TestPinnedFolderToolbar(unittest.TestCase):
         self.assertTrue(self.custom_folder.is_dir())
         self.assertIsNone(self.registry.get_folder(self.custom_record["id"]))
 
+    def test_busy_folder_cannot_be_renamed_or_unpinned(self):
+        record = self.registry.get_folder(self.custom_record["id"])
+        self.panel.set_pinned_folder_busy(record["id"], True)
+
+        with patch(
+            "selection_panel_mgr.QtWidgets.QInputDialog.getText"
+        ) as get_text:
+            self.panel._rename_pinned_folder(record)
+            get_text.assert_not_called()
+
+        self.panel._unpin_pinned_folder(record)
+        self.assertTrue(self.custom_folder.is_dir())
+        self.assertIsNotNone(self.registry.get_folder(record["id"]))
+
+    def test_rename_rejects_existing_destination_without_moving_source(self):
+        record = self.registry.get_folder(self.custom_record["id"])
+        conflicting = self.custom_folder.parent / "Archive Existing"
+        conflicting.mkdir()
+
+        with patch(
+            "selection_panel_mgr.QtWidgets.QInputDialog.getText",
+            return_value=("Archive Existing", True),
+        ):
+            self.panel._rename_pinned_folder(record)
+
+        self.assertTrue(self.custom_folder.is_dir())
+        self.assertTrue(conflicting.is_dir())
+        unchanged = self.registry.get_folder(record["id"])
+        self.assertEqual(Path(unchanged["path"]), self.custom_folder.resolve())
+
     def test_rename_context_action_updates_path_and_preserves_id(self):
         record = self.registry.get_folder(self.custom_record["id"])
         renamed = self.custom_folder.with_name("Archive Renamed")
