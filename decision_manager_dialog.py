@@ -468,12 +468,14 @@ class DecisionManagerDialog(QtWidgets.QDialog):
                 f"{self._handler_label(decision.get('handler', ''))}",
             )
             item.setData(QtCore.Qt.ItemDataRole.UserRole, decision["id"])
-            item.setFlags(
+            item_flags = (
                 item.flags()
-                | QtCore.Qt.ItemFlag.ItemIsUserCheckable
                 | QtCore.Qt.ItemFlag.ItemIsEnabled
                 | QtCore.Qt.ItemFlag.ItemIsSelectable
             )
+            if decision.get("handler") != "pinned_destinations":
+                item_flags |= QtCore.Qt.ItemFlag.ItemIsUserCheckable
+            item.setFlags(item_flags)
             item.setCheckState(
                 QtCore.Qt.CheckState.Checked
                 if decision.get("enabled", True)
