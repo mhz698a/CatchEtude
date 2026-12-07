@@ -98,7 +98,7 @@ class QueueDelegate(QtWidgets.QStyledItemDelegate):
                 try:
                     ext = p.suffix.lower()
                     if not p.exists() or not os.access(p, os.R_OK):
-                        self._thumb_cache[path_str] = QFileIconProvider().icon(QtCore.QFileInfo(path_str))
+                        self._thumb_cache[path_str] = self._build_file_icon_pixmap(path_str)
                     elif should_use_shell_thumbnail(ext):
                         shell_pixmap = get_shell_thumbnail_pixmap(path_str, 40)
                         if shell_pixmap and not shell_pixmap.isNull():
@@ -107,7 +107,7 @@ class QueueDelegate(QtWidgets.QStyledItemDelegate):
                                 shell_pixmap = QtGui.QPixmap.fromImage(img)
                             self._thumb_cache[path_str] = shell_pixmap
                         else:
-                            self._thumb_cache[path_str] = QFileIconProvider().icon(QtCore.QFileInfo(path_str))
+                            self._thumb_cache[path_str] = self._build_file_icon_pixmap(path_str)
 
                     elif ext in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}:
                         reader = QtGui.QImageReader(path_str)
@@ -126,7 +126,7 @@ class QueueDelegate(QtWidgets.QStyledItemDelegate):
                         self._thumb_cache[path_str] = self._build_file_icon_pixmap(path_str)
                 except Exception:
                     try:
-                        self._thumb_cache[path_str] = QFileIconProvider().icon(QtCore.QFileInfo(path_str))
+                        self._thumb_cache[path_str] = self._build_file_icon_pixmap(path_str)
                     except Exception:
                         self._thumb_cache[path_str] = None
 
