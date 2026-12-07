@@ -66,3 +66,23 @@ def test_dialog_blurs_preview_only_when_secure_mode_is_active(tmp_path):
             blur.assert_not_called()
         finally:
             dialog.close()
+
+def test_dialog_blurs_generic_file_icon_when_secure_mode_is_active(tmp_path):
+    file_path = tmp_path / "application.exe"
+    file_path.write_bytes(b"not-a-real-executable")
+
+    with patch(
+        "undo_confirmation_dialog.apply_secure_blur",
+        side_effect=lambda image: image,
+    ) as blur:
+        dialog = UndoConfirmationDialog(
+            {"dst": str(file_path)},
+            hide_secure=True,
+            loc=LocalizationManager(),
+        )
+        try:
+            assert not dialog.preview_pixmap.isNull()
+            blur.assert_called_once()
+        finally:
+            dialog.close()
+
