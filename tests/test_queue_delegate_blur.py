@@ -32,19 +32,68 @@ class TestQueueDelegateIconBlur(unittest.TestCase):
 
             delegate = QueueDelegate()
             delegate.set_hide_secure(True)
+            image = QtGui.QImage(200, 50, QtGui.QImage.Format.Format_ARGB32)
+            image.fill(QtGui.QColor("white"))
+            painter = QtGui.QPainter(image)
+            option = QtWidgets.QStyleOptionViewItem()
+            option.rect = QtCore.QRect(0, 0, 200, 50)
 
+            class _Index:
+                def data(self, role):
+                    if role == QtCore.Qt.ItemDataRole.UserRole:
+                        return str(exe_path)
+                    if role == QtCore.Qt.ItemDataRole.UserRole + 1:
+                        return False
+                    return None
+
+            try:
+                with (
+                    patch("ui_utils_mgr.QFileIconProvider", _FakeIconProvider),
+                    patch(
+                        "ui_utils_mgr.apply_secure_blur",
+                        side_effect=lambda source: source,
+                    ) as blur,
+                ):
+                    delegate.paint(painter, option, _Index())
+            finally:
+                painter.end()
+
+            blur.assert_called_once()
+            self.assertEqual(blur.call_args.args[0].size(), QtCore.QSize(40, 40))
+
+    def test_missing_non_media_file_icon_also_receives_secure_blur(self):
+        missing_path = Path(tempfile.gettempdir()) / "missing-catch-etude-file.exe"
+        delegate = QueueDelegate()
+        delegate.set_hide_secure(True)
+        image = QtGui.QImage(200, 50, QtGui.QImage.Format.Format_ARGB32)
+        image.fill(QtGui.QColor("white"))
+        painter = QtGui.QPainter(image)
+        option = QtWidgets.QStyleOptionViewItem()
+        option.rect = QtCore.QRect(0, 0, 200, 50)
+
+        class _Index:
+            def data(self, role):
+                if role == QtCore.Qt.ItemDataRole.UserRole:
+                    return str(missing_path)
+                if role == QtCore.Qt.ItemDataRole.UserRole + 1:
+                    return False
+                return None
+
+        try:
             with (
                 patch("ui_utils_mgr.QFileIconProvider", _FakeIconProvider),
                 patch(
                     "ui_utils_mgr.apply_secure_blur",
-                    side_effect=lambda image: image,
+                    side_effect=lambda source: source,
                 ) as blur,
             ):
-                pixmap = delegate._build_file_icon_pixmap(str(exe_path))
+                delegate.paint(painter, option, _Index())
+        finally:
+            painter.end()
 
-            self.assertFalse(pixmap.isNull())
-            blur.assert_called_once()
-            self.assertEqual(blur.call_args.args[0].size(), QtCore.QSize(40, 40))
+        blur.assert_called_once()
+        self.assertEqual(blur.call_args.args[0].size(), QtCore.QSize(40, 40))
+
 
 
 if __name__ == "__main__":
