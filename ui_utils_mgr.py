@@ -57,6 +57,16 @@ class QueueDelegate(QtWidgets.QStyledItemDelegate):
             self._hide_secure = enabled
             self._thumb_cache.clear()
 
+    def _build_file_icon_pixmap(self, path_str: str) -> QtGui.QPixmap:
+        """Render a generic file icon as a thumbnail tile and blur it when protected."""
+        icon = QFileIconProvider().icon(QtCore.QFileInfo(path_str))
+        pixmap = icon.pixmap(QtCore.QSize(40, 40))
+        if pixmap.isNull():
+            return pixmap
+        if self._hide_secure:
+            pixmap = QtGui.QPixmap.fromImage(apply_secure_blur(pixmap.toImage()))
+        return pixmap
+
     def paint(self, painter, option, index):
         try:
             painter.save()
@@ -111,9 +121,9 @@ class QueueDelegate(QtWidgets.QStyledItemDelegate):
                                 img = apply_secure_blur(img)
                             self._thumb_cache[path_str] = QtGui.QPixmap.fromImage(img)
                         else:
-                            self._thumb_cache[path_str] = QFileIconProvider().icon(QtCore.QFileInfo(path_str))
+                            self._thumb_cache[path_str] = self._build_file_icon_pixmap(path_str)
                     else:
-                        self._thumb_cache[path_str] = QFileIconProvider().icon(QtCore.QFileInfo(path_str))
+                        self._thumb_cache[path_str] = self._build_file_icon_pixmap(path_str)
                 except Exception:
                     try:
                         self._thumb_cache[path_str] = QFileIconProvider().icon(QtCore.QFileInfo(path_str))
