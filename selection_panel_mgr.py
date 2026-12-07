@@ -696,10 +696,7 @@ class SelectionPanel(QWidget):
         self.list_type.setCurrentRow(target_row)
         self._last_non_recent_type_id = type_id
         if year is not None:
-            if year in getattr(config, "NONCANON_YEARS", ()):
-                self.list_year._select_hidden_year(year)
-            else:
-                self.list_year._select_year(year)
+            self.list_year._select_year(year)
         self._on_subfolder_clicked(name)
 
     def _on_type_changed(self, idx):
