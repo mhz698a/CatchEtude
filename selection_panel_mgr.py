@@ -114,8 +114,6 @@ class SelectionPanel(QWidget):
         self._last_loaded_year = None
         self._recent_subfolders = []
         self._recent_items_by_label = {}
-        self._pinned_toolbar_height_offset = 0
-        self._sub_base_max_height: int | None = None
         self._build_ui()
 
     def _build_ui(self):
@@ -177,11 +175,17 @@ class SelectionPanel(QWidget):
         v_sub.setContentsMargins(0, 0, 0, 0)
         v_sub.setSpacing(0)
         self.list_sub = SubfolderButtonList()
+        self._subfolder_list_base_max_height = self.list_sub.maximumHeight()
+        self.list_sub.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding,
+            QtWidgets.QSizePolicy.Policy.Expanding,
+        )
         self.list_sub.setEnabled(False)
         self.list_sub.clicked.connect(self._on_subfolder_clicked)
         self.list_sub.rightClicked.connect(self._on_subfolder_right_clicked)
         self.list_sub.emptyCreateClicked.connect(self._on_empty_create_folder_clicked)
-        v_sub.addWidget(self.list_sub)
+        self.subfolder_column_layout = v_sub
+        v_sub.addWidget(self.list_sub, 1)
 
         # Decision 1 displays pinned destinations directly in the standard
         # subfolder list. Keep this toolbar within that same column width.
@@ -274,54 +278,12 @@ class SelectionPanel(QWidget):
         self.pinned_toolbar.hide()
         self._refresh_pinned_folder_list()
         self._update_pinned_toolbar_visibility()
-        v_sub.addWidget(self.pinned_toolbar)
+        v_sub.addWidget(self.pinned_toolbar, 0)
         
         # adding final
         bottom_h_row.addLayout(v_sub)
         layout.addLayout(bottom_h_row)
         
-
-    def _sync_subfolder_list_height_for_pinned_toolbar(self, visible: bool) -> None:
-        """Subtract pinned_toolbar height from list_sub while visible."""
-        if not hasattr(self, "list_sub") or not hasattr(self, "pinned_toolbar"):
-            return
-
-        if visible:
-            # Ensure layout geometry is up to date before reading sizeHint().
-            self.pinned_toolbar.adjustSize()
-            toolbar_h = self.pinned_toolbar.sizeHint().height()
-            if toolbar_h <= 0:
-                toolbar_h = self.pinned_toolbar.height()
-
-            # Include vertical spacing added by v_sub when toolbar is visible.
-            parent_layout = self.pinned_toolbar.parentWidget().layout() if self.pinned_toolbar.parentWidget() else None
-            spacing = parent_layout.spacing() if isinstance(parent_layout, QtWidgets.QVBoxLayout) else 0
-            total_deduction = max(0, toolbar_h + spacing)
-
-            if self._pinned_toolbar_height_offset != total_deduction:
-                # Restore previous deduction before applying the new one.
-                if self._pinned_toolbar_height_offset > 0 and self.list_sub.maximumHeight() < QtWidgets.QWIDGETSIZE_MAX:
-                    self.list_sub.setMaximumHeight(
-                        self.list_sub.maximumHeight() + self._pinned_toolbar_height_offset
-                    )
-
-                current_h = self.list_sub.height()
-                if current_h > 0:
-                    target_max = max(60, current_h - total_deduction)
-                    self.list_sub.setMaximumHeight(target_max)
-                    self._pinned_toolbar_height_offset = total_deduction
-        else:
-            if self._pinned_toolbar_height_offset > 0:
-                if self.list_sub.maximumHeight() < QtWidgets.QWIDGETSIZE_MAX:
-                    self.list_sub.setMaximumHeight(
-                        self.list_sub.maximumHeight() + self._pinned_toolbar_height_offset
-                    )
-                # If no explicit cap existed originally, release back to unlimited.
-                if self._sub_base_max_height is None:
-                    self.list_sub.setMaximumHeight(QtWidgets.QWIDGETSIZE_MAX)
-                else:
-                    self.list_sub.setMaximumHeight(self._sub_base_max_height)
-                self._pinned_toolbar_height_offset = 0
 
     def on_classification_registry_changed(self):
         """Refresh the selection panel after the registry has been saved."""
@@ -373,7 +335,11 @@ class SelectionPanel(QWidget):
             return
         is_pinned_decision = self._selected_type_id() == 1
         self.pinned_toolbar.setVisible(is_pinned_decision)
-        self._sync_subfolder_list_height_for_pinned_toolbar(is_pinned_decision)
+        self.list_sub.setMaximumHeight(
+            QtWidgets.QWIDGETSIZE_MAX
+            if is_pinned_decision
+            else self._subfolder_list_base_max_height
+        )
         if not is_pinned_decision:
             self.reset_pinned_move_options()
 
