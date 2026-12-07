@@ -58,6 +58,8 @@ on:
       - "tests/test_native_file_actions.py"
       - "tests/test_tray_menu_mgr.py"
       - "tests/test_fast_image_viewer.py"
+      - "ui_utils_mgr.py"
+      - "tests/test_queue_delegate_blur.py"
       - "tests/test_pdf_task_mgr.py"
       - "tests/test_pdf_tools_mgr.py"
       - "tests/test_file_conversion_mgr.py"
@@ -145,6 +147,8 @@ jobs:
         run: |
           python -m py_compile action_panel_mgr.py action_toolbar.py selection_panel_mgr.py catch_watchdog.pyw log_mgr.py log_viewer.py config.py localization.py pdf_task_mgr.py folder_properties_dialog.py overworld_cache_mgr.py tray_menu_mgr.py main_window_mgr.py pending_scheduler_mgr.py settings_dialog.pyw catchetude.pyw divition_subfolder.py fast_image_viewer.py pdf_task_mgr.py pdf_tools_mgr.py file_conversion_mgr.py character_mgr.py character_service_mgr.py character_cache_mgr.py character_metadata.py queue_panel_mgr.py service_mgr.py
           python -m py_compile character_icon_change.py anuarysignature_client.py image_picker_dialog.py
+      - name: Test secure blur on non-media queue icons
+        run: python -m unittest discover -s tests -p "test_queue_delegate_blur.py" -v
       - name: Test native feature integration
         run: |
           python -m unittest discover -s tests -p "test_divition_and_queue.py" -v
