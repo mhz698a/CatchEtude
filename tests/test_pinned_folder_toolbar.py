@@ -121,6 +121,34 @@ class TestPinnedFolderToolbar(unittest.TestCase):
             self.panel.loc.get("pinned_no_destinations"),
         )
 
+    def test_subfolder_list_expands_above_flush_pinned_toolbar(self):
+        layout = self.panel.subfolder_column_layout
+
+        self.assertEqual(layout.spacing(), 0)
+        self.assertIs(layout.itemAt(0).widget(), self.panel.list_sub)
+        self.assertIs(layout.itemAt(1).widget(), self.panel.pinned_toolbar)
+        self.assertEqual(layout.itemAt(0).stretch(), 1)
+        self.assertEqual(layout.itemAt(1).stretch(), 0)
+        self.assertEqual(
+            self.panel.list_sub.maximumHeight(),
+            QtWidgets.QWIDGETSIZE_MAX,
+        )
+
+    def test_subfolder_list_restores_its_standard_height_limit_outside_decision_one(self):
+        base_max_height = self.panel._subfolder_list_base_max_height
+        self.assertEqual(base_max_height, 430)
+
+        self.panel.list_type.setCurrentRow(0)
+        self.assertTrue(self.panel.pinned_toolbar.isHidden())
+        self.assertEqual(self.panel.list_sub.maximumHeight(), base_max_height)
+
+        self.panel.list_type.setCurrentRow(1)
+        self.assertFalse(self.panel.pinned_toolbar.isHidden())
+        self.assertEqual(
+            self.panel.list_sub.maximumHeight(),
+            QtWidgets.QWIDGETSIZE_MAX,
+        )
+
     def test_pinned_toolbar_does_not_widen_subfolder_column(self):
         toolbar_layout = self.panel.pinned_toolbar.layout()
 
