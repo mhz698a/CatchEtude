@@ -115,6 +115,7 @@ class MainWindow(QWidget):
         self._pending_post_actions = {}
         self._batch_post_action_counter = 0
         self._batch_post_action_batches = {}
+        self._pinned_folder_move_counts: dict[str, int] = {}
         self._post_action_consumed = False
         self._gallery_notification_targets: dict[str, set[str]] = {}
         self._load_config()       
@@ -251,6 +252,12 @@ class MainWindow(QWidget):
             self._on_character_icon_changed
         )
         self.selection_panel.subfolder_clicked.connect(self._move_to_subfolder)
+        self.selection_panel.pinned_folder_clicked.connect(
+            self._move_to_pinned_folder
+        )
+        self.selection_panel.another_folder_clicked.connect(
+            self._move_to_pinned_folder
+        )
         self.selection_panel.copy_to_subfolder_clicked.connect(
             self._copy_selected_queue_files_to_subfolder
         )
@@ -260,7 +267,6 @@ class MainWindow(QWidget):
         self.selection_panel.move_all_and_open_folder_clicked.connect(lambda sub: self._move_all_in_this_folder(sub, post_action="open_folder"))
         self.selection_panel.hide_temporal_clicked.connect(self._on_hide_t_clicked)
         self.selection_panel.move_and_enable_secure_clicked.connect(self._move_and_enable_secure)
-        self.selection_panel.keep_action_clicked.connect(self._on_keep_action_clicked)
         self.selection_panel.linear_docs_action_clicked.connect(self._on_linear_docs_action_clicked)
         self.selection_panel.subfolders_refreshed.connect(self._update_character_buttons)
         self.selection_panel.move_all_in_folder_clicked.connect(self._move_all_in_this_folder)
@@ -1761,69 +1767,6 @@ class MainWindow(QWidget):
             self.selection_panel.list_sub.setEnabled(False)
             self.selection_panel.list_year.setEnabled(False)
             return
-    def _on_keep_action_clicked(self, action_name: str):
-        if not self.filepath and action_name not in (
-            self.loc.get("keep_all_files"),
-            self.loc.get("keep_all_files_open_folder"),
-            self.loc.get("save_all_another_folder"),
-            self.loc.get("save_all_another_folder_open_folder"),
-            "Save all files in another folder",
-            "Keep all files in conflicts",
-            "Keep all files in Conflicts and open folder",
-            "Save all file in another folder and open folder"
-        ):
-            return
-
-        post_action = "none"
-        if "open this file" in action_name or "open file" in action_name or action_name == self.loc.get("keep_this_file_open_file") or action_name == self.loc.get("save_another_folder_open_file"):
-            post_action = "open_file"
-        elif "open folder" in action_name or action_name in (
-            self.loc.get("keep_this_file_open_folder"),
-            self.loc.get("keep_all_files_open_folder"),
-            self.loc.get("save_another_folder_open_folder"),
-            self.loc.get("save_all_another_folder_open_folder")
-        ):
-            post_action = "open_folder"
-
-        if action_name in (self.loc.get("keep_this_file"), self.loc.get("keep_this_file_open_file"), self.loc.get("keep_this_file_open_folder"), "Keep this file in Conflicts", "Keep this file in Conflicts and open this file", "Keep this file in Conflicts and open folder"):
-            if self.state_manager.current_state() != State.USER_DECIDING:
-                logging.error("Keep ignorado: estado inválido")
-                return
-
-            decision = {
-                "action": "keep",
-                "new_name": self.action_panel.get_new_name() or self.filepath.stem,
-                "post_action": post_action,
-            }
-            keep_name = sanitize_windows_filename(decision.get('new_name', self.filepath.stem))
-            dest = resolve_duplicate(config.CONFLICTS / (keep_name + self.filepath.suffix))
-
-            logging.info(f"Delegating Keep decision to async background worker for destination: {dest}")
-            self._start_move_task(decision, dest)
-
-        elif action_name in (self.loc.get("keep_all_files"), self.loc.get("keep_all_files_open_folder"), "Keep all files in conflicts", "Keep all files in Conflicts and open folder"):
-            self._keep_all_queued_files(post_action=post_action)
-
-        elif action_name in (
-            self.loc.get("save_all_another_folder"),
-            self.loc.get("save_all_another_folder_open_folder"),
-            "Save all files in another folder",
-            "Save all file in another folder and open folder",
-        ):
-            self._save_all_queued_files_custom(post_action=post_action)
-
-        elif action_name in (
-            self.loc.get("save_another_folder"),
-            self.loc.get("save_another_folder_open_file"),
-            self.loc.get("save_another_folder_open_folder"),
-            "Save in another folder",
-            "Save this file in another folder",
-            "Save this file in another folder and open file",
-            "Save this file in another folder and open folder"
-        ):
-            self._on_apply_custom(post_action=post_action)
-
-
     def _on_linear_docs_action_clicked(self,action_name:str):
         if not self.filepath:
             return
@@ -2000,7 +1943,7 @@ class MainWindow(QWidget):
     def _register_batch_post_action(
         self, target: Path, post_action: str, task_count: int
     ) -> int | None:
-        """Register a single post-action to run when a batch's moves have all finished."""
+        """Register one completion boundary for a multi-file move operation."""
         if post_action != "open_folder" or task_count <= 0:
             return None
 
@@ -2009,11 +1952,14 @@ class MainWindow(QWidget):
         self._batch_post_action_batches[batch_id] = {
             "target": Path(target),
             "remaining": task_count,
+            "successful_moves": 0,
         }
         return batch_id
 
-    def _complete_batch_post_action(self, batch_id: int | None) -> None:
-        """Open a batch destination once, after every move in the batch has reported."""
+    def _complete_batch_post_action(
+        self, batch_id: int | None, *, success: bool = False
+    ) -> None:
+        """Finalize one batch after all scheduled moves have reported."""
         if batch_id is None:
             return
 
@@ -2021,156 +1967,15 @@ class MainWindow(QWidget):
         if batch is None:
             return
 
+        if success:
+            batch["successful_moves"] += 1
         batch["remaining"] -= 1
         if batch["remaining"] > 0:
             return
 
         self._batch_post_action_batches.pop(batch_id, None)
-        self._run_post_action(batch["target"], "open_folder")
-
-    def _keep_all_queued_files(self, post_action: str = "none"):
-        """Queue a keep operation for every file currently in the download queue."""
-        sources = self.state_manager.start_all_background_moves()
-        if not sources:
-            self.show_status("No hay archivos en cola para conservar.", 5000)
-            return
-
-        tasks = []
-        skipped_sources = []
-        reserved_destinations = set()
-        for source in sources:
-            if not source.exists() or source.is_dir():
-                self.state_manager.fail_background_move(source)
-                continue
-            try:
-                stat = source.stat()
-                source_meta = {
-                    "atime": stat.st_atime,
-                    "mtime": stat.st_mtime,
-                    "ctime": getattr(stat, "st_birthtime", stat.st_ctime),
-                }
-            except Exception:
-                logging.exception("Could not read metadata for queued keep: %s", source)
-                self.state_manager.fail_background_move(source)
-                continue
-
-            destination = self._check_batch_destination_collision(config.CONFLICTS / source.name)
-            if destination is None:
-                skipped_sources.append(source)
-                continue
-            suffix_index = 1
-            base_destination = destination
-            while destination.exists() or destination in reserved_destinations:
-                destination = base_destination.with_name(
-                    f"{base_destination.stem}_{suffix_index}{base_destination.suffix}"
-                )
-                suffix_index += 1
-            reserved_destinations.add(destination)
-            tasks.append((source, destination, source_meta))
-
-        if not tasks:
-            self.filepath = None
-            self.action_panel.clear()
-            for source in reversed(skipped_sources):
-                self.state_manager.fail_background_move(source)
-            self.show_status("No se pudieron preparar archivos para conservar.", 5000)
-            return
-
-        batch_post_action_id = self._register_batch_post_action(
-            config.CONFLICTS, post_action, len(tasks)
-        )
-        self.queue_panel.pause_character_scanning()
-        for source, destination, source_meta in tasks:
-            decision = {
-                "action": "keep",
-                "new_name": source.stem,
-                "post_action": "none" if batch_post_action_id is not None else post_action,
-                "_batch_post_action_id": batch_post_action_id,
-            }
-            self.background_move_mgr.enqueue_move(
-                source, destination, decision, source_meta
-            )
-
-        self.filepath = None
-        self.action_panel.clear()
-        for source in reversed(skipped_sources):
-            self.state_manager.fail_background_move(source)
-        self.show_status(f"Conservando {len(tasks)} archivos de la cola.", 5000)
-
-    def _save_all_queued_files_custom(self, post_action: str = "none"):
-        """Queue a custom move operation for every file currently in the download queue."""
-        folder = QFileDialog.getExistingDirectory(self, "Select Destination Folder", str(config.DOWNLOADS))
-        if not folder:
-            return
-
-        dest_dir = Path(folder)
-        sources = self.state_manager.start_all_background_moves()
-        if not sources:
-            self.show_status("No hay archivos en cola para guardar.", 5000)
-            return
-
-        tasks = []
-        skipped_sources = []
-        reserved_destinations = set()
-        for source in sources:
-            if not source.exists() or source.is_dir():
-                self.state_manager.fail_background_move(source)
-                continue
-            try:
-                stat = source.stat()
-                source_meta = {
-                    "atime": stat.st_atime,
-                    "mtime": stat.st_mtime,
-                    "ctime": getattr(stat, "st_birthtime", stat.st_ctime),
-                }
-            except Exception:
-                logging.exception("Could not read metadata for queued custom move: %s", source)
-                self.state_manager.fail_background_move(source)
-                continue
-
-            destination = self._check_batch_destination_collision(dest_dir / source.name)
-            if destination is None:
-                skipped_sources.append(source)
-                continue
-            suffix_index = 1
-            base_destination = destination
-            while destination.exists() or destination in reserved_destinations:
-                destination = base_destination.with_name(
-                    f"{base_destination.stem}_{suffix_index}{base_destination.suffix}"
-                )
-                suffix_index += 1
-            reserved_destinations.add(destination)
-            tasks.append((source, destination, source_meta))
-
-        if not tasks:
-            self.filepath = None
-            self.action_panel.clear()
-            for source in reversed(skipped_sources):
-                self.state_manager.fail_background_move(source)
-            self.show_status("No se pudieron preparar archivos para guardar.", 5000)
-            return
-
-        batch_post_action_id = self._register_batch_post_action(
-            dest_dir, post_action, len(tasks)
-        )
-        self.queue_panel.pause_character_scanning()
-        for source, destination, source_meta in tasks:
-            decision = {
-                "action": "move_custom",
-                "custom_dir": str(dest_dir),
-                "new_name": source.stem,
-                "post_action": "none" if batch_post_action_id is not None else post_action,
-                "_batch_post_action_id": batch_post_action_id,
-            }
-            self.background_move_mgr.enqueue_move(
-                source, destination, decision, source_meta
-            )
-
-        self.filepath = None
-        self.action_panel.clear()
-        for source in reversed(skipped_sources):
-            self.state_manager.fail_background_move(source)
-        self.show_status(f"Guardando {len(tasks)} archivos en {dest_dir.name}.", 5000)
+        if batch["successful_moves"] > 0:
+            self._run_post_action(batch["target"], "open_folder")
 
     def _copy_selected_queue_files_to_subfolder(self, target_folder_path: str):
         """Copy the active file and any other selected queue entries to a subfolder."""
@@ -2257,6 +2062,102 @@ class MainWindow(QWidget):
             status_parts.append("No se pudo copiar ningún archivo.")
         self.show_status(" ".join(status_parts), 6000)
 
+    def _set_pinned_folder_move_busy(self, folder_id: str | None, busy: bool) -> None:
+        """Reference-count active moves so a destination stays locked until all finish."""
+        if not folder_id:
+            return
+        current = self._pinned_folder_move_counts.get(folder_id, 0)
+        if busy:
+            current += 1
+            self._pinned_folder_move_counts[folder_id] = current
+        elif current > 1:
+            self._pinned_folder_move_counts[folder_id] = current - 1
+        elif current == 1:
+            self._pinned_folder_move_counts.pop(folder_id, None)
+        else:
+            return
+
+        if hasattr(self, "selection_panel"):
+            self.selection_panel.set_pinned_folder_busy(
+                folder_id, self._pinned_folder_move_counts.get(folder_id, 0) > 0
+            )
+
+    def _move_to_pinned_folder(self, folder: dict):
+        """Move the active file, selected files, or the entire queue to a pinned or temporary destination."""
+        open_after_move = self.selection_panel.pinned_open_after_move_cb.isChecked()
+        move_all_queue = self.selection_panel.pinned_move_all_queue_cb.isChecked()
+        post_action = "open_folder" if open_after_move else "none"
+
+        try:
+            if not isinstance(folder, dict) or not self.filepath or self.filepath.is_dir():
+                return
+
+            target_folder = Path(folder.get("path", ""))
+            if not target_folder.is_dir():
+                message_key = (
+                    "pinned_folder_missing" if folder.get("id")
+                    else "destination_folder_missing"
+                )
+                self.show_status(
+                    self.loc.get(message_key).format(path=target_folder),
+                    6000,
+                )
+                if folder.get("id"):
+                    self.selection_panel._refresh_pinned_folder_list()
+                return
+
+            if self.state_manager.current_state() != State.USER_DECIDING:
+                return
+
+            self.selection_panel.set_subfolders_enabled(False)
+            if move_all_queue:
+                self._move_selected_queue_files_to_subfolder(
+                    target_folder.name,
+                    [],
+                    post_action=post_action,
+                    destination_folder=target_folder,
+                    pinned_folder_id=folder.get("id"),
+                    move_all_queue=True,
+                )
+                return
+
+            selected_sources = self.queue_panel.get_selected_paths()
+            if self.filepath not in selected_sources:
+                selected_sources.insert(0, self.filepath)
+            if len(set(selected_sources)) > 1:
+                self._move_selected_queue_files_to_subfolder(
+                    target_folder.name,
+                    selected_sources,
+                    post_action=post_action,
+                    destination_folder=target_folder,
+                    pinned_folder_id=folder.get("id"),
+                )
+                return
+
+            new_name = sanitize_windows_filename(
+                self.action_panel.get_new_name() or self.filepath.stem
+            )
+            decision = {
+                "action": "move_custom",
+                "custom_dir": str(target_folder),
+                "new_name": new_name,
+                "post_action": post_action,
+                "pinned_folder_id": folder.get("id"),
+            }
+            candidate = target_folder / (new_name + self.filepath.suffix)
+            action, final_dest = self._check_destination_collision(
+                candidate,
+                on_delete_complete=lambda: self._start_move_task(decision, candidate),
+            )
+            if action == "pending":
+                return
+            if action != "move" or final_dest is None:
+                self.selection_panel.set_subfolders_enabled(True)
+                return
+            self._start_move_task(decision, final_dest)
+        finally:
+            self.selection_panel.reset_pinned_move_options()
+
     def _move_to_subfolder(self, sub_name: str, post_action: str = "none"):
         if not self.filepath or self.filepath.is_dir():
             return
@@ -2333,19 +2234,37 @@ class MainWindow(QWidget):
         return None
 
     def _move_selected_queue_files_to_subfolder(
-        self, sub_name: str, selected_sources: list[Path], post_action: str = "none"
+        self,
+        sub_name: str,
+        selected_sources: list[Path],
+        post_action: str = "none",
+        destination_folder: Path | None = None,
+        pinned_folder_id: str | None = None,
+        move_all_queue: bool = False,
     ):
-        """Move selected queue entries to a classification subfolder in parallel."""
+        """Move selected entries or the complete pending queue to one destination."""
         active_source = self.filepath
         sel = self.selection_panel.get_selection()
+        if move_all_queue:
+            selected_sources = self.state_manager.start_all_background_moves()
+            if not selected_sources:
+                self.selection_panel.set_subfolders_enabled(True)
+                self.show_status(self.loc.get("pinned_move_queue_empty"), 5000)
+                return
         prepared = []
         reserved_destinations = set()
 
         for source in dict.fromkeys(selected_sources):
             if not source.exists() or source.is_dir():
+                if move_all_queue:
+                    self.state_manager.fail_background_move(source)
                 continue
 
             if is_file_locked(source):
+                if move_all_queue:
+                    logging.warning("Skipping locked queued file for pinned move: %s", source)
+                    self.state_manager.fail_background_move(source)
+                    continue
                 if source == active_source:
                     self.show_status(self.loc.get("msg_file_locked"), 5000)
                     self.selection_panel.set_subfolders_enabled(True)
@@ -2364,17 +2283,32 @@ class MainWindow(QWidget):
                     (self.action_panel.get_new_name() or source.stem)
                     if source == active_source else source.stem
                 )
-                decision = {
-                    "action": "move",
-                    "movement_type": sel["type"],
-                    "year": sel["year"],
-                    "sub": sub_name,
-                    "new_name": new_name,
-                    "post_action": post_action,
-                }
-                candidate = compute_destination(decision, source)
+                if destination_folder is not None:
+                    decision = {
+                        "action": "move_custom",
+                        "custom_dir": str(destination_folder),
+                        "new_name": new_name,
+                        "post_action": post_action,
+                        "pinned_folder_id": pinned_folder_id,
+                    }
+                    candidate = Path(destination_folder) / (
+                        new_name + source.suffix
+                    )
+                else:
+                    decision = {
+                        "action": "move",
+                        "movement_type": sel["type"],
+                        "year": sel["year"],
+                        "sub": sub_name,
+                        "new_name": new_name,
+                        "post_action": post_action,
+                    }
+                    candidate = compute_destination(decision, source)
             except Exception:
                 logging.exception("Could not prepare selected queue file for move: %s", source)
+                if move_all_queue:
+                    self.state_manager.fail_background_move(source)
+                    continue
                 if source == active_source:
                     self.selection_panel.set_subfolders_enabled(True)
                     self.show_status("No se pudo preparar el archivo activo para moverlo.", 5000)
@@ -2383,6 +2317,9 @@ class MainWindow(QWidget):
 
             destination = self._check_batch_destination_collision(candidate)
             if destination is None:
+                if move_all_queue:
+                    self.state_manager.fail_background_move(source)
+                    continue
                 if source == active_source:
                     self.selection_panel.set_subfolders_enabled(True)
                     self.show_status(
@@ -2407,21 +2344,35 @@ class MainWindow(QWidget):
                 "source_meta": source_meta,
             })
 
-        if not prepared or active_source not in {task["source"] for task in prepared}:
-            self.selection_panel.set_subfolders_enabled(True)
-            self.show_status("No se pudieron preparar archivos seleccionados para mover.", 5000)
+        if not prepared:
+            if move_all_queue:
+                self.filepath = None
+                self.action_panel.clear()
+                self.show_status(self.loc.get("pinned_move_queue_prepare_failed"), 5000)
+            else:
+                self.selection_panel.set_subfolders_enabled(True)
+                self.show_status("No se pudieron preparar archivos seleccionados para mover.", 5000)
             return
 
-        sources = self.state_manager.reserve_selected_background_moves(
-            [task["source"] for task in prepared]
-        )
-        if not sources:
-            self.selection_panel.set_subfolders_enabled(True)
-            self.show_status("La cola cambió; no se movió ningún archivo seleccionado.", 5000)
-            return
+        if move_all_queue:
+            move_tasks = prepared
+        else:
+            if active_source not in {task["source"] for task in prepared}:
+                self.selection_panel.set_subfolders_enabled(True)
+                self.show_status("No se pudieron preparar archivos seleccionados para mover.", 5000)
+                return
 
-        reserved_sources = set(sources)
-        move_tasks = [task for task in prepared if task["source"] in reserved_sources]
+            sources = self.state_manager.reserve_selected_background_moves(
+                [task["source"] for task in prepared]
+            )
+            if not sources:
+                self.selection_panel.set_subfolders_enabled(True)
+                self.show_status("La cola cambió; no se movió ningún archivo seleccionado.", 5000)
+                return
+
+            reserved_sources = set(sources)
+            move_tasks = [task for task in prepared if task["source"] in reserved_sources]
+
         batch_post_action_id = None
         if not self._bulk_subfolder_name and post_action == "open_folder" and move_tasks:
             batch_post_action_id = self._register_batch_post_action(
@@ -2438,14 +2389,22 @@ class MainWindow(QWidget):
                     decision["_batch_post_action_id"] = batch_post_action_id
 
                 try:
+                    self._set_pinned_folder_move_busy(
+                        decision.get("pinned_folder_id"), True
+                    )
                     self.background_move_mgr.enqueue_move(
                         source, task["destination"], decision, task["source_meta"]
                     )
                 except Exception:
+                    self._set_pinned_folder_move_busy(
+                        decision.get("pinned_folder_id"), False
+                    )
                     logging.exception("Could not enqueue selected queue move: %s", source)
                     self.state_manager.fail_background_move(source)
                     if batch_post_action_id is not None:
-                        self._complete_batch_post_action(batch_post_action_id)
+                        self._complete_batch_post_action(
+                            batch_post_action_id, success=False
+                        )
                     continue
 
                 scheduled_count += 1
@@ -2456,7 +2415,8 @@ class MainWindow(QWidget):
         finally:
             self.filepath = None
             self.action_panel.clear()
-            self.state_manager.finish_selected_background_moves()
+            if not move_all_queue:
+                self.state_manager.finish_selected_background_moves()
 
         if scheduled_count:
             status = f"Moviendo {scheduled_count} archivo(s) a {sub_name}."
@@ -2534,6 +2494,9 @@ class MainWindow(QWidget):
 
     @QtCore.pyqtSlot(Path, Path, bool, str, dict, dict)
     def _on_background_move_finished(self, src: Path, dst: Path, ok: bool, msg: str, src_meta: dict, decision: dict):
+        self._set_pinned_folder_move_busy(
+            decision.get("pinned_folder_id"), False
+        )
         if self._closing:
             return
         logging.info(f"[MainWindow][finish-boundary] background finish received: {src} -> {dst} ok={ok} msg={msg}")
@@ -2581,7 +2544,10 @@ class MainWindow(QWidget):
                 self.state_manager.fail_background_move(src)
 
         self._hide_if_idle()
-        self._complete_batch_post_action(decision.get("_batch_post_action_id"))
+        self._complete_batch_post_action(
+            decision.get("_batch_post_action_id"),
+            success=ok or msg == "TIMESTAMP_RESTORE_FAILED",
+        )
 
     def _start_move_task(self, decision: dict, final_dest: Path):
         src = self.filepath
@@ -2610,8 +2576,18 @@ class MainWindow(QWidget):
             self.action_panel.clear()
             return
 
-        # Enqueue the move task inside our new BackgroundMoveManager
-        self.background_move_mgr.enqueue_move(src, final_dest, decision, src_meta)
+        # Lock a pinned destination before the worker can start using it.
+        pinned_folder_id = decision.get("pinned_folder_id")
+        self._set_pinned_folder_move_busy(pinned_folder_id, True)
+        try:
+            self.background_move_mgr.enqueue_move(src, final_dest, decision, src_meta)
+        except Exception as exc:
+            self._set_pinned_folder_move_busy(pinned_folder_id, False)
+            logging.exception("Could not enqueue background move to %s", final_dest)
+            self.queue_panel.resume_character_scanning()
+            self.selection_panel.set_subfolders_enabled(True)
+            self.show_status(f"No se pudo iniciar el movimiento: {exc}", 6000)
+            return
 
         if not self.state_manager.start_background_move(src):
             logging.warning(f"StateManager failed to start background move for {src}")

@@ -19,18 +19,20 @@ import config
 from localization import LocalizationManager
 from subfolder_list_mgr import SubfolderButtonList
 from classification_mgr import EpisodeSubfolderListWorker, SubfolderScanner
+from fast_image_viewer import open_image_viewer
 from character_icon_mgr import (
     CharacterIconScanWorker,
     build_character_icon_scan_folders,
     resolve_character_credential_path,
     resolve_character_icon_path,
 )
-from utils import is_internal_available, delete_to_recycle_bin
+from utils import is_internal_available, delete_to_recycle_bin, sanitize_windows_filename
 from years_selector import YearsTableWidget
 from episode_cache_mgr import EpisodeCacheManager
 from subfolder_queue_addmore import populate_add_to_queue_menu
 from ui_utils_mgr import load_stylesheet
 from classification_registry import ClassificationRegistry
+from pinned_folders_registry import PinnedFolderRegistry
 from decision_dispatcher import DecisionDispatcher
 from character_metadata import (
     format_character_metadata_line,
@@ -44,6 +46,28 @@ from character_folder_sync import (
     sync_renamed_character_folder,
     validate_character_folder_name,
 )
+
+class CheckBoxTextLabel(QtWidgets.QLabel):
+    """Wrapped checkbox label that toggles its associated checkbox when clicked."""
+
+    def __init__(self, text: str, checkbox: QtWidgets.QCheckBox, parent=None):
+        super().__init__(text, parent)
+        self._checkbox = checkbox
+        self.setBuddy(checkbox)
+        self.setWordWrap(True)
+        self.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
+        self.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Preferred,
+        )
+
+    def mousePressEvent(self, event):
+        if event.button() == QtCore.Qt.MouseButton.LeftButton:
+            self._checkbox.toggle()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
 
 class SelectionPanel(QWidget):
     """
@@ -62,17 +86,20 @@ class SelectionPanel(QWidget):
     move_and_enable_secure_clicked = QtCore.pyqtSignal(str)
     type_changed = QtCore.pyqtSignal(int)
     year_changed = QtCore.pyqtSignal(int)
-    keep_action_clicked = QtCore.pyqtSignal(str)
     linear_docs_action_clicked = QtCore.pyqtSignal(str)
     undo_clicked = QtCore.pyqtSignal()
     status_requested = QtCore.pyqtSignal(str)
     character_icon_changed = QtCore.pyqtSignal(object)
+    pinned_folder_clicked = QtCore.pyqtSignal(object)
+    another_folder_clicked = QtCore.pyqtSignal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.loc = LocalizationManager()
         self._app_icon = QIcon(config.ICON_PATH)
         self.classification_registry = ClassificationRegistry()
+        self.pinned_folder_registry = PinnedFolderRegistry()
+        self._pinned_folder_busy_ids: set[str] = set()
         self.decision_dispatcher = DecisionDispatcher(self, self.classification_registry)
         
         self._sub_scanner = None
@@ -91,7 +118,6 @@ class SelectionPanel(QWidget):
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
                 
         # -------------------
         # Type Column
@@ -112,7 +138,7 @@ class SelectionPanel(QWidget):
         self.list_type.setFixedHeight(45)
         self._fill_type_list()
         self.list_type.currentRowChanged.connect(self._on_type_changed)
-        self.list_type.setStyleSheet(load_stylesheet("selection_panel_type.css"))
+        self.list_type.setStyleSheet(load_stylesheet("clasification_panel.css"))
         
         type_decition_bar.addWidget(self.list_type, 1)
         layout.addLayout(type_decition_bar)
@@ -122,7 +148,7 @@ class SelectionPanel(QWidget):
         # Fila de Desicion y Años (top row)
         # ==========================
         bottom_h_row = QHBoxLayout()
-
+        
         # -------------------
         # Year Column (top row)
         # -------------------
@@ -130,9 +156,9 @@ class SelectionPanel(QWidget):
         v_year = QVBoxLayout()
 
         self.list_year = YearsTableWidget(config.YEARS, self)
-        self.list_year.setMaximumHeight(430)
+        self.list_year.setMaximumHeight(440)
         self.list_year.setMaximumWidth(100)
-        self.list_year.setStyleSheet(load_stylesheet("selection_panel_year.css"))
+        self.list_year.setStyleSheet(load_stylesheet("year_panel.css"))
         self.list_year.yearChanged.connect(self._on_year_changed)
         self.list_year.setEnabled(False)
 
@@ -146,17 +172,117 @@ class SelectionPanel(QWidget):
 
         # Subfolder Column
         v_sub = QVBoxLayout()
+        v_sub.setContentsMargins(0, 0, 0, 0)
+        v_sub.setSpacing(0)
         self.list_sub = SubfolderButtonList()
+        self._subfolder_list_base_max_height = self.list_sub.maximumHeight()
+        self.list_sub.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding,
+            QtWidgets.QSizePolicy.Policy.Expanding,
+        )
         self.list_sub.setEnabled(False)
         self.list_sub.clicked.connect(self._on_subfolder_clicked)
         self.list_sub.rightClicked.connect(self._on_subfolder_right_clicked)
         self.list_sub.emptyCreateClicked.connect(self._on_empty_create_folder_clicked)
-        v_sub.addWidget(self.list_sub)
+        self.subfolder_column_layout = v_sub
+        v_sub.addWidget(self.list_sub, 1)
+
+        # Decision 1 displays pinned destinations directly in the standard
+        # subfolder list. Keep this toolbar within that same column width.
+        self.pinned_toolbar = QtWidgets.QWidget(self)
+        self.pinned_toolbar.setObjectName("PinnedFoldersToolbar")
+        self.pinned_toolbar.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding,
+            QtWidgets.QSizePolicy.Policy.Fixed,
+        )
+        self.pinned_toolbar.setStyleSheet(
+            "#PinnedFoldersToolbar { background-color: #252525; }"
+        )
+        pinned_toolbar_layout = QtWidgets.QVBoxLayout(self.pinned_toolbar)
+        pinned_toolbar_layout.setContentsMargins(0, 0, 0, 0)
+        pinned_toolbar_layout.setSpacing(4)
+
+        self.pinned_button_row = QtWidgets.QWidget(self.pinned_toolbar)
+        pinned_button_row_layout = QHBoxLayout(self.pinned_button_row)
+        pinned_button_row_layout.setContentsMargins(0, 0, 0, 0)
+        pinned_button_row_layout.setSpacing(3)
+
+        self.pinned_add_button = QtWidgets.QPushButton(
+            self.loc.get("pinned_add_folder"), self.pinned_button_row
+        )
+        self.pinned_add_button.setObjectName("PinnedAddFolderButton")
+        self.pinned_add_button.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Maximum,
+            QtWidgets.QSizePolicy.Policy.Fixed,
+        )
+        self.pinned_add_button.clicked.connect(self._add_pinned_folder)
+        pinned_button_row_layout.addWidget(self.pinned_add_button)
+
+        self.pinned_another_button = QtWidgets.QPushButton(
+            self.loc.get("pinned_another_folder"), self.pinned_button_row
+        )
+        self.pinned_another_button.setObjectName("PinnedAnotherFolderButton")
+        self.pinned_another_button.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Maximum,
+            QtWidgets.QSizePolicy.Policy.Fixed,
+        )
+        self.pinned_another_button.clicked.connect(self._choose_another_folder)
+        pinned_button_row_layout.addWidget(self.pinned_another_button)
+        pinned_button_row_layout.addStretch(1)
+        pinned_toolbar_layout.addWidget(self.pinned_button_row)
+
+        self.pinned_open_after_move_cb = QtWidgets.QCheckBox(
+            "",
+            self.pinned_toolbar,
+        )
+        self.pinned_open_after_move_label = CheckBoxTextLabel(
+            self.loc.get("pinned_open_after_move"),
+            self.pinned_open_after_move_cb,
+            self.pinned_toolbar,
+        )
+        self.pinned_open_after_move_cb.setToolTip(
+            self.loc.get("pinned_open_after_move")
+        )
+        self.pinned_open_after_move_cb.setAccessibleName(
+            self.loc.get("pinned_open_after_move")
+        )
+        pinned_toolbar_layout.addWidget(
+            self._build_pinned_option_row(
+                self.pinned_open_after_move_cb,
+                self.pinned_open_after_move_label,
+            ),
+        )
+
+        self.pinned_move_all_queue_cb = QtWidgets.QCheckBox(
+            "",
+            self.pinned_toolbar,
+        )
+        self.pinned_move_all_queue_label = CheckBoxTextLabel(
+            self.loc.get("pinned_move_all_queue"),
+            self.pinned_move_all_queue_cb,
+            self.pinned_toolbar,
+        )
+        self.pinned_move_all_queue_cb.setToolTip(
+            self.loc.get("pinned_move_all_queue")
+        )
+        self.pinned_move_all_queue_cb.setAccessibleName(
+            self.loc.get("pinned_move_all_queue")
+        )
+        pinned_toolbar_layout.addWidget(
+            self._build_pinned_option_row(
+                self.pinned_move_all_queue_cb,
+                self.pinned_move_all_queue_label,
+            ),
+        )
+        self.pinned_toolbar.hide()
+        self._refresh_pinned_folder_list()
+        self._update_pinned_toolbar_visibility()
+        v_sub.addWidget(self.pinned_toolbar, 0)
         
+        # adding final
         bottom_h_row.addLayout(v_sub)
         layout.addLayout(bottom_h_row)
         
-
 
     def on_classification_registry_changed(self):
         """Refresh the selection panel after the registry has been saved."""
@@ -187,10 +313,287 @@ class SelectionPanel(QWidget):
     def retranslate_ui(self):
         selected_type_id = self._selected_type_id()
         self._fill_type_list(selected_type_id)
+        self.pinned_add_button.setText(self.loc.get("pinned_add_folder"))
+        self.pinned_another_button.setText(self.loc.get("pinned_another_folder"))
+        self.pinned_open_after_move_label.setText(self.loc.get("pinned_open_after_move"))
+        self.pinned_open_after_move_cb.setToolTip(self.loc.get("pinned_open_after_move"))
+        self.pinned_open_after_move_cb.setAccessibleName(self.loc.get("pinned_open_after_move"))
+        self.pinned_move_all_queue_label.setText(self.loc.get("pinned_move_all_queue"))
+        self.pinned_move_all_queue_cb.setToolTip(self.loc.get("pinned_move_all_queue"))
+        self.pinned_move_all_queue_cb.setAccessibleName(self.loc.get("pinned_move_all_queue"))
+        self._refresh_pinned_folder_list()
+        self._update_pinned_toolbar_visibility()
         if self._selected_type_id() == 0:
             self._populate_recent_subfolders()
         else:
             self.refresh_classification_ui(force=True)
+            
+    def _update_pinned_toolbar_visibility(self) -> None:
+        """Show controls only in decision 1 and discard options when leaving it."""
+        if not hasattr(self, "pinned_toolbar"):
+            return
+        is_pinned_decision = self._selected_type_id() == 1
+        self.pinned_toolbar.setVisible(is_pinned_decision)
+        self.list_sub.setMaximumHeight(
+            QtWidgets.QWIDGETSIZE_MAX
+            if is_pinned_decision
+            else self._subfolder_list_base_max_height
+        )
+        if not is_pinned_decision:
+            self.reset_pinned_move_options()
+
+    def reset_pinned_move_options(self) -> None:
+        """Clear the one-shot options after dispatch or when leaving decision 1."""
+        self.pinned_open_after_move_cb.setChecked(False)
+        self.pinned_move_all_queue_cb.setChecked(False)
+
+    def set_pinned_folder_busy(self, folder_id: str, busy: bool) -> None:
+        """Track destinations currently used by background moves."""
+        if not folder_id:
+            return
+        if busy:
+            self._pinned_folder_busy_ids.add(folder_id)
+        else:
+            self._pinned_folder_busy_ids.discard(folder_id)
+
+    def _is_pinned_folder_busy(self, folder_id: str) -> bool:
+        return folder_id in self._pinned_folder_busy_ids
+
+    def _build_pinned_option_row(
+        self,
+        checkbox: QtWidgets.QCheckBox,
+        label: CheckBoxTextLabel,
+    ) -> QtWidgets.QWidget:
+        """Create a compact, wrapping checkbox row inside the pinned toolbar."""
+        row = QtWidgets.QWidget(self.pinned_toolbar)
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(0, 0, 0, 0)
+        row_layout.setSpacing(6)
+        row_layout.addWidget(checkbox, 0, QtCore.Qt.AlignmentFlag.AlignTop)
+        row_layout.addWidget(label, 1)
+        return row
+
+    def _refresh_pinned_folder_list(self) -> None:
+        """Render every registered destination as a regular subfolder-list row."""
+        if self._selected_type_id() != 1 or not hasattr(self, "list_sub"):
+            return
+
+        self._active_subfolder_base = None
+        folders = self.pinned_folder_registry.get_folders()
+        if folders:
+            self.list_sub.add_items(folders)
+        else:
+            self.list_sub.show_message_placeholder(
+                self.loc.get("pinned_no_destinations")
+            )
+        self.list_sub.setEnabled(True)
+        self.subfolders_refreshed.emit()
+
+    def _add_pinned_folder(self) -> None:
+        """Register an existing folder without changing its physical contents."""
+        selected = QtWidgets.QFileDialog.getExistingDirectory(
+            self,
+            self.loc.get("pinned_add_folder"),
+            str(config.DOWNLOADS),
+        )
+        if not selected:
+            return
+        try:
+            folder = self.pinned_folder_registry.add_folder(selected)
+        except (OSError, ValueError) as exc:
+            logging.warning("Could not pin folder %s: %s", selected, exc)
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_add_failed").format(error=exc)
+            )
+            return
+
+        self._refresh_pinned_folder_list()
+        self.status_requested.emit(
+            self.loc.get("pinned_folder_added").format(name=folder["name"])
+        )
+
+    def _choose_another_folder(self) -> None:
+        """Choose an ad-hoc destination and dispatch it through the existing move flow."""
+        selected = QtWidgets.QFileDialog.getExistingDirectory(
+            self,
+            self.loc.get("pinned_another_folder"),
+            str(config.DOWNLOADS),
+            QtWidgets.QFileDialog.Option.ShowDirsOnly,
+        )
+        if not selected:
+            self.reset_pinned_move_options()
+            return
+
+        target_folder = Path(selected).resolve()
+        if not target_folder.is_dir():
+            self.status_requested.emit(
+                self.loc.get("destination_folder_missing").format(path=target_folder)
+            )
+            self.reset_pinned_move_options()
+            return
+
+        self.another_folder_clicked.emit({
+            "id": None,
+            "name": target_folder.name,
+            "path": str(target_folder),
+        })
+
+    def _on_pinned_folder_context_menu(
+        self, folder_id: str, global_position: QtCore.QPoint
+    ) -> None:
+        """Show management actions for the pinned folder under the pointer."""
+        folder = self.pinned_folder_registry.get_folder(folder_id)
+        if folder is None:
+            self._refresh_pinned_folder_list()
+            return
+
+        folder_path = Path(folder["path"])
+        if not folder_path.is_dir():
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_missing").format(path=folder_path)
+            )
+            return
+
+        menu = QtWidgets.QMenu(self)
+        open_action = menu.addAction(self.loc.get("pinned_open_folder"))
+        rename_action = menu.addAction(self.loc.get("pinned_rename_folder"))
+        unpin_action = menu.addAction(self.loc.get("pinned_unpin_folder"))
+        folder_busy = self._is_pinned_folder_busy(folder_id)
+        rename_action.setEnabled(not folder_busy)
+        unpin_action.setEnabled(not folder_busy)
+        if folder_busy:
+            busy_text = self.loc.get("pinned_folder_busy")
+            rename_action.setToolTip(busy_text)
+            unpin_action.setToolTip(busy_text)
+        selected = menu.exec(global_position)
+
+        if selected == open_action:
+            try:
+                os.startfile(str(folder_path))
+            except OSError as exc:
+                logging.exception("Could not open pinned folder: %s", folder_path)
+                self.status_requested.emit(
+                    self.loc.get("pinned_folder_action_failed").format(error=exc)
+                )
+        elif selected == rename_action:
+            self._rename_pinned_folder(folder)
+        elif selected == unpin_action:
+            self._unpin_pinned_folder(folder)
+
+    def _rename_pinned_folder(self, folder: dict) -> None:
+        """Rename the physical directory and then persist its new path."""
+        folder_id = str(folder.get("id", ""))
+        if self._is_pinned_folder_busy(folder_id):
+            self.status_requested.emit(self.loc.get("pinned_folder_busy"))
+            return
+
+        old_path = Path(folder["path"])
+        if not old_path.is_dir():
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_missing").format(path=old_path)
+            )
+            return
+
+        name, accepted = QtWidgets.QInputDialog.getText(
+            self,
+            self.loc.get("pinned_rename_title"),
+            self.loc.get("pinned_rename_label"),
+            text=old_path.name,
+        )
+        if not accepted:
+            return
+
+        name = sanitize_windows_filename(str(name or "").strip())
+        reserved_names = {
+            "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+            *(f"COM{index}" for index in range(1, 10)),
+            *(f"LPT{index}" for index in range(1, 10)),
+        }
+        if (
+            not name
+            or name in {".", ".."}
+            or Path(name).name != name
+            or name.endswith((".", " "))
+            or name.split(".", 1)[0].upper() in reserved_names
+        ):
+            self.status_requested.emit(self.loc.get("pinned_folder_invalid_name"))
+            return
+        new_path = old_path.with_name(name)
+        if name.casefold() == old_path.name.casefold():
+            return
+        if self._is_pinned_folder_busy(folder_id):
+            self.status_requested.emit(self.loc.get("pinned_folder_busy"))
+            return
+        if not old_path.is_dir():
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_missing").format(path=old_path)
+            )
+            return
+        if new_path.exists():
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_action_failed").format(
+                    error=f"Ya existe una carpeta con ese nombre: {new_path}"
+                )
+            )
+            return
+
+        try:
+            old_path.rename(new_path)
+            try:
+                self.pinned_folder_registry.update_folder_path(
+                    folder["id"], new_path
+                )
+            except Exception:
+                new_path.rename(old_path)
+                raise
+        except Exception as exc:
+            logging.exception("Could not rename pinned folder %s", old_path)
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_action_failed").format(error=exc)
+            )
+            return
+
+        self._refresh_pinned_folder_list()
+        self.status_requested.emit(
+            self.loc.get("pinned_folder_renamed").format(name=new_path.name)
+        )
+
+    def _unpin_pinned_folder(self, folder: dict) -> None:
+        """Remove the registry entry only; the physical directory remains untouched."""
+        folder_id = str(folder.get("id", ""))
+        if self._is_pinned_folder_busy(folder_id):
+            self.status_requested.emit(self.loc.get("pinned_folder_busy"))
+            return
+        try:
+            removed = self.pinned_folder_registry.unpin_folder(folder["id"])
+        except Exception as exc:
+            logging.exception("Could not unpin folder %s", folder.get("path"))
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_action_failed").format(error=exc)
+            )
+            return
+
+        if removed is None:
+            return
+        self._refresh_pinned_folder_list()
+        self.status_requested.emit(
+            self.loc.get("pinned_folder_unpinned").format(name=removed["name"])
+        )
+
+    def _on_pinned_folder_selected(self, folder_id: str) -> None:
+        """Resolve the current registry entry before handing it to the move controller."""
+        folder = self.pinned_folder_registry.get_folder(folder_id)
+        if folder is None:
+            self._refresh_pinned_folder_list()
+            return
+        folder_path = Path(folder["path"])
+        if not folder_path.is_dir():
+            self.status_requested.emit(
+                self.loc.get("pinned_folder_missing").format(path=folder_path)
+            )
+            return
+        self.pinned_folder_clicked.emit(folder)
+
     def _selected_type_id(self) -> int:
         """Return the classification ID stored on the selected decision item."""
         item = self.list_type.currentItem()
@@ -209,8 +612,12 @@ class SelectionPanel(QWidget):
                 self._choose_recent_subfolder(recent)
             return
         decision = self.get_current_decision()
-        if decision is not None:
-            self.decision_dispatcher.dispatch_subfolder_click(decision, name)
+        if decision is None:
+            return
+        if decision.get("handler") == "pinned_destinations":
+            self._on_pinned_folder_selected(name)
+            return
+        self.decision_dispatcher.dispatch_subfolder_click(decision, name)
 
     def _remember_recent_subfolder(self, name: str):
         decision = self.get_current_decision()
@@ -239,8 +646,10 @@ class SelectionPanel(QWidget):
         year = recent.get("year")
         classification = f"{type_label} ({year})" if year is not None else type_label
         return f'{recent["name"]} — {classification}'
+    
     def _populate_recent_subfolders(self):
         """Display the MRU folders directly in the subfolder list."""
+        self._update_pinned_toolbar_visibility()
         self.list_sub.set_background_color(None)
         self._cancel_subfolder_scans()
         self._last_loaded_type = None
@@ -287,15 +696,13 @@ class SelectionPanel(QWidget):
         self.list_type.setCurrentRow(target_row)
         self._last_non_recent_type_id = type_id
         if year is not None:
-            if year in getattr(config, "NONCANON_YEARS", ()):
-                self.list_year._select_hidden_year(year)
-            else:
-                self.list_year._select_year(year)
+            self.list_year._select_year(year)
         self._on_subfolder_clicked(name)
 
     def _on_type_changed(self, idx):
         if idx < 0:
             return
+        self._update_pinned_toolbar_visibility()
         type_id = self._selected_type_id()
         if type_id == 0:
             self._populate_recent_subfolders()
@@ -338,6 +745,7 @@ class SelectionPanel(QWidget):
         return {"type": type_id, "year": year}
 
     def refresh_classification_ui(self, force=False):
+        self._update_pinned_toolbar_visibility()
         decision = self.get_current_decision()
         self.list_sub.set_background_color(
             decision.get("background_color") if decision else None
@@ -357,21 +765,11 @@ class SelectionPanel(QWidget):
             return
         self._last_loaded_type, self._last_loaded_year = type_id, year
 
-        if handler == "keep":
-            self.list_sub.add_subfolders([
-                self.loc.get("keep_this_file"),
-                self.loc.get("keep_this_file_open_file"),
-                self.loc.get("keep_this_file_open_folder"),
-                self.loc.get("keep_all_files"),
-                self.loc.get("keep_all_files_open_folder"),
-                self.loc.get("save_another_folder"),
-                self.loc.get("save_another_folder_open_file"),
-                self.loc.get("save_another_folder_open_folder"),
-                self.loc.get("save_all_another_folder"),
-                self.loc.get("save_all_another_folder_open_folder"),
-            ])
-            self.list_sub.setEnabled(True)
+        if handler == "pinned_destinations":
+            self._cancel_subfolder_scans()
+            self._active_subfolder_base = None
             self.list_year.setEnabled(False)
+            self._refresh_pinned_folder_list()
             return
         if handler == "linear_docs":
             self.list_sub.add_subfolders(["Guardar en el año seleccionado","Guardar en el año actual"])
@@ -979,13 +1377,37 @@ class SelectionPanel(QWidget):
         
     def set_subfolders_enabled(self, enabled):
         self.list_sub.setEnabled(enabled)
+        self.pinned_toolbar.setEnabled(enabled)
 
+
+    def _open_character_icon_in_fast_view(self, icon_path):
+        """Open the resolved character icon in the shared native Fast View window."""
+        if icon_path is None:
+            return None
+        path = Path(icon_path)
+        if not path.is_file():
+            return None
+        try:
+            return open_image_viewer(path, self.window())
+        except Exception as exc:
+            logging.exception("Could not open the character icon in Fast View: %s", path)
+            QtWidgets.QMessageBox.warning(
+                self,
+                self.loc.get("menu_open_character_icon"),
+                str(exc),
+            )
+            return None
 
     def _on_subfolder_right_clicked(self, name, pos):
         if self._selected_type_id() == 0:
             return
         decision = self.get_current_decision()
-        if not decision or decision.get("folder_source") == "none" or not decision.get("context_menu", True):
+        if not decision:
+            return
+        if decision.get("handler") == "pinned_destinations":
+            self._on_pinned_folder_context_menu(name, pos)
+            return
+        if decision.get("folder_source") == "none" or not decision.get("context_menu", True):
             return
         needs_year = self.decision_dispatcher.requires_year(decision)
         year = self.list_year.current_year() if needs_year else None
@@ -1104,17 +1526,7 @@ class SelectionPanel(QWidget):
             act_open_character_icon is not None
             and action == act_open_character_icon
         ):
-            if character_icon_path is None or not character_icon_path.is_file():
-                return
-            try:
-                os.startfile(str(character_icon_path))
-            except OSError as exc:
-                logging.exception("Could not open the character icon: %s", character_icon_path)
-                QtWidgets.QMessageBox.warning(
-                    self,
-                    self.loc.get("menu_open_character_icon"),
-                    str(exc),
-                )
+            self._open_character_icon_in_fast_view(character_icon_path)
         elif (
             act_change_character_icon is not None
             and action == act_change_character_icon
@@ -1366,15 +1778,6 @@ class SelectionPanel(QWidget):
                 self.folder_structure_changed.emit()
             except Exception:
                 logging.exception(f"Failed to delete folder: {folder_path}")
-
-    def set_keep_mode(self, enabled: bool):
-        self.list_type.setEnabled(not enabled)
-        if enabled:
-            self.list_year.setEnabled(False)
-            self.list_sub.setEnabled(False)
-        else:
-            self.refresh_classification_ui()
-
 
     def _type_icon_for(self, decision: dict) -> QIcon:
         icon_name = decision.get("icon")

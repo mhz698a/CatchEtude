@@ -1,0 +1,83 @@
+PLAN DE IMPLEMENTACIÓN — CARPETAS ANCLADAS Y FAST VIEW
+Proyecto: CatchEtude
+Rama de trabajo: feat/pinned-folders-system
+Estrategia: una sola Pull Request para las seis etapas. Los cambios se incorporarán incrementalmente a esta misma rama y PR.
+
+OBJETIVO
+Sustituir Keep Downloads por un sistema de carpetas ancladas. _conflicts será una carpeta anclada de fábrica, pero podrá desanclarse sin borrar ni mover su contenido. El usuario podrá registrar otras carpetas como destinos de clasificación. Las carpetas ancladas no formarán una segunda lista de subcarpetas: serán destinos independientes.
+
+ETAPA 1 — MOTOR Y REGISTRO DE CARPETAS ANCLADAS
+- Crear un registro independiente de las decisiones de clasificación.
+- Registrar _conflicts como carpeta anclada de fábrica, usando la ruta configurada actualmente en config.CONFLICTS.
+- Permitir desanclar _conflicts sin borrar ni modificar la carpeta física.
+- Permitir registrar carpetas personalizadas mediante su ruta absoluta.
+- Persistir el registro en AppData, separado de classifications.json y de las carpetas físicas.
+- Asignar identificadores estables independientes del nombre y de la ruta.
+- Validar rutas inexistentes, duplicadas, inválidas o no disponibles.
+- No convertir las carpetas ancladas en decisiones ni alterar las clasificaciones existentes.
+
+ETAPA 2 — INTEGRACIÓN VISUAL EN DECISIÓN 1
+- Añadir una toolbar en la parte inferior de la lista de subcarpetas, visible exclusivamente en la decisión 1.
+- Incluir el botón «Agregar carpeta» para registrar destinos anclados.
+- Añadir «Otra carpeta», que abre un selector de directorios y mueve allí el archivo activo, la selección de la cola o toda la cola según las opciones temporales, sin registrar ese destino como carpeta anclada.
+- Incluir las opciones «Abrir carpeta tras mover» y «Mover todos los archivos de la cola de descargas».
+- Presentar las carpetas ancladas como botones dentro de la lista de subcarpetas existente de la decisión 1, reutilizando su presentación, scroll y clics. No crear un menú desplegable de destinos ni una segunda lista.
+- Seleccionar un destino anclado mueve el archivo activo o los archivos seleccionados de la cola mediante el motor de movimientos existente.
+- Los checkboxes se muestran desmarcados y no persisten; su comportamiento temporal completo se implementa en la etapa 4.
+- Añadir menú contextual a cada botón de carpeta anclada: abrir, renombrar y desanclar.
+- El menú contextual se abre con clic derecho directamente sobre la carpeta en la lista de subcarpetas.
+- El renombrado cambia el nombre físico y actualiza la ruta registrada conservando el ID; si falla la persistencia, intenta restaurar el nombre anterior.
+
+ETAPA 3 — ACCIONES Y ADMINISTRACIÓN DE CARPETAS [COMPLETADA]
+- Abrir la carpeta anclada en el Explorador de Windows; esta acción sigue disponible durante un movimiento.
+- Renombrar la carpeta física y actualizar su ruta registrada sin perder su identidad estable.
+- Desanclar únicamente elimina la entrada del registro; no borra, mueve ni altera el contenido.
+- Bloquear renombrado y desanclado mientras existan movimientos activos hacia el destino.
+- Mantener un contador de movimientos por ID para soportar varios archivos en paralelo; liberar el bloqueo al finalizar cada movimiento, tanto si tiene éxito como si falla.
+- Validar carpetas inexistentes, destinos físicos ya ocupados, nombres inválidos y nombres reservados de Windows.
+- Revalidar el estado ocupado y la existencia del directorio después del diálogo de renombrado para evitar carreras.
+- Si falla la actualización del registro después del cambio físico, intentar restaurar el nombre anterior.
+- Aplicar las mismas facultades a _conflicts, incluida su desanclación.
+
+ETAPA 4 — MOVIMIENTOS Y OPCIONES TEMPORALES [COMPLETADA]
+- «Abrir carpeta tras mover»: abre el destino después de un movimiento exitoso; en lotes, lo abre una sola vez al finalizar todos los intentos y solo si al menos un archivo se movió correctamente.
+- «Mover todos los archivos de la cola de descargas»: al activarse, reserva la cola completa en el StateManager y envía todos los archivos pendientes al destino anclado seleccionado; desactivado, conserva el alcance habitual del archivo activo y los seleccionados.
+- Los archivos bloqueados, inexistentes, omitidos por colisión o que no se puedan preparar/enviar vuelven a la cola cuando siguen disponibles.
+- Reutilizar el motor de movimientos en segundo plano, sin duplicarlo.
+- Conservar resolución de colisiones, registro de movimientos y Undo.
+- Desmarcar ambas opciones al terminar el despacho de la acción, incluso ante error, destino inválido o cancelación.
+- Las opciones son temporales y no persisten entre decisiones ni operaciones.
+- Traducciones y pruebas del reinicio de opciones incorporadas; compilación y suites CI relacionadas aprobadas.
+
+ETAPA 5 — RETIRADA DE KEEP DOWNLOADS [COMPLETADA]
+- Sustituir la clasificación heredada «Keep in downloads» por el centro de destinos anclados en la decisión 1.
+- Retirar el menú de acciones Keep/Save to another folder y su conexión con el panel principal.
+- Migrar de forma automática las configuraciones antiguas de `handler: keep` al nuevo `pinned_destinations`, elevando el esquema de clasificación de 5 a 6.
+- Mantener el ID 1, el orden, el icono y los ajustes visuales de la clasificación existente; forzar su estado habilitado para conservar el acceso al centro de destinos.
+- Registrar _conflicts como destino anclado de fábrica cuando se crea por primera vez el registro; no duplicar la carpeta física ni reanclarla si el usuario ya la desancló.
+- Mantener config.CONFLICTS como destino de respaldo de seguridad y conservar el resolvedor histórico para registros de movimientos antiguos.
+- Permitir desanclar _conflicts desde el menú de destinos sin borrar ni mover su contenido.
+- Proteger el centro de destinos frente a desactivación, eliminación y duplicación en el administrador de clasificaciones.
+- Mantener el registro de movimientos y la compatibilidad de Undo; la acción histórica `keep` continúa siendo reconocida por el resolvedor de destinos.
+
+ETAPA 6 — FAST VIEW PARA ICONOS DE PERSONAJES [IMPLEMENTADA]
+- Sustituir la apertura con el programa predeterminado del sistema por Fast View.
+- Reutilizar fast_image_viewer.py y open_image_viewer(); no crear otro visor.
+- Cargar directamente el icono resuelto para la carpeta del personaje.
+- Conservar la resolución de iconos heredados de clasificaciones principales.
+- No modificar character_data.icon_path ni mover el archivo del icono.
+- Mantener intactas la selección y la asignación de iconos.
+- Si el archivo del icono ya no existe, no abrir el visor; los errores de apertura se registran y se notifican en la interfaz.
+- Añadir cobertura para apertura del icono en la ventana Fast View compartida y para rutas inexistentes.
+
+CRITERIOS TRANSVERSALES
+- Una sola PR para todas las etapas; no crear PR adicionales.
+- Trabajar incrementalmente en la rama feat/pinned-folders-system.
+- No reestructurar CatchEtude de forma amplia ni eliminar código/estilos ajenos al alcance.
+- No alterar decisiones, rutas o flujos de clasificación existentes salvo donde sea necesario para sustituir Keep Downloads.
+- No borrar carpetas ni contenido al desanclar.
+- No duplicar el motor de movimientos ni el visor Fast View.
+- Mantener la interfaz receptiva y las operaciones de disco fuera del hilo principal cuando corresponda.
+- Mantener traducciones en español e inglés.
+- Revisar las conexiones reales del código antes de modificar cada punto de integración.
+- Las pruebas se ejecutarán como validación técnica, pero no constituyen etapas funcionales del plan.

@@ -41,8 +41,7 @@ RESTART_APP_DIR = str(Path(__file__).resolve().parent / "restart_app.pyw")
 EXCLUDE_EXT = {'.crdownload', '.part', '.tmp', '.temp', '.catchtmp', '.ini'}
 METADATA_EDIT_EXTS = {".mp3", ".mp4", ".m4a", ".m4v"}
 CURRENT_YEAR = datetime.now().year
-YEARS = list(range(2004, CURRENT_YEAR + 1))
-NONCANON_YEARS = [1999, 2000, 2001, 2002, 2003]
+YEARS = list(range(1999, CURRENT_YEAR + 1))
 
 # Windows Error Codes Constants
 ERROR_ALREADY_EXISTS = 183

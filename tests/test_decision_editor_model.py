@@ -46,12 +46,18 @@ class TestDecisionEditorModel(unittest.TestCase):
         )
         ClassificationRegistry.validate_decisions(decisions)
 
-    def test_keep_cannot_be_deleted_or_duplicated(self):
-        with self.assertRaisesRegex(ValueError, "Keep"):
+    def test_pinned_destinations_cannot_be_deleted_or_duplicated(self):
+        self.assertEqual(self.model.get_decision(1)["handler"], "pinned_destinations")
+        with self.assertRaisesRegex(ValueError, "pinned destinations"):
             self.model.delete(1)
-        with self.assertRaisesRegex(ValueError, "Keep"):
-            self.model.duplicate(1, "Copia de Keep")
+        with self.assertRaisesRegex(ValueError, "pinned destinations"):
+            self.model.duplicate(1, "Copy of pinned destinations")
         self.assertIsNotNone(self.model.get_decision(1))
+
+    def test_pinned_destinations_cannot_be_disabled(self):
+        with self.assertRaisesRegex(ValueError, "cannot be disabled"):
+            self.model.set_enabled(1, False)
+        self.assertTrue(self.model.get_decision(1)["enabled"])
 
     def test_delete_removes_decision_and_reindexes_order(self):
         self.model.add("Temporal")
@@ -329,14 +335,14 @@ class TestClassificationRegistryPersistence(unittest.TestCase):
 
         migrated = ClassificationRegistry(self.config_path)
 
-        self.assertEqual(migrated.SCHEMA_VERSION, 5)
+        self.assertEqual(migrated.SCHEMA_VERSION, 6)
         self.assertEqual(migrated.get_decision(2)["background_color"], "")
         self.assertTrue(migrated.get_decision(2)["show_character_icons"])
         self.assertTrue(migrated.get_decision(9)["show_character_icons"])
         self.assertFalse(migrated.get_decision(2)["use_primary_character_icons"])
         self.assertFalse(migrated.get_decision(9)["use_primary_character_icons"])
         stored = json.loads(self.config_path.read_text(encoding="utf-8"))
-        self.assertEqual(stored["schema_version"], 5)
+        self.assertEqual(stored["schema_version"], 6)
         self.assertEqual(
             next(item for item in stored["decisions"] if item["id"] == 2)["background_color"],
             "",

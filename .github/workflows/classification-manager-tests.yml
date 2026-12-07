@@ -6,10 +6,13 @@ on:
       - feature/decision-manager-stage1
     paths:
       - "classification_registry.py"
+      - "pinned_folders_registry.py"
       - "decision_editor_model.py"
       - "decision_manager_dialog.py"
       - "decision_dispatcher.py"
       - "selection_panel_mgr.py"
+      - "years_selector.py"
+      - "config.py"
       - "subfolder_list_mgr.py"
       - "main_window_mgr.py"
       - "character_metadata.py"
@@ -18,7 +21,11 @@ on:
       - "character_icon_mgr.py"
       - "character_folder_sync.py"
       - "tests/test_character_folder_sync.py"
+      - "tests/test_classification_registry_migration.py"
       - "localization.py"
+      - "tests/test_pinned_folders_registry.py"
+      - "tests/test_pinned_folder_toolbar.py"
+      - "tests/test_years_selector.py"
       - "tests/test_decision_editor_model.py"
       - "tests/test_decision_dispatcher.py"
       - "tests/test_decision_manager_dialog.py"
@@ -35,6 +42,8 @@ on:
       - "decision_manager_dialog.py"
       - "decision_dispatcher.py"
       - "selection_panel_mgr.py"
+      - "years_selector.py"
+      - "config.py"
       - "main_window_mgr.py"
       - "character_metadata.py"
       - "character_mgr.py"
@@ -42,9 +51,14 @@ on:
       - "character_icon_mgr.py"
       - "localization.py"
       - "tests/test_character_folder_sync.py"
+      - "tests/test_classification_registry_migration.py"
       - "character_folder_sync.py"
       - "subfolder_list_mgr.py"
       - "classification_registry.py"
+      - "pinned_folders_registry.py"
+      - "tests/test_pinned_folders_registry.py"
+      - "tests/test_pinned_folder_toolbar.py"
+      - "tests/test_years_selector.py"
       - "decision_manager_dialog.py"
       - "tests/test_decision_editor_model.py"
       - "tests/test_decision_dispatcher.py"
@@ -64,9 +78,21 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install test dependencies
-        run: python -m pip install --upgrade pip PyQt6 send2trash python-dateutil
+        run: python -m pip install --upgrade pip PyQt6 send2trash python-dateutil pywin32
       - name: Compile changed runtime modules
-        run: python -m py_compile classification_registry.py decision_editor_model.py decision_manager_dialog.py character_icon_mgr.py character_metadata.py character_folder_sync.py character_mgr.py character_service_mgr.py selection_panel_mgr.py main_window_mgr.py subfolder_list_mgr.py localization.py
+        run: python -m py_compile config.py years_selector.py pinned_folders_registry.py classification_registry.py decision_editor_model.py decision_manager_dialog.py character_icon_mgr.py character_metadata.py character_folder_sync.py character_mgr.py character_service_mgr.py selection_panel_mgr.py main_window_mgr.py subfolder_list_mgr.py localization.py
+      - name: Test pinned folder registry
+        run: python -m unittest discover -s tests -p "test_pinned_folders_registry.py" -v
+      - name: Test pinned destination toolbar
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_pinned_folder_toolbar.py" -v
+      - name: Test visible year selector
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -p "test_years_selector.py" -v
+      - name: Test classification registry migrations
+        run: python -m unittest discover -s tests -p "test_classification_registry_migration.py" -v
       - name: Test classification editor model and registry
         run: python -m unittest discover -s tests -p "test_decision_editor_model.py" -v
       - name: Test JSON decision dispatcher regressions

@@ -18,8 +18,8 @@ class DecisionDispatcher:
         if self.panel is None:
             return
         handler=decision.get("handler")
-        if handler=="keep":
-            self.panel.keep_action_clicked.emit(name)
+        if handler in {"keep", "pinned_destinations"}:
+            return
         elif handler=="linear_docs":
             self.panel.linear_docs_action_clicked.emit(name)
         elif handler=="move_to_subfolder":
@@ -101,7 +101,8 @@ class DecisionDispatcher:
         """Build the file destination by applying the selected decision definition."""
         source=Path(source)
         handler=decision.get("handler")
-        if handler=="keep":
+        if handler in {"keep", "pinned_destinations"}:
+            # Preserve the historical destination for old queued/undo records.
             return Path(config.CONFLICTS)/f"{new_name or source.stem}{source.suffix}"
         if handler=="linear_docs":
             try:

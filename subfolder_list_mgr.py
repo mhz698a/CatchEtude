@@ -14,10 +14,11 @@ class SubfolderButton(QtWidgets.QPushButton):
     """
     rightClicked = QtCore.pyqtSignal(str, QtCore.QPoint)
 
-    def __init__(self, name, parent=None):
+    def __init__(self, name, parent=None, item_key=None, tooltip=None):
         super().__init__(parent)
         self.name = name
-        self.setToolTip(name)
+        self.item_key = str(item_key if item_key is not None else name)
+        self.setToolTip(str(tooltip or name))
         
         self._root_layout = QtWidgets.QHBoxLayout(self)
         self._root_layout.setContentsMargins(8, 2, 8, 2)
@@ -82,7 +83,7 @@ class SubfolderButton(QtWidgets.QPushButton):
 
     def mousePressEvent(self, event):
         if event.button() == QtCore.Qt.MouseButton.RightButton:
-            self.rightClicked.emit(self.name, event.globalPosition().toPoint())
+            self.rightClicked.emit(self.item_key, event.globalPosition().toPoint())
             event.accept()
         else:
             super().mousePressEvent(event)
@@ -212,17 +213,47 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
 
 
     def add_subfolders(self, subfolders: list[str]):
-        """Adds a button for each subfolder in the list."""
+        """Adds a button for each filesystem subfolder in the list."""
         self.clear()
-        # Add buttons before the stretch
         for name in subfolders:
             btn = SubfolderButton(name)
-            # Use a lambda with a default argument to capture the current name
-            btn.clicked.connect(lambda checked, n=name: self.clicked.emit(n))
-            btn.rightClicked.connect(lambda n, pos: self.rightClicked.emit(n, pos))
+            btn.clicked.connect(
+                lambda checked=False, key=name: self.clicked.emit(key)
+            )
+            btn.rightClicked.connect(
+                lambda key, pos: self.rightClicked.emit(key, pos)
+            )
             self.layout.insertWidget(self.layout.count() - 1, btn)
             self._buttons[name] = btn
-        
+
+        self.setEnabled(self._enabled)
+
+    def add_items(self, items: list[dict]):
+        """Add folder-like buttons whose stable keys are separate from labels.
+
+        Pinned destinations can share the same directory name when they point
+        to different parent paths, so their registry IDs—not labels—identify
+        click and context-menu actions.
+        """
+        self.clear()
+        for item in items:
+            key = str(item["id"])
+            name = str(item["name"])
+            tooltip = str(item.get("path") or name)
+            btn = SubfolderButton(
+                name,
+                item_key=key,
+                tooltip=tooltip,
+            )
+            btn.clicked.connect(
+                lambda checked=False, item_key=key: self.clicked.emit(item_key)
+            )
+            btn.rightClicked.connect(
+                lambda item_key, pos: self.rightClicked.emit(item_key, pos)
+            )
+            self.layout.insertWidget(self.layout.count() - 1, btn)
+            self._buttons[key] = btn
+
         self.setEnabled(self._enabled)
         
     def update_button_icon(self, name: str, image) -> bool:
