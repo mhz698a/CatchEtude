@@ -149,19 +149,35 @@ class TestPinnedFolderToolbar(unittest.TestCase):
             QtWidgets.QWIDGETSIZE_MAX,
         )
 
-    def test_pinned_toolbar_does_not_widen_subfolder_column(self):
+    def test_pinned_toolbar_fills_the_subfolder_list_width(self):
         toolbar_layout = self.panel.pinned_toolbar.layout()
 
         self.assertIsInstance(toolbar_layout, QtWidgets.QVBoxLayout)
-        self.assertLessEqual(
+        self.assertEqual(
+            self.panel.pinned_toolbar.sizePolicy().horizontalPolicy(),
+            QtWidgets.QSizePolicy.Policy.Expanding,
+        )
+        self.assertEqual(
             self.panel.pinned_toolbar.maximumWidth(),
-            self.panel.list_sub.minimumWidth(),
+            QtWidgets.QWIDGETSIZE_MAX,
+        )
+        self.assertEqual(
+            self.panel.list_sub.sizePolicy().horizontalPolicy(),
+            QtWidgets.QSizePolicy.Policy.Expanding,
         )
         self.assertTrue(self.panel.pinned_open_after_move_label.wordWrap())
         self.assertTrue(self.panel.pinned_move_all_queue_label.wordWrap())
         self.assertEqual(
             self.panel.pinned_move_all_queue_label.sizePolicy().horizontalPolicy(),
             QtWidgets.QSizePolicy.Policy.Ignored,
+        )
+
+        self.panel.resize(900, 700)
+        self.panel.show()
+        self.app.processEvents()
+        self.assertEqual(
+            self.panel.pinned_toolbar.width(),
+            self.panel.list_sub.width(),
         )
 
     def test_another_folder_button_follows_add_folder(self):
