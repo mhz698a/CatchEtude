@@ -54,12 +54,16 @@ class TestYearsTableWidget(unittest.TestCase):
                 and int(self.widget.item(row, column).text()) == year
             )
             emitted = []
-            self.widget.yearChanged.connect(emitted.append)
+
+            def capture_year(changed_year):
+                emitted.append(changed_year)
+
+            self.widget.yearChanged.connect(capture_year)
             self.widget.setCurrentItem(target)
 
             self.assertEqual(self.widget.current_year(), year)
             self.assertIn(year, emitted)
-            self.widget.yearChanged.disconnect(emitted.append)
+            self.widget.yearChanged.disconnect(capture_year)
 
     def test_hidden_year_menu_and_state_are_removed(self):
         self.assertFalse(hasattr(self.widget, "_hidden_years"))
