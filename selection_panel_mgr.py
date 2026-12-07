@@ -195,7 +195,6 @@ class SelectionPanel(QWidget):
             QtWidgets.QSizePolicy.Policy.Expanding,
             QtWidgets.QSizePolicy.Policy.Fixed,
         )
-        self.pinned_toolbar.setMaximumWidth(self.list_sub.minimumWidth())
         self.pinned_toolbar.setStyleSheet(
             "#PinnedFoldersToolbar { background-color: #252525; }"
         )
