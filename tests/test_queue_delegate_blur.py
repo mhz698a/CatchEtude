@@ -61,6 +61,39 @@ class TestQueueDelegateIconBlur(unittest.TestCase):
             blur.assert_called_once()
             self.assertEqual(blur.call_args.args[0].size(), QtCore.QSize(40, 40))
 
+    def test_high_dpi_queue_icon_is_centered_in_its_slot(self):
+        delegate = QueueDelegate()
+        pixmap = QtGui.QPixmap(80, 80)
+        pixmap.fill(QtGui.QColor("red"))
+        pixmap.setDevicePixelRatio(2.0)
+        path_str = str(Path(tempfile.gettempdir()) / "high-dpi-icon.exe")
+        delegate._thumb_cache[path_str] = pixmap
+
+        image = QtGui.QImage(80, 60, QtGui.QImage.Format.Format_ARGB32)
+        image.fill(QtGui.QColor("white"))
+        painter = QtGui.QPainter(image)
+        option = QtWidgets.QStyleOptionViewItem()
+        option.rect = QtCore.QRect(0, 0, 200, 50)
+
+        class _Index:
+            def data(self, role):
+                if role == QtCore.Qt.ItemDataRole.UserRole:
+                    return path_str
+                if role == QtCore.Qt.ItemDataRole.UserRole + 1:
+                    return False
+                return None
+
+        try:
+            delegate.paint(painter, option, _Index())
+        finally:
+            painter.end()
+
+        # The logical 40x40 icon belongs at (5, 5), centered in the 40x40 slot.
+        self.assertEqual(image.pixelColor(5, 5), QtGui.QColor("red"))
+        self.assertEqual(image.pixelColor(44, 44), QtGui.QColor("red"))
+        self.assertEqual(image.pixelColor(0, 0), QtGui.QColor("white"))
+        self.assertEqual(image.pixelColor(45, 45), QtGui.QColor("white"))
+
     def test_missing_non_media_file_icon_also_receives_secure_blur(self):
         missing_path = Path(tempfile.gettempdir()) / "missing-catch-etude-file.exe"
         delegate = QueueDelegate()

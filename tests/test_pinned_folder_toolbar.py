@@ -108,6 +108,32 @@ class TestPinnedFolderToolbar(unittest.TestCase):
 
         show_menu.assert_called_once_with(self.custom_record["id"], position)
 
+    def test_pinned_context_menu_moves_active_file_and_opens_it(self):
+        from PyQt6 import QtCore
+
+        emitted = []
+        self.panel.pinned_folder_move_and_open_file_clicked.connect(emitted.append)
+        expected_folder = self.registry.get_folder(self.custom_record["id"])
+
+        def choose_move_and_open_file(menu, _position):
+            actions = menu.actions()
+            matching = [
+                action for action in actions
+                if action.text() == self.panel.loc.get("menu_move_and_open_file")
+            ]
+            self.assertEqual(len(matching), 1)
+            return matching[0]
+
+        with patch(
+            "selection_panel_mgr.QtWidgets.QMenu.exec",
+            new=choose_move_and_open_file,
+        ):
+            self.panel._on_pinned_folder_context_menu(
+                self.custom_record["id"], QtCore.QPoint(10, 10)
+            )
+
+        self.assertEqual(emitted, [expected_folder])
+
     def test_empty_registry_shows_placeholder_in_the_subfolder_list(self):
         self.registry.unpin_folder(self.custom_record["id"])
         self.registry.unpin_folder(PinnedFolderRegistry.FACTORY_CONFLICTS_ID)
