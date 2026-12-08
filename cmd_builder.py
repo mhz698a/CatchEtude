@@ -1,7 +1,9 @@
 import sys
 import os
 import ctypes
+import subprocess
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QFont, QColor, QPalette, QIcon
 from PyQt6.QtWidgets import (
@@ -66,6 +68,11 @@ class CommandBuilderApp(QMainWindow):
         
         btn_layout.addStretch()
         btn_layout.addWidget(self.btn_copy)
+
+        self.btn_execute = QPushButton("Ejecutar Descarga")
+        self.btn_execute.setFixedHeight(35)
+        self.btn_execute.clicked.connect(self.execute_download)
+        btn_layout.addWidget(self.btn_execute)
         output_layout.addLayout(btn_layout)
 
         main_layout.addWidget(output_box)
@@ -103,7 +110,7 @@ class CommandBuilderApp(QMainWindow):
         # URL Input
         self.yt_url = QLineEdit()
         self.yt_url.setPlaceholderText("https://www.youtube.com/watch?v=...")
-        self.yt_url.textChanged.connect(self.generate_command)
+        self.yt_url.textChanged.connect(self._on_yt_url_changed)
         form.addRow("URL de entrada:", self.yt_url)
 
         # Formato / Audio
@@ -141,13 +148,14 @@ class CommandBuilderApp(QMainWindow):
         form.addRow("Carpeta de salida (-P):", dir_layout)
 
         # Plantilla del nombre de archivo (-o)
-        self.yt_output_template = QLineEdit("%(title)s [%(id)s].%(ext)s")
+        self.yt_output_template = QLineEdit("%(title)s.%(ext)s")
         self.yt_output_template.textChanged.connect(self.generate_command)
         form.addRow("Plantilla de salida (-o):", self.yt_output_template)
 
         # Checkbox para numeración de playlist
         self.yt_playlist_num = QCheckBox("Añadir numeración de lista de reproducción (%(playlist_index)s)")
-        self.yt_playlist_num.setChecked(True)  # Activado por defecto para mayor comodidad
+        self.yt_playlist_num.setChecked(False)
+        self.yt_playlist_num.setEnabled(False)
         self.yt_playlist_num.stateChanged.connect(self.generate_command)
         form.addRow("Numeración Playlist:", self.yt_playlist_num)
 
@@ -158,6 +166,7 @@ class CommandBuilderApp(QMainWindow):
 
         # Metadata y Miniaturas
         self.yt_metadata = QCheckBox("Incrustar metadatos y miniatura (--embed-metadata --embed-thumbnail)")
+        self.yt_metadata.setChecked(True)
         self.yt_metadata.stateChanged.connect(self.generate_command)
         form.addRow("Metadatos:", self.yt_metadata)
 
@@ -233,6 +242,7 @@ class CommandBuilderApp(QMainWindow):
 
         # Opciones varias
         self.gdl_write_metadata = QCheckBox("Guardar metadatos en JSON separado (--write-metadata)")
+        self.gdl_write_metadata.setChecked(True)
         self.gdl_write_metadata.stateChanged.connect(self.generate_command)
         form.addRow("Metadatos:", self.gdl_write_metadata)
 
@@ -256,6 +266,72 @@ class CommandBuilderApp(QMainWindow):
     # --------------------------------------------------
     # LÓGICA DE GENERACIÓN DE COMANDOS
     # --------------------------------------------------
+    @staticmethod
+    def _is_playlist_url(url: str) -> bool:
+        """Detect common playlist URLs without treating ordinary video URLs as playlists."""
+        value = str(url or "").strip()
+        if not value:
+            return False
+
+        try:
+            parsed = urlparse(value)
+            query = parse_qs(parsed.query, keep_blank_values=False)
+        except ValueError:
+            return False
+
+        playlist_query_keys = {"list", "playlist", "playlist_id", "playlistid"}
+        for key, values in query.items():
+            if key.lower() in playlist_query_keys and any(str(item).strip() for item in values):
+                return True
+
+        path_segments = {
+            segment.casefold()
+            for segment in parsed.path.split("/")
+            if segment
+        }
+        return bool(path_segments.intersection({"playlist", "playlists"}))
+
+    def _on_yt_url_changed(self, url: str) -> None:
+        """Enable and default playlist numbering only for a playlist URL."""
+        is_playlist = self._is_playlist_url(url)
+        previous_block_state = self.yt_playlist_num.blockSignals(True)
+        try:
+            self.yt_playlist_num.setEnabled(is_playlist)
+            self.yt_playlist_num.setChecked(is_playlist)
+        finally:
+            self.yt_playlist_num.blockSignals(previous_block_state)
+        self.generate_command()
+
+    def execute_download(self) -> None:
+        """Run the generated command in a separate console that remains open."""
+        command = self.cmd_output.toPlainText().strip()
+        if not command:
+            return
+
+        if "<URL_AQUÍ>" in command:
+            QMessageBox.warning(
+                self,
+                "URL requerida",
+                "Introduce una URL válida antes de ejecutar la descarga.",
+            )
+            return
+
+        try:
+            # /k runs the command and keeps cmd.exe open after it finishes.
+            creation_flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
+            # Pass a raw command line so cmd.exe receives the embedded quotes
+            # in paths and URLs exactly as generated by the editor.
+            subprocess.Popen(
+                f"cmd.exe /k {command}",
+                creationflags=creation_flags,
+            )
+        except OSError as exc:
+            QMessageBox.critical(
+                self,
+                "Ejecutar Descarga",
+                f"No se pudo abrir el símbolo del sistema: {exc}",
+            )
+
     def generate_command(self):
         active_tab_index = self.tabs.currentIndex()
 
@@ -291,7 +367,13 @@ class CommandBuilderApp(QMainWindow):
             # Plantilla de salida con opción de playlist index
             template_text = self.yt_output_template.text().strip()
             if template_text:
-                if self.yt_playlist_num.isChecked() and "%(playlist_index)s" not in template_text:
+                is_playlist_url = self._is_playlist_url(self.yt_url.text())
+                if (
+                    is_playlist_url
+                    and self.yt_playlist_num.isEnabled()
+                    and self.yt_playlist_num.isChecked()
+                    and "%(playlist_index)s" not in template_text
+                ):
                     template_text = f"%(playlist_index)s. {template_text}"
                 cmd.extend(["-o", f"\"{template_text}\""])
 
