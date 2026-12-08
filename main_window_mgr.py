@@ -255,6 +255,11 @@ class MainWindow(QWidget):
         self.selection_panel.pinned_folder_clicked.connect(
             self._move_to_pinned_folder
         )
+        self.selection_panel.pinned_folder_move_and_open_file_clicked.connect(
+            lambda folder: self._move_to_pinned_folder(
+                folder, post_action_override="open_file", active_only=True
+            )
+        )
         self.selection_panel.another_folder_clicked.connect(
             self._move_to_pinned_folder
         )
@@ -2082,11 +2087,25 @@ class MainWindow(QWidget):
                 folder_id, self._pinned_folder_move_counts.get(folder_id, 0) > 0
             )
 
-    def _move_to_pinned_folder(self, folder: dict):
-        """Move the active file, selected files, or the entire queue to a pinned or temporary destination."""
+    def _move_to_pinned_folder(
+        self,
+        folder: dict,
+        *,
+        post_action_override: str | None = None,
+        active_only: bool = False,
+    ):
+        """Move files to a pinned destination, optionally opening the moved file."""
         open_after_move = self.selection_panel.pinned_open_after_move_cb.isChecked()
-        move_all_queue = self.selection_panel.pinned_move_all_queue_cb.isChecked()
-        post_action = "open_folder" if open_after_move else "none"
+        move_all_queue = (
+            False
+            if active_only
+            else self.selection_panel.pinned_move_all_queue_cb.isChecked()
+        )
+        post_action = (
+            post_action_override
+            if post_action_override is not None
+            else ("open_folder" if open_after_move else "none")
+        )
 
         try:
             if not isinstance(folder, dict) or not self.filepath or self.filepath.is_dir():
@@ -2121,10 +2140,14 @@ class MainWindow(QWidget):
                 )
                 return
 
-            selected_sources = self.queue_panel.get_selected_paths()
+            selected_sources = (
+                [self.filepath]
+                if active_only
+                else self.queue_panel.get_selected_paths()
+            )
             if self.filepath not in selected_sources:
                 selected_sources.insert(0, self.filepath)
-            if len(set(selected_sources)) > 1:
+            if not active_only and len(set(selected_sources)) > 1:
                 self._move_selected_queue_files_to_subfolder(
                     target_folder.name,
                     selected_sources,
