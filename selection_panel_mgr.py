@@ -91,6 +91,7 @@ class SelectionPanel(QWidget):
     status_requested = QtCore.pyqtSignal(str)
     character_icon_changed = QtCore.pyqtSignal(object)
     pinned_folder_clicked = QtCore.pyqtSignal(object)
+    pinned_folder_move_and_open_file_clicked = QtCore.pyqtSignal(object)
     another_folder_clicked = QtCore.pyqtSignal(object)
 
     def __init__(self, parent=None):
@@ -456,6 +457,10 @@ class SelectionPanel(QWidget):
 
         menu = QtWidgets.QMenu(self)
         open_action = menu.addAction(self.loc.get("pinned_open_folder"))
+        move_and_open_file_action = menu.addAction(
+            self.loc.get("menu_move_and_open_file")
+        )
+        menu.addSeparator()
         rename_action = menu.addAction(self.loc.get("pinned_rename_folder"))
         unpin_action = menu.addAction(self.loc.get("pinned_unpin_folder"))
         folder_busy = self._is_pinned_folder_busy(folder_id)
@@ -475,6 +480,8 @@ class SelectionPanel(QWidget):
                 self.status_requested.emit(
                     self.loc.get("pinned_folder_action_failed").format(error=exc)
                 )
+        elif selected == move_and_open_file_action:
+            self.pinned_folder_move_and_open_file_clicked.emit(folder)
         elif selected == rename_action:
             self._rename_pinned_folder(folder)
         elif selected == unpin_action:
