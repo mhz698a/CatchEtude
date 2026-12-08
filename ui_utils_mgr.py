@@ -132,10 +132,16 @@ class QueueDelegate(QtWidgets.QStyledItemDelegate):
 
             obj = self._thumb_cache.get(path_str)
             if isinstance(obj, QtGui.QPixmap):
-                # Center pixmap in icon_rect
-                pix_rect = obj.rect()
-                pix_rect.moveCenter(icon_rect.center())
-                painter.drawPixmap(pix_rect.topLeft(), obj)
+                # QPixmap.rect() is measured in physical pixels. On a high-DPI
+                # display that makes the icon appear displaced because QPainter
+                # draws the pixmap using its device-pixel ratio. Center it using
+                # the logical size instead.
+                logical_size = obj.deviceIndependentSize()
+                pixmap_top_left = QtCore.QPointF(
+                    icon_rect.center().x() - logical_size.width() / 2.0,
+                    icon_rect.center().y() - logical_size.height() / 2.0,
+                )
+                painter.drawPixmap(pixmap_top_left, obj)
             elif obj is not None:
                 obj.paint(painter, icon_rect)
 
