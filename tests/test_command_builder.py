@@ -78,8 +78,7 @@ class TestCommandBuilderApp(unittest.TestCase):
 
         popen.assert_called_once()
         args, kwargs = popen.call_args
-        self.assertEqual(args[0][:2], ["cmd.exe", "/k"])
-        self.assertEqual(args[0][2], generated_command)
+        self.assertEqual(args[0], f"cmd.exe /k {generated_command}")
         self.assertEqual(
             kwargs["creationflags"],
             getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010),
