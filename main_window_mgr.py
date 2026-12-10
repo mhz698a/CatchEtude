@@ -12,7 +12,7 @@ from pathlib import Path
 from datetime import datetime
 from typing import Callable, Optional
 
-from PyQt6 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets, sip
 from PyQt6.QtWidgets import (
     QApplication, QWidget, QPushButton, QFileDialog,
     QHBoxLayout, QVBoxLayout, QMessageBox, QStatusBar,
@@ -1602,7 +1602,14 @@ class MainWindow(QWidget):
         if operation is None:
             return
 
-        dialog = operation["dialog"]
+        dialog = operation.get("dialog")
+        if dialog is None or sip.isdeleted(dialog):
+            # The dialog can be destroyed independently of the worker. Progress
+            # notifications must not dereference its invalid Qt wrapper.
+            operation["dialog"] = None
+            logging.debug("Ignoring flatten progress: QProgressDialog was already deleted.")
+            return
+
         folder = operation["folder"]
         if phase == "scan":
             dialog.setRange(0, 0)
@@ -1629,9 +1636,11 @@ class MainWindow(QWidget):
             return
 
         self._flatten_operation = None
-        dialog = operation["dialog"]
-        dialog.close()
-        dialog.deleteLater()
+        dialog = operation.get("dialog")
+        if dialog is not None and not sip.isdeleted(dialog):
+            dialog.close()
+            dialog.deleteLater()
+        operation["dialog"] = None
 
         moved_paths = [Path(path) for path in (moved or [])]
         if moved_paths:
