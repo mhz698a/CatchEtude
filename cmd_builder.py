@@ -11,7 +11,8 @@ from PyQt6.QtWidgets import (
     QTabWidget, QLabel, QLineEdit, QCheckBox, QComboBox, QPushButton,
     QTextEdit, QGroupBox, QFormLayout, QFileDialog, QMessageBox
 )
-from theme_manager import ThemeManager
+import config
+from appearance_settings import configure_application_appearance
 
 APP_DIR = Path(__file__).resolve().parent.as_posix()
 ICON_WIN = f"{APP_DIR}/assets/command_line.ico"
@@ -90,9 +91,10 @@ class CommandBuilderApp(QMainWindow):
         if app is None:
             return
 
-        app.setStyle("Fusion")
-        self._theme_manager = ThemeManager()
-        self._theme_manager.apply_to(app)
+        self._theme_manager = configure_application_appearance(
+            app,
+            config.CONFIG_PATH,
+        )
 
     # --------------------------------------------------
     # TAB: yt-dlp
