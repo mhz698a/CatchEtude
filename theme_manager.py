@@ -109,7 +109,7 @@ DARK_THEME: Final[ThemeTokens] = ThemeTokens(
         surface="#24282E",
         surface_alt="#343B44",
         surface_raised="#2D333B",
-        input_background="#23282F",
+        input_background="#2C323A",
         text_primary="#F3F5F7",
         text_secondary="#C1C7D0",
         text_muted="#8C949F",
@@ -134,7 +134,7 @@ WHITE_THEME: Final[ThemeTokens] = ThemeTokens(
         surface="#E9EDF2",
         surface_alt="#E0E5EB",
         surface_raised="#E7EBF0",
-        input_background="#EAEEF2",
+        input_background="#E4E9EF",
         text_primary="#20252B",
         text_secondary="#525B66",
         text_muted="#747E89",
@@ -621,8 +621,11 @@ QProgressBar::chunk {{
     background-color: {progress_chunk_color};
     border-radius: 3px;
 }}
-QWidget#ActionPanelInfoContainer {{
+QWidget#SelectionPanel, QWidget#ActionPanel, QWidget#QueuePanel {{
     background-color: {structure.surface};
+}}
+QWidget#ActionPanelInfoContainer {{
+    background-color: {structure.surface_raised};
     border: 1px solid {structure.border};
     border-radius: 4px;
 }}
@@ -634,13 +637,13 @@ QLabel#ActionPanelFileInfo {{
     padding: 4px 6px;
 }}
 QListWidget#DownloadQueueList, QListWidget#QueueMovingsList {{
-    background-color: {structure.surface};
+    background-color: {structure.surface_alt};
     color: {structure.text_primary};
     border: 1px solid {structure.border};
 }}
 QStatusBar {{
-    background-color: {structure.surface};
-    color: {structure.text_secondary};
+    background-color: {structure.surface_alt};
+    color: {structure.text_primary};
     border-top: 1px solid {structure.separator};
 }}
 QToolTip {{
