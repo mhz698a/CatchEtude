@@ -49,8 +49,7 @@ def main():
 
     # Initialize Application
     app = QApplication(sys.argv)
-    # Fusion uses Qt's own palette-driven rendering rather than Windows'
-    # light/dark colors. The application always starts with CatchEtude Dark.
+    # Fusion keeps widget rendering independent from the Windows platform style.
     preferences = load_appearance_preferences(config.CONFIG_PATH)
     app.setStyle("Fusion")
     initial_base = (
