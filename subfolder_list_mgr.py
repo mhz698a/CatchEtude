@@ -9,15 +9,37 @@ from ui_utils_mgr import load_stylesheet
 from theme_manager import contrasting_text_color
 
 
+def _classification_button_color(color: str | QtGui.QColor) -> QtGui.QColor:
+    """Return a slightly tuned display color without changing the stored classification color."""
+    base = QtGui.QColor(color)
+    if not base.isValid():
+        return base
+
+    hue, saturation, value, alpha = base.getHsv()
+    if contrasting_text_color(base) == "#FFFFFF":
+        # Dark backgrounds gain a touch of brightness and saturation.
+        saturation = min(255, saturation + 14)
+        value = min(255, value + 12)
+    else:
+        # Light backgrounds are softened slightly to keep the button restrained.
+        saturation = max(0, saturation - 12)
+        value = max(0, value - 10)
+
+    adjusted = QtGui.QColor()
+    adjusted.setHsv(hue, saturation, value, alpha)
+    return adjusted
+
+
 def _classification_button_stylesheet(color: str | None) -> str:
-    """Build a classification-colored button style independent from the app theme."""
+    """Build a classification-colored style with a subtle luminance-aware finish."""
     if not color:
         return load_stylesheet("subfolder_list.css")
 
-    base = QtGui.QColor(color)
-    if not base.isValid():
+    original = QtGui.QColor(color)
+    if not original.isValid():
         return load_stylesheet("subfolder_list.css")
 
+    base = _classification_button_color(original)
     border = base.darker(125)
     hover_border = base.lighter(135)
     pressed_border = base.darker(145)
@@ -52,7 +74,6 @@ QPushButton:disabled {{
     border-color: {border_hex};
 }}
 """
-
 
 class SubfolderButton(QtWidgets.QPushButton):
     """
@@ -135,7 +156,7 @@ class SubfolderButton(QtWidgets.QPushButton):
             )
             return
 
-        foreground = contrasting_text_color(normalized)
+        foreground = contrasting_text_color(_classification_button_color(normalized))
         self.lbl_name.setStyleSheet(
             f"color: {foreground}; font-weight: normal; "
             "background: transparent; border: none;"
