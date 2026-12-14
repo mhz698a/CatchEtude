@@ -114,8 +114,8 @@ DARK_THEME: Final[ThemeTokens] = ThemeTokens(
         text_muted="#8C949F",
         border="#3C424B",
         separator="#30363D",
-        tooltip_background="#F5F7FA",
-        tooltip_text="#1B1D20",
+        tooltip_background="#30353C",
+        tooltip_text="#FFFFFF",
     ),
     accent=_DEFAULT_ACCENT,
     semantic=SemanticTokens(
@@ -139,8 +139,8 @@ WHITE_THEME: Final[ThemeTokens] = ThemeTokens(
         text_muted="#747E89",
         border="#D1D7DF",
         separator="#E2E6EB",
-        tooltip_background="#20252B",
-        tooltip_text="#F7F9FC",
+        tooltip_background="#FFFFFF",
+        tooltip_text="#000000",
     ),
     accent=AccentTokens(
         primary=_DEFAULT_ACCENT.primary,
@@ -268,8 +268,13 @@ def resolve_theme_tokens(
     # Keep the active accent on interactive states, while applying a restrained
     # tint to the structural surfaces so the chosen color also influences the
     # overall atmosphere without replacing the Dark/White base.
+    tooltip_background = _blend_surface_with_accent(
+        tokens.structure.tooltip_background, primary, 0.12
+    )
     structure = replace(
         tokens.structure,
+        tooltip_background=tooltip_background,
+        tooltip_text=contrasting_text_color(tooltip_background),
         window=_blend_surface_with_accent(
             tokens.structure.window, primary, 0.075
         ),
@@ -529,7 +534,8 @@ QStatusBar {{
 QToolTip {{
     background-color: {structure.tooltip_background};
     color: {structure.tooltip_text};
-    border: 1px solid {structure.border};
+    border: 1px solid {accent.focus};
+    border-radius: 4px;
     padding: 4px 6px;
 }}
 QScrollBar:vertical {{
