@@ -25,6 +25,7 @@ from service_mgr import (
 import config
 from main_window_mgr import MainWindow
 from theme_manager import ThemeManager
+from windows_appearance import WindowsAppearanceController
 from PyQt6 import QtCore
 from PyQt6.QtCore import qInstallMessageHandler
 
@@ -53,6 +54,8 @@ def main():
     theme_manager = ThemeManager()
     theme_manager.apply_to(app)
     app.theme_manager = theme_manager
+    # The controller watches Windows broadcasts but leaves Dark pinned by default.
+    app.windows_appearance = WindowsAppearanceController(app, theme_manager)
 
     app.setWindowIcon(QIcon(config.ICON_PATH))
     app.setQuitOnLastWindowClosed(False)
