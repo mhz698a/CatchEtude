@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 from datetime import datetime
 from PyQt6 import QtCore, QtWidgets, QtGui
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFileIconProvider
+from PyQt6.QtWidgets import QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel, QFileIconProvider
 from PyQt6.QtCore import Qt
 
 import config
@@ -77,29 +77,33 @@ class ActionPanel(QWidget):
         self.preview_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self.preview_label.mousePressEvent = self._toggle_preview
         layout.addWidget(self.preview_label, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
+        
+        info_container = QFrame()
+        info_container.setObjectName("ActionPanelInfoContainer")
+        info_container.setMinimumHeight(80)
+        info_container.setFrameShape(QtWidgets.QFrame.Shape.Box)
+        info_container.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)
+        info_container.setBackgroundRole(QtGui.QPalette.ColorRole.Base)
+        info_container.setAutoFillBackground(True)
+        info_container.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Preferred,
+            QtWidgets.QSizePolicy.Policy.Expanding
+        )
 
         self.lbl_file_info = QLabel("Waiting for files...")
         self.lbl_file_info.setObjectName("ActionPanelFileInfo")
         self.lbl_file_info.setWordWrap(True)
         self.lbl_file_info.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.AlignmentFlag.AlignLeft)
         self.lbl_file_info.setStyleSheet(load_stylesheet("action_panel_file_info.css"))
-        self.lbl_file_info.setMinimumHeight(80)
-        self.lbl_file_info.setFrameShape(QtWidgets.QFrame.Shape.Box)
-        self.lbl_file_info.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)
-        self.lbl_file_info.setBackgroundRole(QtGui.QPalette.ColorRole.Base)
-        self.lbl_file_info.setAutoFillBackground(True)
-        
         self.lbl_file_info.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Preferred, 
+            QtWidgets.QSizePolicy.Policy.Preferred,
             QtWidgets.QSizePolicy.Policy.Expanding
         )
-        
-        info_container = QWidget()
-        info_container.setObjectName("ActionPanelInfoContainer")
+
         info_layout = QVBoxLayout(info_container)
-        info_layout.setContentsMargins(5, 0, 5, 10)  # (Izquierda, Arriba, Derecha, Abajo)
+        info_layout.setContentsMargins(0, 0, 0, 0)
         info_layout.addWidget(self.lbl_file_info)
-        
+
         layout.addWidget(info_container)
 
         # Buttons
