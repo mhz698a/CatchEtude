@@ -121,6 +121,9 @@ class RestartWindow(QtWidgets.QWidget):
             "color: palette(bright-text); font-weight: bold;"
         )
         self.error_area.setProperty("themeRole", "danger")
+        self.error_area.setStyleSheet(
+            "color: palette(bright-text); border-color: palette(bright-text);"
+        )
         self.progress_bar.setVisible(False)
         self.error_area.setPlainText(err_msg)
         self.error_area.setVisible(True)
