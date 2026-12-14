@@ -68,7 +68,7 @@ The shared QSS layer covers common Qt widgets and is now supplemented by palette
 - Auxiliary GUI processes use the persisted appearance bootstrap rather than an independent hard-coded Dark palette.
 - The ActionPanel toolbar keeps the native Qt overflow menu and uses a compact `…` control fixed at 28 × 26 px. The toolbar can shrink within the central panel so the overflow control stays inside its bounds.
 - DragLabel uses a 2 px dashed border in strict white or black, selected from the toolbar surface luminance. The border uses the Active palette group so disabling the drag widget does not turn it gray, and it recalculates when the palette or parent changes.
-- SpinBox, DoubleSpinBox, TimeEdit and DateEdit increment/decrement arrows use `assets/svg/caret-up-fill.svg` and `assets/svg/caret-down-fill.svg`, tinted by the active palette.
+- SpinBox, DoubleSpinBox, TimeEdit and DateEdit arrows use explicit white/black SVG variants. The foreground is selected by contrast against the normal, hover and pressed button backgrounds, avoiding unsupported `currentColor` inheritance in Qt's QSS SVG loader.
 - The pending-movements toggle uses the same SVG carets and re-tints them when the application palette changes.
 - Classification icons use a theme-contrasting alpha-mask shadow rendered with `QGraphicsBlurEffect` (7 px blur radius), cached per icon size and theme color to keep the edge genuinely diffused without rebuilding the effect on every paint.
 
