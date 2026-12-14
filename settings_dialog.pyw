@@ -12,6 +12,7 @@ from PyQt6.QtCore import Qt, QTime
 import config
 from localization import LocalizationManager
 from theme_manager import ThemeManager
+from windows_appearance import WindowsAppearanceController
 
 class SettingsDialog(QDialog):
     def __init__(self):
@@ -207,7 +208,10 @@ def main():
     
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    ThemeManager().apply_to(app)
+    theme_manager = ThemeManager()
+    theme_manager.apply_to(app)
+    app.theme_manager = theme_manager
+    app.windows_appearance = WindowsAppearanceController(app, theme_manager)
     app.setWindowIcon(QIcon(config.ICON_PATH))
     dialog = SettingsDialog()
     dialog.show()
