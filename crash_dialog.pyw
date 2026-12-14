@@ -13,6 +13,7 @@ from PyQt6 import QtWidgets, QtCore, QtGui
 import config
 from localization import LocalizationManager
 from ui_utils_mgr import load_stylesheet
+from appearance_settings import configure_application_appearance
 
 class CrashDialog(QtWidgets.QDialog):
     def __init__(self, traceback_text):
@@ -94,6 +95,7 @@ def main():
         logging.debug(f"Unexpected error setting AppUserModelID: {e}")
 
     app = QtWidgets.QApplication(sys.argv)
+    configure_application_appearance(app, config.CONFIG_PATH)
     
     traceback_text = "No traceback available."
     if config.CRASH_REPORT_PATH.exists():
