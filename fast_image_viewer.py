@@ -83,8 +83,9 @@ class FastImageViewerWindow(QMainWindow):
 
         # Bottom Bar
         bottom_bar = QWidget(self)
+        bottom_bar.setObjectName("FastImageViewerBottomBar")
+        bottom_bar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         bottom_bar.setFixedHeight(36)
-        bottom_bar.setStyleSheet("background-color: #2b2b2b; color: #ffffff;")
 
         bottom_layout = QHBoxLayout(bottom_bar)
         bottom_layout.setContentsMargins(10, 0, 10, 0)
