@@ -18,7 +18,12 @@ from PyQt6.QtCore import QAbstractNativeEventFilter, QEvent, QObject, QTimer, py
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QColorDialog, QWidget
 
-from theme_manager import AppearanceMode, ThemeManager, normalize_color
+from theme_manager import (
+    AppearanceMode,
+    ThemeManager,
+    contrasting_text_color,
+    normalize_color,
+)
 
 try:
     import pywinstyles
