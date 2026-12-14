@@ -51,10 +51,10 @@ class VentanaPrincipal(QMainWindow):
                     font-size: 16px; /* Tamaño del emoji/icono */
                 }
                 QPushButton:hover {
-                    background-color: rgba(255, 255, 255, 0.1);
+                    background-color: palette(alternate-base);
                 }
                 QPushButton:pressed {
-                    background-color: rgba(255, 255, 255, 0.05);
+                    background-color: palette(mid);
                 }
             """)
             
@@ -83,13 +83,13 @@ class VentanaPrincipal(QMainWindow):
         # -----------------------------------------------------------------
         menu.setStyleSheet("""
             QMenu {
-                background-color: rgba(32, 32, 32, 0.9); /* Fondo Fluent Oscuro */
-                border: 1px solid rgba(255, 255, 255, 0.12);
+                background-color: palette(window);
+                border: 1px solid palette(mid);
                 border-radius: 8px;
                 padding: 4px;
                 font-family: 'Segoe UI', sans-serif;
                 font-size: 14px;
-                color: #FFFFFF;
+                color: palette(windowtext);
             }
             QMenu::item {
                 background-color: transparent;
@@ -98,11 +98,12 @@ class VentanaPrincipal(QMainWindow):
                 border-radius: 4px;
             }
             QMenu::item:selected {
-                background-color: rgba(255, 255, 255, 0.08);
+                background-color: palette(highlight);
+                color: palette(highlighted-text);
             }
             QMenu::separator {
                 height: 1px;
-                background-color: rgba(255, 255, 255, 0.1);
+                background-color: palette(mid);
                 margin: 4px 6px;
             }
         """)
