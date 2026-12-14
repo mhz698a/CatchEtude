@@ -204,25 +204,6 @@ def _accent_variant(color_hex: str, *, factor: int, lighter: bool) -> str:
     return variant.name(QColor.NameFormat.HexRgb).upper()
 
 
-def _blend_surface_with_accent(
-    surface_hex: str,
-    accent_hex: str,
-    strength: float,
-) -> str:
-    """Tint a structural surface subtly so the active accent gives the UI atmosphere."""
-    surface = QColor(surface_hex)
-    accent = QColor(accent_hex)
-    amount = max(0.0, min(0.16, float(strength)))
-    mixed = QColor()
-    mixed.setRgbF(
-        surface.redF() * (1.0 - amount) + accent.redF() * amount,
-        surface.greenF() * (1.0 - amount) + accent.greenF() * amount,
-        surface.blueF() * (1.0 - amount) + accent.blueF() * amount,
-        surface.alphaF(),
-    )
-    return mixed.name(QColor.NameFormat.HexRgb).upper()
-
-
 def resolve_theme_tokens(
     mode: AppearanceMode | str = DEFAULT_APPEARANCE_MODE,
     *,
@@ -265,31 +246,31 @@ def resolve_theme_tokens(
         pressed_text=contrasting_text_color(pressed),
         soft_text=contrasting_text_color(soft),
     )
-    # Keep the active accent on interactive states, while applying a restrained
-    # tint to the structural surfaces so the chosen color also influences the
-    # overall atmosphere without replacing the Dark/White base.
-    tooltip_background = _blend_surface_with_accent(
-        tokens.structure.tooltip_background, primary, 0.12
+    # In accent modes the selected accent is the structural canvas, not a
+    # subtle tint. Apply it across every shared surface and calculate a
+    # strictly black/white foreground for the full-window color.
+    accent_foreground = contrasting_text_color(primary)
+    accent_is_dark = accent_foreground == "#FFFFFF"
+    border_variant = _accent_variant(
+        primary, factor=145, lighter=accent_is_dark
+    )
+    separator_variant = _accent_variant(
+        primary, factor=125, lighter=accent_is_dark
     )
     structure = replace(
         tokens.structure,
-        tooltip_background=tooltip_background,
-        tooltip_text=contrasting_text_color(tooltip_background),
-        window=_blend_surface_with_accent(
-            tokens.structure.window, primary, 0.075
-        ),
-        surface=_blend_surface_with_accent(
-            tokens.structure.surface, primary, 0.065
-        ),
-        surface_alt=_blend_surface_with_accent(
-            tokens.structure.surface_alt, primary, 0.075
-        ),
-        surface_raised=_blend_surface_with_accent(
-            tokens.structure.surface_raised, primary, 0.065
-        ),
-        input_background=_blend_surface_with_accent(
-            tokens.structure.input_background, primary, 0.025
-        ),
+        window=primary,
+        surface=primary,
+        surface_alt=primary,
+        surface_raised=primary,
+        input_background=primary,
+        text_primary=accent_foreground,
+        text_secondary=accent_foreground,
+        text_muted=accent_foreground,
+        border=border_variant,
+        separator=separator_variant,
+        tooltip_background=primary,
+        tooltip_text=accent_foreground,
     )
     return replace(tokens, structure=structure, accent=accent)
 
@@ -379,8 +360,18 @@ def build_application_stylesheet(tokens: ThemeTokens) -> str:
     warning_text = contrasting_text_color(semantic.warning)
     danger_text = contrasting_text_color(semantic.danger)
 
+    # Accent modes paint the complete widget canvas. The individual control
+    # rules below keep their normal geometry while using the same accent color.
+    accent_fills_window = structure.window.upper() == accent.primary.upper()
+    widget_background_rule = (
+        f"background-color: {structure.window};"
+        if accent_fills_window else ""
+    )
+    progress_chunk_color = accent.pressed if accent_fills_window else accent.primary
+
     return f"""
 QWidget {{
+    {widget_background_rule}
     color: {structure.text_primary};
     selection-background-color: {accent.selection_background};
     selection-color: {accent.selection_text};
@@ -551,7 +542,7 @@ QProgressBar {{
     text-align: center;
 }}
 QProgressBar::chunk {{
-    background-color: {accent.primary};
+    background-color: {progress_chunk_color};
     border-radius: 3px;
 }}
 QStatusBar {{
