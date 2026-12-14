@@ -29,7 +29,15 @@ class ActionToolBar(QToolBar):
         self.setMovable(False)
         self.setFloatable(False)
         self.setObjectName("ActionToolBar")
-        self.setStyleSheet("QToolButton { height: 30px; }")
+        self.setStyleSheet(
+            "QToolButton { height: 30px; }"
+            "QToolButton#qt_toolbar_ext_button {"
+            " min-width: 28px;"
+            " max-width: 32px;"
+            " padding: 0px 4px;"
+            " font-weight: 700;"
+            "}"
+        )
 
         # 1. Widget de arrastre (DragLabel)
         self.drag_icon = DragLabel()
@@ -60,6 +68,29 @@ class ActionToolBar(QToolBar):
         self.action_edit_metadata = self.addAction("Edit metadata")
         self.action_edit_metadata.triggered.connect(self.edit_metadata_clicked.emit)
         self.action_edit_metadata.setVisible(False)
+
+        self._configure_overflow_button()
+
+    def _configure_overflow_button(self):
+        """Use a compact ellipsis label for QToolBar's native overflow menu button."""
+        overflow_button = self.findChild(
+            QtWidgets.QToolButton, "qt_toolbar_ext_button"
+        )
+        if overflow_button is None:
+            return
+
+        overflow_button.setArrowType(Qt.ArrowType.NoArrow)
+        overflow_button.setIcon(QtGui.QIcon())
+        overflow_button.setText("...")
+        overflow_button.setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonTextOnly
+        )
+        overflow_button.setToolTip("Más acciones")
+        overflow_button.setAccessibleName("Más acciones")
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._configure_overflow_button()
 
     def clear_feature_actions(self):
         """Remove native file-feature actions and their optional menus from the toolbar."""
