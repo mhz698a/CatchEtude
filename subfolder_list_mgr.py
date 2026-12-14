@@ -6,6 +6,55 @@ Módulo para gestionar una lista de botones para el movimiento rápido de archiv
 from PyQt6 import QtWidgets, QtCore, QtGui
 from PyQt6.QtWidgets import QScroller, QScrollerProperties
 from ui_utils_mgr import load_stylesheet
+from theme_manager import contrasting_text_color
+
+
+def _classification_button_stylesheet(color: str | None) -> str:
+    """Build a classification-colored button style independent from the app theme."""
+    if not color:
+        return load_stylesheet("subfolder_list.css")
+
+    base = QtGui.QColor(color)
+    if not base.isValid():
+        return load_stylesheet("subfolder_list.css")
+
+    hover = base.lighter(112)
+    pressed = base.darker(112)
+    border = base.darker(125)
+    base_hex = base.name(QtGui.QColor.NameFormat.HexRgb)
+    hover_hex = hover.name(QtGui.QColor.NameFormat.HexRgb)
+    pressed_hex = pressed.name(QtGui.QColor.NameFormat.HexRgb)
+    border_hex = border.name(QtGui.QColor.NameFormat.HexRgb)
+
+    base_text = contrasting_text_color(base)
+    hover_text = contrasting_text_color(hover)
+    pressed_text = contrasting_text_color(pressed)
+
+    return f"""
+QPushButton {{
+    text-align: left;
+    background-color: {base_hex};
+    color: {base_text};
+    border: 1px solid {border_hex};
+    border-radius: 4px;
+}}
+QPushButton:hover {{
+    background-color: {hover_hex};
+    color: {hover_text};
+    border-color: {border_hex};
+}}
+QPushButton:pressed {{
+    background-color: {pressed_hex};
+    color: {pressed_text};
+    border-color: {border_hex};
+}}
+QPushButton:disabled {{
+    background-color: {base_hex};
+    color: {base_text};
+    border-color: {border_hex};
+}}
+"""
+
 
 class SubfolderButton(QtWidgets.QPushButton):
     """
@@ -62,6 +111,44 @@ class SubfolderButton(QtWidgets.QPushButton):
         self._stable_height = 30
         self.setFixedHeight(30)
         self.setStyleSheet(load_stylesheet("subfolder_list.css"))
+        self._classification_accent: str | None = None
+
+    def set_classification_accent(self, color: str | None) -> None:
+        """Apply the classification emphasis color to this button and its text."""
+        normalized = str(color or "").strip() or None
+        if normalized:
+            candidate = QtGui.QColor(normalized)
+            if not candidate.isValid():
+                return
+            normalized = candidate.name(QtGui.QColor.NameFormat.HexRgb)
+
+        self._classification_accent = normalized
+        self.setStyleSheet(_classification_button_stylesheet(normalized))
+
+        if normalized is None:
+            self.lbl_name.setStyleSheet(
+                load_stylesheet("subfolder_list_lbl_name.css")
+            )
+            self.lbl_extra1.setStyleSheet(
+                load_stylesheet("subfolder_list_lbl_extra1.css")
+            )
+            self.lbl_extra2.setStyleSheet(
+                load_stylesheet("subfolder_list_lbl_extra2.css")
+            )
+            return
+
+        foreground = contrasting_text_color(normalized)
+        self.lbl_name.setStyleSheet(
+            f"color: {foreground}; font-weight: normal; "
+            "background: transparent; border: none;"
+        )
+        self.lbl_extra1.setStyleSheet(
+            f"color: {foreground}; font-style: italic; "
+            "background: transparent; border: none;"
+        )
+        self.lbl_extra2.setStyleSheet(
+            f"color: {foreground}; background: transparent; border: none;"
+        )
 
     def set_icon(self, pixmap: QtGui.QPixmap | None) -> None:
         """Display a square character thumbnail beside the folder's text."""
@@ -186,6 +273,9 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
             return False
 
         self._background_color = normalized or None
+        for button in self._buttons.values():
+            button.set_classification_accent(self._background_color)
+
         for widget in self._background_targets:
             if qcolor.isValid():
                 palette = widget.palette()
@@ -217,6 +307,7 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
         self.clear()
         for name in subfolders:
             btn = SubfolderButton(name)
+            btn.set_classification_accent(self._background_color)
             btn.clicked.connect(
                 lambda checked=False, key=name: self.clicked.emit(key)
             )
@@ -245,6 +336,7 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
                 item_key=key,
                 tooltip=tooltip,
             )
+            btn.set_classification_accent(self._background_color)
             btn.clicked.connect(
                 lambda checked=False, item_key=key: self.clicked.emit(item_key)
             )
@@ -280,7 +372,11 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
 
         btn = QtWidgets.QPushButton(text)
         btn.setFixedHeight(34)
-        btn.setStyleSheet(load_stylesheet("subfolder_list_item.css"))
+        btn.setStyleSheet(
+            _classification_button_stylesheet(self._background_color)
+            if self._background_color
+            else load_stylesheet("subfolder_list_item.css")
+        )
         btn.clicked.connect(lambda checked=False: self.emptyCreateClicked.emit())
 
         self.layout.insertWidget(self.layout.count() - 1, btn)
