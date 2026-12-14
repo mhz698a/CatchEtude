@@ -65,7 +65,7 @@ The shared QSS layer covers common Qt widgets and is now supplemented by palette
 
 - Main status bar, classification selector, year table, subfolder metadata and pinned-folder toolbar.
 - Queue delegate active-item highlight and queue progress controls.
-- Pending, warning-banner, restart and crash dialogs.
+- Pending, warning-banner, restart and crash dialogs. The Pending Files dialog uses the strict window contrast pair: its outer border and action button use `palette(window-text)`, while the button text uses `palette(window)`. Hover reverses the button pair. This produces a light border/button over a dark window and a dark border/button over a light window, including accent-based themes.
 - Fast Image Viewer bottom bar and image-picker preview.
 - Rename dialogs, cover-art placeholder, queue-rename errors and split-folder preview.
 - Context-menu prototype and the shared rename QSS definitions.
