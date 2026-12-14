@@ -235,7 +235,8 @@ class WindowsAppearanceController(QObject):
 
     Dark and White remain pinned to their built-in palettes. System follows
     AppsUseLightTheme (with SystemUsesLightTheme as fallback). Windows Accent
-    follows the same base mode and overlays the current Windows accent color.
+    uses the current Windows accent as the full structural canvas and applies
+    that same color to native title bars and window borders.
     """
 
     snapshot_changed = pyqtSignal(object)
@@ -401,12 +402,13 @@ class WindowsAppearanceController(QObject):
     def _apply_titlebar_color(self, window) -> None:
         """Synchronize a native Windows title bar with the resolved window color."""
 
-        if (
-            pywinstyles is None
-            or sys.platform != "win32"
-            or not isinstance(window, QWidget)
-            or not window.isWindow()
-        ):
+        if pywinstyles is None or sys.platform != "win32" or not isinstance(window, QWidget):
+            return
+        try:
+            if not window.isWindow():
+                return
+        except RuntimeError:
+            # A top-level widget may be destroyed between Show and the queued call.
             return
 
         background = self._theme_manager.tokens.structure.window
