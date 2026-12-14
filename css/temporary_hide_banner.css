@@ -3,7 +3,7 @@
     border: 2px solid palette(mid);
 }
 QLabel {
-    color: palette(windowtext);
+    color: palette(window-text);
     font-weight: 600;
 }
 QPushButton {
@@ -12,7 +12,7 @@ QPushButton {
     border-radius: 6px;
     padding: 6px 14px;
     font-weight: 700;
-    color: palette(buttontext);
+    color: palette(button-text);
 }
 QPushButton:hover {
     background: palette(alternate-base);
