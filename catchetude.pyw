@@ -24,6 +24,7 @@ from service_mgr import (
 )
 import config
 from main_window_mgr import MainWindow
+from theme_manager import ThemeManager
 from PyQt6 import QtCore
 from PyQt6.QtCore import qInstallMessageHandler
 
@@ -46,6 +47,13 @@ def main():
 
     # Initialize Application
     app = QApplication(sys.argv)
+    # Fusion uses Qt's own palette-driven rendering rather than Windows'
+    # light/dark colors. The application always starts with CatchEtude Dark.
+    app.setStyle("Fusion")
+    theme_manager = ThemeManager()
+    theme_manager.apply_to(app)
+    app.theme_manager = theme_manager
+
     app.setWindowIcon(QIcon(config.ICON_PATH))
     app.setQuitOnLastWindowClosed(False)
 
