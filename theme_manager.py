@@ -106,10 +106,10 @@ DARK_THEME: Final[ThemeTokens] = ThemeTokens(
     mode=AppearanceMode.DARK,
     structure=StructuralTokens(
         window="#1B1D20",
-        surface="#22252A",
-        surface_alt="#292D33",
-        surface_raised="#30353C",
-        input_background="#17191D",
+        surface="#24282E",
+        surface_alt="#343B44",
+        surface_raised="#2D333B",
+        input_background="#23282F",
         text_primary="#F3F5F7",
         text_secondary="#C1C7D0",
         text_muted="#8C949F",
@@ -131,10 +131,10 @@ WHITE_THEME: Final[ThemeTokens] = ThemeTokens(
     mode=AppearanceMode.WHITE,
     structure=StructuralTokens(
         window="#F4F6F8",
-        surface="#FFFFFF",
-        surface_alt="#EDEFF2",
-        surface_raised="#FFFFFF",
-        input_background="#FFFFFF",
+        surface="#E9EDF2",
+        surface_alt="#E0E5EB",
+        surface_raised="#E7EBF0",
+        input_background="#EAEEF2",
         text_primary="#20252B",
         text_secondary="#525B66",
         text_muted="#747E89",
@@ -281,13 +281,13 @@ def resolve_theme_tokens(
     structure = replace(
         tokens.structure,
         window=primary,
-        surface=primary,
-        surface_alt=primary,
-        surface_raised=primary,
-        input_background=primary,
+        surface=_mix_color(primary, accent_foreground, 0.10),
+        surface_alt=_mix_color(primary, accent_foreground, 0.18),
+        surface_raised=_mix_color(primary, accent_foreground, 0.14),
+        input_background=_mix_color(primary, accent_foreground, 0.12),
         text_primary=accent_foreground,
         text_secondary=accent_foreground,
-        text_muted=accent_foreground,
+        text_muted=_mix_color(accent_foreground, primary, 0.28),
         border=border_variant,
         separator=separator_variant,
         tooltip_background=primary,
@@ -333,13 +333,30 @@ def create_palette(tokens: ThemeTokens) -> QPalette:
         for role, color in colors.items():
             palette.setColor(group, role, QColor(color))
 
+    disabled_surface = _mix_color(
+        structure.surface_alt, structure.window, 0.55
+    )
+    disabled_text = _mix_color(
+        structure.text_primary, disabled_surface, 0.38
+    )
+    disabled_border = _mix_color(
+        structure.border, structure.window, 0.45
+    )
     disabled_colors = {
-        QPalette.ColorRole.WindowText: structure.text_muted,
-        QPalette.ColorRole.Text: structure.text_muted,
-        QPalette.ColorRole.ButtonText: structure.text_muted,
-        QPalette.ColorRole.Highlight: structure.border,
-        QPalette.ColorRole.HighlightedText: structure.text_secondary,
-        QPalette.ColorRole.PlaceholderText: structure.text_muted,
+        QPalette.ColorRole.WindowText: disabled_text,
+        QPalette.ColorRole.Text: disabled_text,
+        QPalette.ColorRole.ButtonText: disabled_text,
+        QPalette.ColorRole.Button: disabled_surface,
+        QPalette.ColorRole.Base: disabled_surface,
+        QPalette.ColorRole.AlternateBase: disabled_surface,
+        QPalette.ColorRole.Highlight: disabled_border,
+        QPalette.ColorRole.HighlightedText: disabled_text,
+        QPalette.ColorRole.PlaceholderText: disabled_text,
+        QPalette.ColorRole.Light: disabled_surface,
+        QPalette.ColorRole.Midlight: disabled_surface,
+        QPalette.ColorRole.Mid: disabled_border,
+        QPalette.ColorRole.Dark: disabled_border,
+        QPalette.ColorRole.Shadow: disabled_border,
     }
     for role, color in disabled_colors.items():
         palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(color))
@@ -377,12 +394,26 @@ def build_application_stylesheet(tokens: ThemeTokens) -> str:
     down_caret_hover_svg = (svg_dir / f"caret-down-{hover_arrow_variant}.svg").as_posix()
     up_caret_pressed_svg = (svg_dir / f"caret-up-{pressed_arrow_variant}.svg").as_posix()
     down_caret_pressed_svg = (svg_dir / f"caret-down-{pressed_arrow_variant}.svg").as_posix()
-    # Accent modes paint the complete widget canvas. The individual control
-    # rules below keep their normal geometry while using the same accent color.
+    # Only top-level windows use the exact canvas color. Inner controls and
+    # containers receive their own contrasting surfaces.
     accent_fills_window = structure.window.upper() == accent.primary.upper()
-    widget_background_rule = (
-        f"background-color: {structure.window};"
-        if accent_fills_window else ""
+    button_text = contrasting_text_color(structure.surface_alt)
+    button_hover_background = _mix_color(
+        structure.surface_alt, structure.text_primary, 0.14
+    )
+    button_hover_text = contrasting_text_color(button_hover_background)
+    button_pressed_background = _mix_color(
+        structure.surface_alt, structure.window, 0.22
+    )
+    button_pressed_text = contrasting_text_color(button_pressed_background)
+    disabled_surface = _mix_color(
+        structure.surface_alt, structure.window, 0.55
+    )
+    disabled_text = _mix_color(
+        structure.text_primary, disabled_surface, 0.38
+    )
+    disabled_border = _mix_color(
+        structure.border, structure.window, 0.45
     )
     progress_chunk_color = accent.pressed if accent_fills_window else accent.primary
 
@@ -395,12 +426,11 @@ def build_application_stylesheet(tokens: ThemeTokens) -> str:
 
     return f"""
 QWidget {{
-    {widget_background_rule}
     color: {structure.text_primary};
     selection-background-color: {accent.selection_background};
     selection-color: {accent.selection_text};
 }}
-QMainWindow, QDialog {{
+QWidget:window, QWidget#CatchEtudeMainWindow, QMainWindow, QDialog {{
     background-color: {structure.window};
 }}
 QMenuBar, QMenu {{
@@ -426,24 +456,45 @@ QMenu::separator {{
 }}
 QPushButton, QToolButton {{
     background-color: {structure.surface_alt};
-    color: {structure.text_primary};
+    color: {button_text};
     border: 1px solid {structure.border};
     border-radius: 4px;
     padding: 5px 10px;
 }}
 QPushButton:hover, QToolButton:hover {{
-    background-color: {accent.soft};
-    color: {accent.soft_text};
+    background-color: {button_hover_background};
+    color: {button_hover_text};
     border-color: {accent.focus};
 }}
 QPushButton:pressed, QToolButton:pressed {{
-    background-color: {accent.pressed};
-    color: {accent.pressed_text};
+    background-color: {button_pressed_background};
+    color: {button_pressed_text};
+}}
+QWidget:disabled {{
+    color: {disabled_text};
 }}
 QPushButton:disabled, QToolButton:disabled {{
-    background-color: {structure.surface_alt};
-    color: {structure.text_muted};
-    border-color: {structure.separator};
+    background-color: {disabled_surface};
+    color: {disabled_text};
+    border: 1px dashed {disabled_border};
+}}
+QLineEdit:disabled, QTextEdit:disabled, QPlainTextEdit:disabled,
+QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled,
+QTimeEdit:disabled, QDateEdit:disabled {{
+    background-color: {disabled_surface};
+    color: {disabled_text};
+    border: 1px dashed {disabled_border};
+}}
+QListWidget:disabled, QListView:disabled, QTreeView:disabled,
+QTableWidget:disabled, QTableView:disabled, QTreeWidget:disabled {{
+    background-color: {disabled_surface};
+    color: {disabled_text};
+    border: 1px dashed {disabled_border};
+}}
+QProgressBar:disabled {{
+    background-color: {disabled_surface};
+    color: {disabled_text};
+    border: 1px dashed {disabled_border};
 }}
 QLineEdit, QTextEdit, QPlainTextEdit, QComboBox,
 QSpinBox, QDoubleSpinBox, QTimeEdit, QDateEdit {{
@@ -510,6 +561,7 @@ QComboBox QAbstractItemView {{
     selection-color: {accent.selection_text};
 }}
 QGroupBox {{
+    background-color: {structure.surface};
     color: {structure.text_primary};
     border: 1px solid {structure.border};
     border-radius: 5px;
@@ -568,6 +620,23 @@ QProgressBar {{
 QProgressBar::chunk {{
     background-color: {progress_chunk_color};
     border-radius: 3px;
+}}
+QWidget#ActionPanelInfoContainer {{
+    background-color: {structure.surface};
+    border: 1px solid {structure.border};
+    border-radius: 4px;
+}}
+QLabel#ActionPanelFileInfo {{
+    background-color: {structure.input_background};
+    color: {structure.text_primary};
+    border: 1px solid {structure.border};
+    border-radius: 3px;
+    padding: 4px 6px;
+}}
+QListWidget#DownloadQueueList, QListWidget#QueueMovingsList {{
+    background-color: {structure.surface};
+    color: {structure.text_primary};
+    border: 1px solid {structure.border};
 }}
 QStatusBar {{
     background-color: {structure.surface};
