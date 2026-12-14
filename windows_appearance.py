@@ -332,7 +332,7 @@ class WindowsAppearanceController(QObject):
         selected = QColorDialog.getColor(
             QColor(initial),
             parent,
-            "Select custom accent color",
+            "Seleccionar color personalizado",
         )
         if not selected.isValid():
             return None
