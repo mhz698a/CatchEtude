@@ -11,10 +11,10 @@ from theme_manager import contrasting_text_color
 
 # Ajustes de presentación HSV para los botones de clasificación.
 # Los deltas usan la escala QColor HSV de Qt (0–255) y no alteran el color guardado.
-CLASSIFICATION_DARK_SATURATION_DELTA = 14
-CLASSIFICATION_DARK_BRIGHTNESS_DELTA = 12
+CLASSIFICATION_DARK_SATURATION_DELTA = 18
+CLASSIFICATION_DARK_BRIGHTNESS_DELTA = 16
 CLASSIFICATION_LIGHT_SATURATION_DELTA = -12
-CLASSIFICATION_LIGHT_BRIGHTNESS_DELTA = -10
+CLASSIFICATION_LIGHT_BRIGHTNESS_DELTA = -18
 
 
 def _classification_button_color(color: str | QtGui.QColor) -> QtGui.QColor:
