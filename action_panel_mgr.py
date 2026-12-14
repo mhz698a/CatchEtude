@@ -69,14 +69,18 @@ class ActionPanel(QWidget):
         layout.addLayout(top_action_panel_row)
         
         self.preview_label = QLabel()
-        self.preview_label.setFixedSize(324, 180)
+        self.preview_label.setFixedHeight(180)
+        self.preview_label.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding,
+            QtWidgets.QSizePolicy.Policy.Fixed
+        )
         self.preview_label.setFrameShape(QtWidgets.QFrame.Shape.Box)
         self.preview_label.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)
         self.preview_label.setBackgroundRole(QtGui.QPalette.ColorRole.Base)
         self.preview_label.setScaledContents(False)
         self.preview_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self.preview_label.mousePressEvent = self._toggle_preview
-        layout.addWidget(self.preview_label, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.preview_label)
         
         info_container = QFrame()
         info_container.setObjectName("ActionPanelInfoContainer")
