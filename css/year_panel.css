@@ -9,7 +9,7 @@ QTableWidget::item {
 }
 QTableWidget::item:selected {
     background-color: palette(highlight);
-    color: palette(highlightedtext);
+    color: palette(highlighted-text);
 }
 QTableWidget::item:disabled {
     background-color: palette(base);
