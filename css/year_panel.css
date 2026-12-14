@@ -9,9 +9,9 @@ QTableWidget::item {
 }
 QTableWidget::item:selected {
     background-color: palette(highlight);
-    color: palette(highlighted-text);
+    color: palette(highlightedtext);
 }
 QTableWidget::item:disabled {
     background-color: palette(base);
-    color: palette(mid);
+    color: palette(text);
 }
