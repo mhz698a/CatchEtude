@@ -197,7 +197,7 @@ class SelectionPanel(QWidget):
             QtWidgets.QSizePolicy.Policy.Fixed,
         )
         self.pinned_toolbar.setStyleSheet(
-            "#PinnedFoldersToolbar { background-color: #252525; }"
+            "#PinnedFoldersToolbar { background-color: palette(window); }"
         )
         pinned_toolbar_layout = QtWidgets.QVBoxLayout(self.pinned_toolbar)
         pinned_toolbar_layout.setContentsMargins(0, 0, 0, 0)
