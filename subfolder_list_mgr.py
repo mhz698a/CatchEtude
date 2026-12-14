@@ -264,7 +264,7 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
         
 
     def set_background_color(self, color: str | None) -> bool:
-        """Apply a classification color to the list surface without recoloring its buttons."""
+        """Apply the classification color to the list surface and its subfolder buttons."""
         normalized = str(color or "").strip()
         qcolor = QtGui.QColor(normalized) if normalized else QtGui.QColor()
         if normalized and not qcolor.isValid():
