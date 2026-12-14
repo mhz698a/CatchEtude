@@ -127,6 +127,16 @@ class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
         )
         painter.end()
 
+        # Keep only the blurred pixels outside the original icon silhouette.
+        # This makes the effect a true outer halo instead of a tinted layer
+        # that can visually cover the icon itself.
+        shadow_mask_painter = QtGui.QPainter(image)
+        shadow_mask_painter.setCompositionMode(
+            QtGui.QPainter.CompositionMode.CompositionMode_DestinationOut
+        )
+        shadow_mask_painter.drawPixmap(margin * 2, margin * 2, source)
+        shadow_mask_painter.end()
+
         shadow = QtGui.QPixmap.fromImage(image)
         if len(self._shadow_cache) >= 64:
             self._shadow_cache.clear()
@@ -139,8 +149,8 @@ class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
             super().paint(painter, option, index)
             return
 
-        # Let Qt paint the item background, selection and check indicator,
-        # then draw the blurred shadow and original icon in that order.
+        # Let Qt paint the item background and selection first. The outer
+        # halo is drawn next, followed by the untouched icon on top.
         clean_option = QtWidgets.QStyleOptionViewItem(option)
         clean_option.icon = QtGui.QIcon()
         super().paint(painter, clean_option, index)
@@ -156,10 +166,12 @@ class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
         )
 
         background = option.palette.color(QtGui.QPalette.ColorRole.Window)
+        # A slightly stronger dark halo remains visible on light surfaces;
+        # dark surfaces receive a restrained white glow.
         shadow_color = (
-            QtGui.QColor(0, 0, 0, 92)
+            QtGui.QColor(0, 0, 0, 112)
             if background.lightnessF() >= 0.5
-            else QtGui.QColor(255, 255, 255, 58)
+            else QtGui.QColor(255, 255, 255, 72)
         )
         shadow = self._blurred_icon_shadow(icon, icon_size, shadow_color)
         if not shadow.isNull():
