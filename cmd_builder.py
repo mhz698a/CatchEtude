@@ -91,7 +91,7 @@ class CommandBuilderApp(QMainWindow):
         if app is None:
             return
 
-        self._theme_manager = configure_application_appearance(
+        self._appearance_controller = configure_application_appearance(
             app,
             config.CONFIG_PATH,
         )
