@@ -20,7 +20,7 @@ Dark and White are platform-independent structural bases. System and Windows Acc
 - `AccentTokens`: interactive emphasis, hover/pressed states, selection, focus and foreground colors for colored states.
 - `SemanticTokens`: success, warning, danger and informational status colors.
 
-Accent colors never replace structural colors. Windows and custom accent modes alter only accent tokens. Semantic status colors remain independent from the active accent.
+Accent colors do not replace the Dark/White structural base. Windows and custom accent modes update emphasis tokens and apply a subtle ambient tint to structural surfaces: 7.5% on the window and alternate surface, 6.5% on regular/raised surfaces, and 2.5% on input backgrounds. Semantic status colors remain independent from the active accent.
 
 `resolve_theme_tokens()` resolves immutable Dark/White definitions and optional accent overrides. `create_palette()` creates a Qt `QPalette`; `build_application_stylesheet()` creates the shared QSS layer; `ThemeManager.apply_to()` applies both to a Qt application or widget. Calling `ThemeManager.set_theme()` after application reapplies the palette and stylesheet to its target.
 
@@ -33,7 +33,7 @@ Foreground text on the primary, hover, pressed, soft and selection accent backgr
 - `AppsUseLightTheme` selects the application base mode; `SystemUsesLightTheme` is the fallback.
 - `Explorer\\Accent\\AccentColorMenu` supplies the Windows accent; `DwmGetColorizationColor` is the fallback.
 - `WindowsAppearanceController.set_mode("system")` resolves Dark or White from the Windows app-mode preference.
-- `set_mode("windows_accent")` overlays the current Windows accent on emphasis tokens only.
+- `set_mode("windows_accent")` overlays the current Windows accent on emphasis tokens and blends a restrained tint into the structural backgrounds.
 - The controller responds to `WM_SETTINGCHANGE`, `WM_THEMECHANGED`, `WM_SYSCOLORCHANGE` and `WM_DWMCOLORIZATIONCOLORCHANGED`, with debounced updates on the Qt event loop.
 - Dark and White remain pinned and do not follow Windows changes.
 
@@ -41,7 +41,7 @@ Foreground text on the primary, hover, pressed, soft and selection accent backgr
 
 `WindowsAppearanceController.choose_custom_color(parent)` opens Qt's native color picker. Canceling leaves the current selection unchanged. `set_custom_color(color)` validates and normalizes the selected value, retains the selected Dark/White structural base, and activates Custom Color mode.
 
-Only accent tokens are changed. Structural surfaces and semantic status tokens remain unchanged.
+The custom accent updates emphasis tokens and adds a subtle tint to the structural backgrounds without replacing the selected Dark/White base. Semantic status tokens remain unchanged.
 
 ## Settings and persistence
 
@@ -68,8 +68,11 @@ The shared QSS layer covers common Qt widgets and is now supplemented by palette
 - Auxiliary GUI processes use the persisted appearance bootstrap rather than an independent hard-coded Dark palette.
 - The ActionPanel toolbar keeps the native Qt overflow menu and uses a compact `…` control fixed at 28 × 26 px. The toolbar can shrink within the central panel so the overflow control stays inside its bounds.
 - DragLabel uses a 2 px dashed border in strict white or black, selected from the toolbar surface luminance. The border uses the Active palette group so disabling the drag widget does not turn it gray, and it recalculates when the palette or parent changes.
+- SpinBox, DoubleSpinBox, TimeEdit and DateEdit increment/decrement arrows use `assets/svg/caret-up-fill.svg` and `assets/svg/caret-down-fill.svg`, tinted by the active palette.
+- The pending-movements toggle uses the same SVG carets and re-tints them when the application palette changes.
+- Classification icons use a softly blurred, theme-contrasting shadow behind each icon so they remain visually distinct on both Dark and White surfaces.
 
-Component-specific typography, spacing, geometry, icon sizes and interaction behavior are preserved. A classification's configured color is applied directly to its subfolder buttons (including their text contrast) and remains unchanged when the application switches between Dark, White, System, Windows Accent or Custom Color. A button-only display adjustment slightly increases saturation and brightness for dark classification colors, and slightly reduces both for light colors; it does not modify the saved classification color. Text contrast is recalculated against the adjusted button color. Theme accent tokens continue to style general controls and selection states; they do not override classification-colored subfolder buttons. Classification colors therefore remain user data, independent of the application theme. Semantic success/warning/danger treatments use semantic tokens, while ordinary selection and focus use accent/palette roles.
+Component-specific typography, spacing, geometry, icon sizes and interaction behavior are preserved. A classification stores `background_color` for Dark themes and `background_color_light` for White/light themes. The light value is optional; when it is empty, the subfolder list uses the active theme's default surface instead of reusing the dark color. The selected value colors both the subfolder buttons and their list surface. Button-only saturation/brightness adjustments do not alter either stored color, and text contrast is recalculated against the final displayed button color. Theme accent tokens do not override classification-specific backgrounds. Semantic success/warning/danger treatments use semantic tokens, while ordinary selection and focus use accent/palette roles.
 
 ### Adjusting classification-button saturation and brightness
 
