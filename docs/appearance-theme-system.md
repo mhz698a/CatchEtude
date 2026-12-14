@@ -20,7 +20,7 @@ Dark and White are platform-independent structural bases. System and Windows Acc
 - `AccentTokens`: interactive emphasis, hover/pressed states, selection, focus and foreground colors for colored states.
 - `SemanticTokens`: success, warning, danger and informational status colors.
 
-Accent colors do not replace the Dark/White structural base. Windows and custom accent modes update emphasis tokens and apply a subtle ambient tint to structural surfaces: 7.5% on the window and alternate surface, 6.5% on regular/raised surfaces, and 2.5% on input backgrounds. Semantic status colors remain independent from the active accent.
+Accent colors do not replace the Dark/White structural base. Windows and custom accent modes update emphasis tokens and apply a subtle ambient tint to structural surfaces: 7.5% on the window and alternate surface, 6.5% on regular/raised surfaces, and 2.5% on input backgrounds. Tooltips follow the active structural base (dark surfaces in Dark, light surfaces in White); accent modes blend 12% emphasis color into the tooltip background, calculate strict black/white text contrast from the result, and use the accent focus color for the border. Semantic status colors remain independent from the active accent.
 
 `resolve_theme_tokens()` resolves immutable Dark/White definitions and optional accent overrides. `create_palette()` creates a Qt `QPalette`; `build_application_stylesheet()` creates the shared QSS layer; `ThemeManager.apply_to()` applies both to a Qt application or widget. Calling `ThemeManager.set_theme()` after application reapplies the palette and stylesheet to its target.
 
@@ -70,7 +70,7 @@ The shared QSS layer covers common Qt widgets and is now supplemented by palette
 - DragLabel uses a 2 px dashed border in strict white or black, selected from the toolbar surface luminance. The border uses the Active palette group so disabling the drag widget does not turn it gray, and it recalculates when the palette or parent changes.
 - SpinBox, DoubleSpinBox, TimeEdit and DateEdit increment/decrement arrows use `assets/svg/caret-up-fill.svg` and `assets/svg/caret-down-fill.svg`, tinted by the active palette.
 - The pending-movements toggle uses the same SVG carets and re-tints them when the application palette changes.
-- Classification icons use a softly blurred, theme-contrasting shadow behind each icon so they remain visually distinct on both Dark and White surfaces.
+- Classification icons use a theme-contrasting alpha-mask shadow rendered with `QGraphicsBlurEffect` (7 px blur radius), cached per icon size and theme color to keep the edge genuinely diffused without rebuilding the effect on every paint.
 
 Component-specific typography, spacing, geometry, icon sizes and interaction behavior are preserved. A classification stores `background_color` for Dark themes and `background_color_light` for White/light themes. The light value is optional; when it is empty, the subfolder list uses the active theme's default surface instead of reusing the dark color. The selected value colors both the subfolder buttons and their list surface. Button-only saturation/brightness adjustments do not alter either stored color, and text contrast is recalculated against the final displayed button color. Theme accent tokens do not override classification-specific backgrounds. Semantic success/warning/danger treatments use semantic tokens, while ordinary selection and focus use accent/palette roles.
 
