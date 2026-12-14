@@ -37,6 +37,7 @@ class CrashDialog(QtWidgets.QDialog):
         header_layout.addWidget(icon_label)
         
         msg_label = QtWidgets.QLabel(self.loc.get("crash_msg"))
+        msg_label.setProperty("themeRole", "danger")
         msg_label.setStyleSheet(load_stylesheet("crash_dialog_msg.css"))
         msg_label.setWordWrap(True)
         header_layout.addWidget(msg_label, 1)
