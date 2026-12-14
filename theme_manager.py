@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from enum import Enum
+from pathlib import Path
 from typing import Final, Mapping
 
 from PyQt6.QtGui import QColor, QPalette
@@ -203,6 +204,25 @@ def _accent_variant(color_hex: str, *, factor: int, lighter: bool) -> str:
     return variant.name(QColor.NameFormat.HexRgb).upper()
 
 
+def _blend_surface_with_accent(
+    surface_hex: str,
+    accent_hex: str,
+    strength: float,
+) -> str:
+    """Tint a structural surface subtly so the active accent gives the UI atmosphere."""
+    surface = QColor(surface_hex)
+    accent = QColor(accent_hex)
+    amount = max(0.0, min(0.16, float(strength)))
+    mixed = QColor()
+    mixed.setRgbF(
+        surface.redF() * (1.0 - amount) + accent.redF() * amount,
+        surface.greenF() * (1.0 - amount) + accent.greenF() * amount,
+        surface.blueF() * (1.0 - amount) + accent.blueF() * amount,
+        surface.alphaF(),
+    )
+    return mixed.name(QColor.NameFormat.HexRgb).upper()
+
+
 def resolve_theme_tokens(
     mode: AppearanceMode | str = DEFAULT_APPEARANCE_MODE,
     *,
@@ -245,7 +265,28 @@ def resolve_theme_tokens(
         pressed_text=contrasting_text_color(pressed),
         soft_text=contrasting_text_color(soft),
     )
-    return replace(tokens, accent=accent)
+    # Keep the active accent on interactive states, while applying a restrained
+    # tint to the structural surfaces so the chosen color also influences the
+    # overall atmosphere without replacing the Dark/White base.
+    structure = replace(
+        tokens.structure,
+        window=_blend_surface_with_accent(
+            tokens.structure.window, primary, 0.075
+        ),
+        surface=_blend_surface_with_accent(
+            tokens.structure.surface, primary, 0.065
+        ),
+        surface_alt=_blend_surface_with_accent(
+            tokens.structure.surface_alt, primary, 0.075
+        ),
+        surface_raised=_blend_surface_with_accent(
+            tokens.structure.surface_raised, primary, 0.065
+        ),
+        input_background=_blend_surface_with_accent(
+            tokens.structure.input_background, primary, 0.025
+        ),
+    )
+    return replace(tokens, structure=structure, accent=accent)
 
 
 def create_palette(tokens: ThemeTokens) -> QPalette:
@@ -310,6 +351,9 @@ def build_application_stylesheet(tokens: ThemeTokens) -> str:
     structure = tokens.structure
     accent = tokens.accent
     semantic = tokens.semantic
+    svg_dir = Path(__file__).resolve().parent / "assets" / "svg"
+    up_caret_svg = (svg_dir / "caret-up-fill.svg").as_posix()
+    down_caret_svg = (svg_dir / "caret-down-fill.svg").as_posix()
     success_text = contrasting_text_color(semantic.success)
     warning_text = contrasting_text_color(semantic.warning)
     danger_text = contrasting_text_color(semantic.danger)
@@ -379,6 +423,36 @@ QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus,
 QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
 QTimeEdit:focus, QDateEdit:focus {{
     border-color: {accent.focus};
+}}
+QAbstractSpinBox::up-button {{
+    subcontrol-origin: border;
+    subcontrol-position: top right;
+    width: 18px;
+    border-left: 1px solid {structure.border};
+    background-color: {structure.surface_alt};
+}}
+QAbstractSpinBox::down-button {{
+    subcontrol-origin: border;
+    subcontrol-position: bottom right;
+    width: 18px;
+    border-left: 1px solid {structure.border};
+    background-color: {structure.surface_alt};
+}}
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover {{
+    background-color: {accent.soft};
+}}
+QAbstractSpinBox::up-button:pressed, QAbstractSpinBox::down-button:pressed {{
+    background-color: {accent.pressed};
+}}
+QAbstractSpinBox::up-arrow {{
+    image: url("{up_caret_svg}");
+    width: 10px;
+    height: 10px;
+}}
+QAbstractSpinBox::down-arrow {{
+    image: url("{down_caret_svg}");
+    width: 10px;
+    height: 10px;
 }}
 QComboBox QAbstractItemView {{
     background-color: {structure.surface};
