@@ -15,7 +15,7 @@ QComboBox QAbstractItemView {
     border: 1px solid palette(mid);
     color: palette(windowtext);
     selection-background-color: palette(highlight);
-    selection-color: palette(highlighted-text);
+    selection-color: palette(highlightedtext);
 }
 QComboBox::drop-down {
     subcontrol-origin: padding;
