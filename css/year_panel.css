@@ -11,7 +11,8 @@ QTableWidget::item:selected {
     background-color: palette(highlight);
     color: palette(highlighted-text);
 }
-QTableWidget::item:disabled {
-    background-color: palette(base);
+QTableWidget:disabled {
+    background-color: palette(midlight);
     color: palette(text);
+    border: none;
 }
