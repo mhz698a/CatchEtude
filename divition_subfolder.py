@@ -115,7 +115,9 @@ class SplitFolderDialog(QtWidgets.QDialog):
 
         self.lbl_preview = QtWidgets.QLabel()
         self.lbl_preview.setWordWrap(True)
-        self.lbl_preview.setStyleSheet("color: #007acc; font-weight: bold;")
+        self.lbl_preview.setStyleSheet(
+            "color: palette(link); font-weight: bold;"
+        )
         layout.addWidget(self.lbl_preview)
 
         self._update_preview(self.spin_parts.value())
