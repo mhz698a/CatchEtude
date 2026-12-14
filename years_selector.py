@@ -31,7 +31,8 @@ class YearDisabledItemDelegate(QtWidgets.QStyledItemDelegate):
         )
         painter.setPen(QtCore.Qt.PenStyle.NoPen)
         painter.setBrush(disabled_background)
-        cell_rect = option.rect.adjusted(2, 2, -2, -2)
+        
+        cell_rect = option.rect.adjusted(1, 1, -1, -1)
         painter.drawRoundedRect(cell_rect, 4, 4)
 
         painter.setPen(foreground)
