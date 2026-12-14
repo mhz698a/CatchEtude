@@ -9,6 +9,14 @@ from ui_utils_mgr import load_stylesheet
 from theme_manager import contrasting_text_color
 
 
+# Ajustes de presentación HSV para los botones de clasificación.
+# Los deltas usan la escala QColor HSV de Qt (0–255) y no alteran el color guardado.
+CLASSIFICATION_DARK_SATURATION_DELTA = 14
+CLASSIFICATION_DARK_BRIGHTNESS_DELTA = 12
+CLASSIFICATION_LIGHT_SATURATION_DELTA = -12
+CLASSIFICATION_LIGHT_BRIGHTNESS_DELTA = -10
+
+
 def _classification_button_color(color: str | QtGui.QColor) -> QtGui.QColor:
     """Return a slightly tuned display color without changing the stored classification color."""
     base = QtGui.QColor(color)
@@ -18,12 +26,20 @@ def _classification_button_color(color: str | QtGui.QColor) -> QtGui.QColor:
     hue, saturation, value, alpha = base.getHsv()
     if contrasting_text_color(base) == "#FFFFFF":
         # Dark backgrounds gain a touch of brightness and saturation.
-        saturation = min(255, saturation + 14)
-        value = min(255, value + 12)
+        saturation = max(
+            0, min(255, saturation + CLASSIFICATION_DARK_SATURATION_DELTA)
+        )
+        value = max(
+            0, min(255, value + CLASSIFICATION_DARK_BRIGHTNESS_DELTA)
+        )
     else:
         # Light backgrounds are softened slightly to keep the button restrained.
-        saturation = max(0, saturation - 12)
-        value = max(0, value - 10)
+        saturation = max(
+            0, min(255, saturation + CLASSIFICATION_LIGHT_SATURATION_DELTA)
+        )
+        value = max(
+            0, min(255, value + CLASSIFICATION_LIGHT_BRIGHTNESS_DELTA)
+        )
 
     adjusted = QtGui.QColor()
     adjusted.setHsv(hue, saturation, value, alpha)
