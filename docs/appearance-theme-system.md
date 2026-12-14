@@ -1,78 +1,81 @@
-# CatchEtude appearance theme foundation
+# CatchEtude appearance theme system
 
 ## Purpose
 
-This document records the contracts introduced by PR #67's appearance stages.
-The system supports five user-facing modes:
+The appearance system provides five user-facing modes:
 
 - **Dark** — built-in dark appearance, independent of Windows.
 - **White** — built-in light appearance, independent of Windows.
-- **System default** — select Dark or White from the Windows light/dark preference.
-- **Windows accent (Automatic)** — use the Windows accent color for emphasis while retaining structural surfaces.
-- **Custom color** — use a color selected by the user for emphasis while retaining structural surfaces.
+- **System default** — select Dark or White from the Windows application light/dark preference.
+- **Windows accent (Automatic)** — use the current Windows accent for interactive emphasis while retaining structural surfaces.
+- **Custom color** — use a user-selected color for interactive emphasis while retaining structural surfaces.
 
-Dark and White are platform-independent structural bases. System and Windows Accent are backed by a Windows preference reader and live-change controller. Custom Color applies a selected color to emphasis tokens on top of the currently resolved Dark or White base.
+Dark and White are platform-independent structural bases. System and Windows Accent follow Windows preferences through the native appearance controller. Custom Color applies a validated `#RRGGBB` accent to the selected Dark or White base.
 
-## Token contract
+## Central token contract
 
-`theme_manager.py` is the single source of truth for theme primitives.
+`theme_manager.py` is the single source of truth for shared theme primitives:
 
-- `StructuralTokens` define window/surface/input backgrounds, text hierarchy, borders, separators and tooltip colors.
-- `AccentTokens` define interactive emphasis, hover/pressed states, selection and focus, together with foreground colors for colored states.
-- `SemanticTokens` define success, warning, danger and informational status colors.
+- `StructuralTokens`: window, surfaces, inputs, text hierarchy, borders, separators and tooltip colors.
+- `AccentTokens`: interactive emphasis, hover/pressed states, selection, focus and foreground colors for colored states.
+- `SemanticTokens`: success, warning, danger and informational status colors.
 
-An accent must never replace structural colors. Windows and custom accent modes alter only accent tokens; window, surface, input, border and separator hierarchy remains intact.
+Accent colors never replace structural colors. Windows and custom accent modes alter only accent tokens. Semantic status colors remain independent from the active accent.
 
-## Qt integration contract
+`resolve_theme_tokens()` resolves immutable Dark/White definitions and optional accent overrides. `create_palette()` creates a Qt `QPalette`; `build_application_stylesheet()` creates the shared QSS layer; `ThemeManager.apply_to()` applies both to a Qt application or widget. Calling `ThemeManager.set_theme()` after application reapplies the palette and stylesheet to its target.
 
-`resolve_theme_tokens()` resolves immutable Dark/White base definitions and can overlay a validated accent color. `create_palette()` converts the resolved tokens to a `QPalette`, and `build_application_stylesheet()` creates the shared QSS layer for common Qt controls. `ThemeManager.apply_to()` applies both layers explicitly; importing the module has no UI side effects. Calling `ThemeManager.set_theme()` after applying the manager reapplies the new palette and stylesheet to the same target.
+Foreground text on the primary, hover, pressed, soft and selection accent backgrounds is calculated independently from relative luminance and resolves strictly to `#000000` or `#FFFFFF`.
 
-The main application, standalone Settings dialog and Command Builder use the shared theme manager. Qt's Fusion style is selected so widget rendering consumes the application palette rather than inheriting Windows light/dark colors. Existing component-specific QSS and hard-coded one-off colors are intentionally preserved where they define a specialized treatment; their migration to shared tokens belongs to Stage 6.
+## Windows integration
 
-## Windows integration contract
+`windows_appearance.py` reads the current user's Windows appearance preferences without writing to the registry:
 
-`windows_appearance.py` reads the current user's settings without writing to the registry:
+- `AppsUseLightTheme` selects the application base mode; `SystemUsesLightTheme` is the fallback.
+- `Explorer\\Accent\\AccentColorMenu` supplies the Windows accent; `DwmGetColorizationColor` is the fallback.
+- `WindowsAppearanceController.set_mode("system")` resolves Dark or White from the Windows app-mode preference.
+- `set_mode("windows_accent")` overlays the current Windows accent on emphasis tokens only.
+- The controller responds to `WM_SETTINGCHANGE`, `WM_THEMECHANGED`, `WM_SYSCOLORCHANGE` and `WM_DWMCOLORIZATIONCOLORCHANGED`, with debounced updates on the Qt event loop.
+- Dark and White remain pinned and do not follow Windows changes.
 
-- `AppsUseLightTheme` selects the application base mode; `SystemUsesLightTheme` is used only when the app-specific value is absent.
-- `Explorer\\Accent\\AccentColorMenu` supplies the Windows accent color. If unavailable, the module falls back to the DWM color returned by `DwmGetColorizationColor`.
-- `WindowsAppearanceController.set_mode("system")` resolves only Dark or White from the Windows app-mode preference.
-- `WindowsAppearanceController.set_mode("windows_accent")` resolves that same base mode and overlays the current Windows accent on emphasis tokens only.
-- Dark and White ignore Windows changes. System and Windows Accent refresh after Windows broadcasts `WM_SETTINGCHANGE`, `WM_THEMECHANGED`, `WM_SYSCOLORCHANGE` or `WM_DWMCOLORIZATIONCOLORCHANGED`. Updates are debounced on the Qt event loop.
+## Custom color
 
-## Custom color contract
+`WindowsAppearanceController.choose_custom_color(parent)` opens Qt's native color picker. Canceling leaves the current selection unchanged. `set_custom_color(color)` validates and normalizes the selected value, retains the selected Dark/White structural base, and activates Custom Color mode.
 
-- `WindowsAppearanceController.choose_custom_color(parent)` opens Qt's native color picker. Canceling the dialog does not change the active mode or color.
-- `set_custom_color(color)` validates and normalizes the selection to `#RRGGBB`, stores it in the controller and activates Custom Color mode.
-- Custom Color can retain either Dark or White as its structural base.
-- Only interactive accent tokens are recolored. Structural surfaces and semantic status colors remain unchanged.
-- Foreground text on the custom primary, hover, pressed, soft and selection colors is calculated independently from relative luminance and is always exactly `#000000` or `#FFFFFF`.
+Only accent tokens are changed. Structural surfaces and semantic status tokens remain unchanged.
 
-## Settings and persistence contract
+## Settings and persistence
 
-`appearance_settings.py` reads the appearance preferences from the existing per-user `config.json`, without changing the TOML settings schema:
+`appearance_settings.py` reads and normalizes the following keys in the existing per-user `config.json`:
 
-- `appearance_mode`: one of `dark`, `white`, `system`, `windows_accent` or `custom_color`.
-- `custom_accent_color`: canonical `#RRGGBB` value selected by the user.
-- `custom_base_mode`: `dark` or `white`, used to retain the structural base when Custom Color is active.
+- `appearance_mode`: `dark`, `white`, `system`, `windows_accent` or `custom_color`.
+- `custom_accent_color`: the user's canonical `#RRGGBB` selection.
+- `custom_base_mode`: `dark` or `white`, used as the structural base for Custom Color.
 
-Settings exposes all five modes and a native color-picker button with a color preview. Invalid or missing legacy values fall back to Dark. The main application and the standalone Settings process both restore the persisted mode at startup.
+Settings exposes the five modes, the native color picker and a color preview. Both the main process and the standalone Settings process restore the saved preference. The main window reuses its existing `QFileSystemWatcher` to apply changes saved from the separate Settings process immediately.
 
-Settings runs in a separate process. The main window already observes `config.json`; that watcher now applies saved appearance changes immediately after Settings writes the file, without requiring a restart. Unrelated JSON configuration keys are preserved.
+`configure_application_appearance(application, config_path)` is the shared bootstrap for auxiliary Qt processes. It applies Fusion, restores the same saved mode and attaches the central theme manager and Windows appearance controller.
 
-## Color contrast contract
+## Global component adaptation
 
-`contrasting_text_color()` returns only `#000000` or `#FFFFFF`, selected by relative luminance. Accent foregrounds are resolved separately for each colored background rather than reusing the primary color's foreground for every state.
+The shared QSS layer covers common Qt widgets and is now supplemented by palette-based component styles. The migration includes:
+
+- Main status bar, classification selector, year table, subfolder metadata and pinned-folder toolbar.
+- Queue delegate active-item highlight and queue progress controls.
+- Pending, warning-banner, restart and crash dialogs.
+- Fast Image Viewer bottom bar and image-picker preview.
+- Rename dialogs, cover-art placeholder, queue-rename errors and split-folder preview.
+- Context-menu prototype and the shared rename QSS definitions.
+- Auxiliary GUI processes use the persisted appearance bootstrap rather than an independent hard-coded Dark palette.
+
+Component-specific typography, spacing, geometry, icon sizes and interaction behavior are preserved. Classification colors chosen as user data remain independent of the application theme. Semantic success/warning/danger treatments use semantic tokens, while ordinary selection and focus use accent/palette roles.
 
 ## Stage boundaries
 
-**Completed in Stage 1:** theme vocabulary, built-in base definitions, palette conversion and resolver API.
+- **Stage 1 — Centralized infrastructure:** completed.
+- **Stage 2 — Dark and White:** completed.
+- **Stage 3 — Windows preferences and accent integration:** completed.
+- **Stage 4 — Custom color and strict black/white contrast:** completed.
+- **Stage 5 — Settings selector and persistence:** completed.
+- **Stage 6 — Global adaptation of panels, dialogs, menus and controls:** completed.
 
-**Completed in Stage 2:** application-level Dark and White palettes, shared Qt control styling, explicit runtime switching through `ThemeManager`, and a palette-driven Qt style in the main application and standalone Settings/Command Builder processes.
-
-**Completed in Stage 3:** current-user Windows light/dark and accent reading, the System and Windows Accent mode resolver, native change notifications, debounced live refresh, and controller integration.
-
-**Completed in Stage 4:** user-selected custom accent colors, native color picker API, validation, structural/semantic token preservation, and strict black/white foreground resolution.
-
-**Completed in Stage 5:** five-mode selector in Settings, native custom-color selection and preview, persistence in the existing `config.json`, startup restoration in both processes, and immediate application in the main app after Settings changes.
-
-**Still deferred:** systematic migration of every component-specific QSS file (Stage 6).
+No se ejecutaron pruebas.
