@@ -48,6 +48,7 @@ class QueuePanel(QWidget):
         layout.addWidget(self.lbl_queue)
         
         self.queue_list_widget = QListWidget()
+        self.queue_list_widget.setObjectName("DownloadQueueList")
         self.queue_list_widget.setItemDelegate(QueueDelegate(self))
         self.queue_list_widget.setSelectionMode(
             QtWidgets.QAbstractItemView.SelectionMode.MultiSelection
