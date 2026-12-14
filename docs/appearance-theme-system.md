@@ -66,10 +66,23 @@ The shared QSS layer covers common Qt widgets and is now supplemented by palette
 - Rename dialogs, cover-art placeholder, queue-rename errors and split-folder preview.
 - Context-menu prototype and the shared rename QSS definitions.
 - Auxiliary GUI processes use the persisted appearance bootstrap rather than an independent hard-coded Dark palette.
-- The ActionPanel toolbar uses `...` for the native overflow control, retaining Qt's automatic overflow menu.
-- DragLabel uses a 2 px dashed border with the palette's primary text color, improving visibility in both Dark and White modes.
+- The ActionPanel toolbar keeps the native Qt overflow menu and uses a compact `…` control fixed at 28 × 26 px. The toolbar can shrink within the central panel so the overflow control stays inside its bounds.
+- DragLabel uses a 2 px dashed border in strict white or black, selected from the toolbar surface luminance. The border uses the Active palette group so disabling the drag widget does not turn it gray, and it recalculates when the palette or parent changes.
 
 Component-specific typography, spacing, geometry, icon sizes and interaction behavior are preserved. A classification's configured color is applied directly to its subfolder buttons (including their text contrast) and remains unchanged when the application switches between Dark, White, System, Windows Accent or Custom Color. A button-only display adjustment slightly increases saturation and brightness for dark classification colors, and slightly reduces both for light colors; it does not modify the saved classification color. Text contrast is recalculated against the adjusted button color. Theme accent tokens continue to style general controls and selection states; they do not override classification-colored subfolder buttons. Classification colors therefore remain user data, independent of the application theme. Semantic success/warning/danger treatments use semantic tokens, while ordinary selection and focus use accent/palette roles.
+
+### Adjusting classification-button saturation and brightness
+
+The four editable HSV deltas are defined near the top of `subfolder_list_mgr.py`:
+
+```python
+CLASSIFICATION_DARK_SATURATION_DELTA = 14
+CLASSIFICATION_DARK_BRIGHTNESS_DELTA = 12
+CLASSIFICATION_LIGHT_SATURATION_DELTA = -12
+CLASSIFICATION_LIGHT_BRIGHTNESS_DELTA = -10
+```
+
+Positive values increase the corresponding HSV component; negative values reduce it. Qt's HSV saturation and value (brightness) components use a 0–255 scale, not percentages. These adjustments affect only the displayed subfolder buttons, not the saved classification color. Smaller deltas produce subtler changes.
 
 ## Stage boundaries
 
