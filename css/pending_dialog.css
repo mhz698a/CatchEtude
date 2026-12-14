@@ -1,6 +1,6 @@
 #PendingDialog {
-    border: 5px solid #28a745;
     background-color: palette(window);
+    border: 5px solid palette(highlight);
 }
 QLabel {
     font-weight: bold;
@@ -9,12 +9,7 @@ QLabel {
 }
 QPushButton {
     padding: 8px 16px;
-    background-color: #28a745;
-    color: white;
-    border: none;
+    border: 1px solid palette(mid);
     border-radius: 4px;
     font-weight: bold;
-}
-QPushButton:hover {
-    background-color: #218838;
 }
