@@ -62,6 +62,9 @@ class AccentTokens:
     selection_background: str
     selection_text: str
     focus: str
+    hover_text: str
+    pressed_text: str
+    soft_text: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +95,9 @@ _DEFAULT_ACCENT = AccentTokens(
     selection_background="#345B8B",
     selection_text="#FFFFFF",
     focus="#78A4E8",
+    hover_text="#000000",
+    pressed_text="#FFFFFF",
+    soft_text="#FFFFFF",
 )
 
 DARK_THEME: Final[ThemeTokens] = ThemeTokens(
@@ -141,8 +147,11 @@ WHITE_THEME: Final[ThemeTokens] = ThemeTokens(
         pressed=_DEFAULT_ACCENT.pressed,
         soft="#E6EFFB",
         selection_background="#D8E7FA",
-        selection_text="#17283E",
+        selection_text="#000000",
         focus="#477FC8",
+        hover_text="#000000",
+        pressed_text="#FFFFFF",
+        soft_text="#000000",
     ),
     semantic=SemanticTokens(
         success="#247A52",
@@ -201,9 +210,9 @@ def resolve_theme_tokens(
 ) -> ThemeTokens:
     """Resolve a built-in base theme, optionally replacing its accent.
 
-    Only Dark and White are active in this foundation stage. System, Windows
-    Accent and Custom Color are reserved identifiers for later roadmap stages;
-    they intentionally do not perform OS detection or color-picker work here.
+    Dark and White are the structural base themes. System and Windows Accent are
+    resolved by the Windows controller; Custom Color is applied by that
+    controller as an accent override on the currently resolved base theme.
     """
 
     try:
@@ -221,14 +230,20 @@ def resolve_theme_tokens(
         return tokens
 
     primary = normalize_color(accent_color)
+    hover = _accent_variant(primary, factor=112, lighter=True)
+    pressed = _accent_variant(primary, factor=112, lighter=False)
+    soft = _accent_variant(primary, factor=185, lighter=True)
     accent = AccentTokens(
         primary=primary,
-        hover=_accent_variant(primary, factor=112, lighter=True),
-        pressed=_accent_variant(primary, factor=112, lighter=False),
-        soft=_accent_variant(primary, factor=185, lighter=True),
+        hover=hover,
+        pressed=pressed,
+        soft=soft,
         selection_background=primary,
         selection_text=contrasting_text_color(primary),
         focus=_accent_variant(primary, factor=125, lighter=True),
+        hover_text=contrasting_text_color(hover),
+        pressed_text=contrasting_text_color(pressed),
+        soft_text=contrasting_text_color(soft),
     )
     return replace(tokens, accent=accent)
 
@@ -315,7 +330,7 @@ QMenuBar::item {{
 }}
 QMenuBar::item:selected, QMenu::item:selected {{
     background-color: {accent.soft};
-    color: {structure.text_primary};
+    color: {accent.soft_text};
 }}
 QMenu::item {{
     padding: 5px 24px 5px 10px;
@@ -334,11 +349,12 @@ QPushButton, QToolButton {{
 }}
 QPushButton:hover, QToolButton:hover {{
     background-color: {accent.soft};
+    color: {accent.soft_text};
     border-color: {accent.focus};
 }}
 QPushButton:pressed, QToolButton:pressed {{
     background-color: {accent.pressed};
-    color: {accent.selection_text};
+    color: {accent.pressed_text};
 }}
 QPushButton:disabled, QToolButton:disabled {{
     background-color: {structure.surface_alt};
