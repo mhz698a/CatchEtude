@@ -54,9 +54,24 @@ class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
     _SHADOW_MARGIN = 18
     _SHADOW_BLUR_RADIUS = 7.0
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, shadow_enabled: bool = True):
         super().__init__(parent)
         self._shadow_cache: dict[tuple, QtGui.QPixmap] = {}
+        self._shadow_enabled = bool(shadow_enabled)
+        
+    def is_shadow_enabled(self) -> bool:
+        return self._shadow_enabled
+    
+    def set_shadow_enabled(self, enabled: bool) -> None:
+        enabled = bool(enabled)
+        if self._shadow_enabled == enabled:
+            return
+        self._shadow_enabled = enabled
+        if not enabled:
+            self._shadow_cache.clear()
+        parent = self.parent()
+        if isinstance(parent, QtWidgets.QWidget):
+            parent.viewport().update() if hasattr(parent, "viewport") else parent.update()
 
     def _blurred_icon_shadow(
         self,
@@ -165,23 +180,24 @@ class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
             option.rect,
         )
 
-        background = option.palette.color(QtGui.QPalette.ColorRole.Window)
-        # A slightly stronger dark halo remains visible on light surfaces;
-        # dark surfaces receive a restrained white glow.
-        shadow_color = (
-            QtGui.QColor(0, 0, 0, 112)
-            if background.lightnessF() >= 0.5
-            else QtGui.QColor(255, 255, 255, 72)
-        )
-        shadow = self._blurred_icon_shadow(icon, icon_size, shadow_color)
-        if not shadow.isNull():
-            offset = self._SHADOW_MARGIN * 2
-            painter.save()
-            painter.drawPixmap(
-                icon_rect.topLeft() - QtCore.QPoint(offset, offset),
-                shadow,
+        if getattr(config, "CLASSIFICATION_ICON_SHADOW", True):
+            background = option.palette.color(QtGui.QPalette.ColorRole.Window)
+            # A slightly stronger dark halo remains visible on light surfaces;
+            # dark surfaces receive a restrained white glow.
+            shadow_color = (
+                QtGui.QColor(0, 0, 0, 112)
+                if background.lightnessF() >= 0.5
+                else QtGui.QColor(255, 255, 255, 72)
             )
-            painter.restore()
+            shadow = self._blurred_icon_shadow(icon, icon_size, shadow_color)
+            if not shadow.isNull():
+                offset = self._SHADOW_MARGIN * 2
+                painter.save()
+                painter.drawPixmap(
+                    icon_rect.topLeft() - QtCore.QPoint(offset, offset),
+                    shadow,
+                )
+                painter.restore()
 
         mode = QtGui.QIcon.Mode.Normal
         if not (option.state & QtWidgets.QStyle.StateFlag.State_Enabled):
@@ -315,7 +331,15 @@ class SelectionPanel(QWidget):
         type_decition_bar.addWidget(self.list_type, 1)
         layout.addLayout(type_decition_bar)
         
-
+        shadow_enabled = bool(
+            getattr(config, "CLASSIFICATION_ICON_SHADOW_ENABLED", True)
+        )
+        self._type_icon_delegate = ClassificationIconShadowDelegate(
+            self.list_type,
+            shadow_enabled=shadow_enabled,
+        )
+        self.list_type.setItemDelegate(self._type_icon_delegate)
+        
         # ==========================
         # Fila de Desicion y Años (top row)
         # ==========================
@@ -454,7 +478,17 @@ class SelectionPanel(QWidget):
         # adding final
         bottom_h_row.addLayout(v_sub)
         layout.addLayout(bottom_h_row)
-        
+    
+    def set_classification_icon_shadow_enabled(self, enabled: bool) -> None:
+        """Enable or disable the blurred backdrop shadow behind classification icons."""
+        self._type_icon_delegate.set_shadow_enabled(enabled)
+    
+    def apply_icon_shadow_setting(self) -> None:
+        delegate = self.list_type.itemDelegate()
+        if isinstance(delegate, ClassificationIconShadowDelegate):
+            if not getattr(config, "CLASSIFICATION_ICON_SHADOW", True):
+                delegate._shadow_cache.clear()
+        self.list_type.viewport().update()
 
     def on_classification_registry_changed(self):
         """Refresh the selection panel after the registry has been saved."""
