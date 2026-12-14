@@ -48,7 +48,89 @@ from character_folder_sync import (
 )
 
 class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
-    """Paint a soft, theme-contrasting shadow behind classification icons."""
+    """Paint classification icons over a genuinely blurred, theme-aware shadow."""
+
+    _SHADOW_MARGIN = 18
+    _SHADOW_BLUR_RADIUS = 7.0
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._shadow_cache: dict[tuple, QtGui.QPixmap] = {}
+
+    def _blurred_icon_shadow(
+        self,
+        icon: QtGui.QIcon,
+        size: QtCore.QSize,
+        color: QtGui.QColor,
+    ) -> QtGui.QPixmap:
+        """Create and cache a blurred alpha-mask shadow for one classification icon."""
+        cache_key = (
+            int(icon.cacheKey()),
+            size.width(),
+            size.height(),
+            color.rgba(),
+        )
+        cached = self._shadow_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        source = icon.pixmap(size, QtGui.QIcon.Mode.Normal, QtGui.QIcon.State.Off)
+        if source.isNull():
+            return QtGui.QPixmap()
+
+        margin = self._SHADOW_MARGIN
+        mask = QtGui.QPixmap(
+            size.width() + margin * 2,
+            size.height() + margin * 2,
+        )
+        mask.fill(QtCore.Qt.GlobalColor.transparent)
+
+        mask_painter = QtGui.QPainter(mask)
+        mask_painter.drawPixmap(margin, margin, source)
+        mask_painter.setCompositionMode(
+            QtGui.QPainter.CompositionMode.CompositionMode_SourceIn
+        )
+        mask_painter.fillRect(mask.rect(), color)
+        mask_painter.end()
+
+        scene = QtWidgets.QGraphicsScene()
+        shadow_item = QtWidgets.QGraphicsPixmapItem(mask)
+        blur = QtWidgets.QGraphicsBlurEffect()
+        blur.setBlurRadius(self._SHADOW_BLUR_RADIUS)
+        blur.setBlurHints(
+            QtWidgets.QGraphicsBlurEffect.BlurHint.QualityHint
+        )
+        shadow_item.setGraphicsEffect(blur)
+        scene.addItem(shadow_item)
+
+        # Give the blur room around the item so the soft edge is not clipped.
+        scene_rect = QtCore.QRectF(
+            -margin,
+            -margin,
+            mask.width() + margin * 2,
+            mask.height() + margin * 2,
+        )
+        scene.setSceneRect(scene_rect)
+        output_rect = scene_rect.toAlignedRect()
+        image = QtGui.QImage(
+            output_rect.size(),
+            QtGui.QImage.Format.Format_ARGB32_Premultiplied,
+        )
+        image.fill(QtCore.Qt.GlobalColor.transparent)
+
+        painter = QtGui.QPainter(image)
+        scene.render(
+            painter,
+            QtCore.QRectF(image.rect()),
+            scene_rect,
+        )
+        painter.end()
+
+        shadow = QtGui.QPixmap.fromImage(image)
+        if len(self._shadow_cache) >= 64:
+            self._shadow_cache.clear()
+        self._shadow_cache[cache_key] = shadow
+        return shadow
 
     def paint(self, painter, option, index):
         icon = index.data(QtCore.Qt.ItemDataRole.DecorationRole)
@@ -57,7 +139,7 @@ class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
             return
 
         # Let Qt paint the item background, selection and check indicator,
-        # then draw the icon ourselves on top of a soft shadow.
+        # then draw the blurred shadow and original icon in that order.
         clean_option = QtWidgets.QStyleOptionViewItem(option)
         clean_option.icon = QtGui.QIcon()
         super().paint(painter, clean_option, index)
@@ -71,31 +153,22 @@ class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
             icon_size,
             option.rect,
         )
-        shadow_rect = QtCore.QRectF(icon_rect).adjusted(-3, 2, 3, 5)
+
         background = option.palette.color(QtGui.QPalette.ColorRole.Window)
         shadow_color = (
-            QtGui.QColor(0, 0, 0, 105)
+            QtGui.QColor(0, 0, 0, 92)
             if background.lightnessF() >= 0.5
-            else QtGui.QColor(255, 255, 255, 68)
+            else QtGui.QColor(255, 255, 255, 58)
         )
-        gradient = QtGui.QRadialGradient(
-            shadow_rect.center(),
-            max(shadow_rect.width(), shadow_rect.height()) * 0.68,
-        )
-        gradient.setColorAt(0.0, shadow_color)
-        middle = QtGui.QColor(shadow_color)
-        middle.setAlpha(max(0, shadow_color.alpha() // 2))
-        gradient.setColorAt(0.68, middle)
-        transparent = QtGui.QColor(shadow_color)
-        transparent.setAlpha(0)
-        gradient.setColorAt(1.0, transparent)
-
-        painter.save()
-        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(QtCore.Qt.PenStyle.NoPen)
-        painter.setBrush(gradient)
-        painter.drawEllipse(shadow_rect)
-        painter.restore()
+        shadow = self._blurred_icon_shadow(icon, icon_size, shadow_color)
+        if not shadow.isNull():
+            offset = self._SHADOW_MARGIN * 2
+            painter.save()
+            painter.drawPixmap(
+                icon_rect.topLeft() - QtCore.QPoint(offset, offset),
+                shadow,
+            )
+            painter.restore()
 
         mode = QtGui.QIcon.Mode.Normal
         if not (option.state & QtWidgets.QStyle.StateFlag.State_Enabled):
