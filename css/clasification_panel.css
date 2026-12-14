@@ -13,7 +13,7 @@ QListWidget::item:hover {
 }
 QListWidget::item:selected,
 QListWidget::item:selected:focus {
-    background-color: palette(highlight);
-    color: palette(highlighted-text);
-    border: 1px solid palette(highlight);
+    background-color: transparent;
+    color: palette(text);
+    border: none;
 }
