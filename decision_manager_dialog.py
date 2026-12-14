@@ -15,6 +15,7 @@ from decision_editor_model import (
     DecisionEditorModel,
     validate_decision_configuration,
 )
+from theme_manager import contrasting_text_color
 
 
 class DecisionManagerDialog(QtWidgets.QDialog):
@@ -190,7 +191,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         color_text = self._background_color or ""
         if color_text:
             color = QtGui.QColor(color_text)
-            foreground = "#000000" if color.lightness() >= 128 else "#FFFFFF"
+            foreground = contrasting_text_color(color)
             self.background_color_button.setText(color_text.upper())
             self.background_color_button.setStyleSheet(
                 "QPushButton {"
