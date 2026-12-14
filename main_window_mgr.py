@@ -34,6 +34,10 @@ from ui_utils_mgr import load_stylesheet
 from fallback_utils import compute_destination
 from app_signals_mgr import AppSignals
 from localization import LocalizationManager
+from appearance_settings import (
+    apply_appearance_preferences,
+    normalize_appearance_preferences,
+)
 from undo_confirmation_dialog import UndoConfirmationDialog
 from pending_scheduler_mgr import PendingScheduler
 from selection_panel_mgr import SelectionPanel
@@ -226,6 +230,17 @@ class MainWindow(QWidget):
             self._pending_auto_run_enabled = False
 
         self._apply_pending_schedule_state()
+
+        # SettingsDialog is a separate process; apply appearance changes as soon
+        # as its shared config.json update is observed.
+        try:
+            preferences = normalize_appearance_preferences(data)
+            application = QApplication.instance()
+            controller = getattr(application, "windows_appearance", None)
+            if controller is not None:
+                apply_appearance_preferences(controller, preferences)
+        except Exception:
+            logging.exception("Failed to apply updated appearance preferences")
 
     def _build_ui(self):
         main_vbox = QVBoxLayout(self)
