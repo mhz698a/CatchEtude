@@ -67,6 +67,7 @@ class MainWindow(QWidget):
     """
     def __init__(self, state_manager: StateManager, signals: AppSignals):
         super().__init__()
+        self.setObjectName("CatchEtudeMainWindow")
         self.state_manager = state_manager
         self.signals = signals
         self.loc = LocalizationManager()
