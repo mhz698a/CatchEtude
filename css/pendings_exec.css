@@ -4,13 +4,13 @@ QDialog {
     border-radius: 8px;
 }
 QLabel {
-    color: palette(windowtext);
+    color: palette(window-text);
     font-size: 16px;
     font-weight: bold;
 }
 QPushButton {
     background-color: palette(button);
-    color: palette(buttontext);
+    color: palette(button-text);
     font-weight: bold;
     font-size: 14px;
     padding: 8px 24px;
