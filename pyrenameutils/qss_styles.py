@@ -1,7 +1,7 @@
 QSS = """
 QWidget {
     background-color: palette(window);
-    color: palette(windowtext);
+    color: palette(window-text);
     font-size: 9pt;
 }
 QLineEdit, QComboBox {
@@ -13,9 +13,9 @@ QLineEdit, QComboBox {
 QComboBox QAbstractItemView {
     background-color: palette(window);
     border: 1px solid palette(mid);
-    color: palette(windowtext);
+    color: palette(window-text);
     selection-background-color: palette(highlight);
-    selection-color: palette(highlightedtext);
+    selection-color: palette(highlighted-text);
 }
 QComboBox::drop-down {
     subcontrol-origin: padding;
@@ -24,7 +24,7 @@ QComboBox::drop-down {
 }
 QPushButton {
     background-color: palette(button);
-    color: palette(buttontext);
+    color: palette(button-text);
     border: 1px solid palette(mid);
     padding: 6px 14px;
 }
