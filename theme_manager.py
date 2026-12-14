@@ -1,8 +1,7 @@
-"""Central theme contracts and palette primitives for CatchEtude.
+"""Central appearance themes and Qt application styling for CatchEtude.
 
-This module deliberately separates structural colors from accent colors.
-It defines the built-in Dark and White foundations without coupling them to
-the Windows appearance or applying a theme as a side effect of importing it.
+Dark and White are rendered from application-owned tokens, not from the
+active Windows light/dark preference or Windows accent color.
 """
 
 from __future__ import annotations
@@ -265,8 +264,11 @@ def create_palette(tokens: ThemeTokens) -> QPalette:
         QPalette.ColorRole.Shadow: structure.border,
     }
 
-    for role, color in colors.items():
-        palette.setColor(role, QColor(color))
+    # Active and Inactive groups must agree so focus changes and background
+    # windows do not fall back to colors supplied by the platform style.
+    for group in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
+        for role, color in colors.items():
+            palette.setColor(group, role, QColor(color))
 
     disabled_colors = {
         QPalette.ColorRole.WindowText: structure.text_muted,
@@ -282,6 +284,192 @@ def create_palette(tokens: ThemeTokens) -> QPalette:
     return palette
 
 
+def build_application_stylesheet(tokens: ThemeTokens) -> str:
+    """Create the shared QSS layer for common Qt controls.
+
+    Component-specific stylesheets retain priority over this application
+    stylesheet. Existing one-off visual treatments are therefore preserved
+    until their dedicated migration in the global-adaptation stage.
+    """
+
+    structure = tokens.structure
+    accent = tokens.accent
+
+    return f"""
+QWidget {{
+    color: {structure.text_primary};
+    selection-background-color: {accent.selection_background};
+    selection-color: {accent.selection_text};
+}}
+QMainWindow, QDialog {{
+    background-color: {structure.window};
+}}
+QMenuBar, QMenu {{
+    background-color: {structure.surface};
+    color: {structure.text_primary};
+    border: 1px solid {structure.border};
+}}
+QMenuBar::item {{
+    background: transparent;
+    padding: 5px 9px;
+}}
+QMenuBar::item:selected, QMenu::item:selected {{
+    background-color: {accent.soft};
+    color: {structure.text_primary};
+}}
+QMenu::item {{
+    padding: 5px 24px 5px 10px;
+}}
+QMenu::separator {{
+    height: 1px;
+    background-color: {structure.separator};
+    margin: 4px 7px;
+}}
+QPushButton, QToolButton {{
+    background-color: {structure.surface_alt};
+    color: {structure.text_primary};
+    border: 1px solid {structure.border};
+    border-radius: 4px;
+    padding: 5px 10px;
+}}
+QPushButton:hover, QToolButton:hover {{
+    background-color: {accent.soft};
+    border-color: {accent.focus};
+}}
+QPushButton:pressed, QToolButton:pressed {{
+    background-color: {accent.pressed};
+    color: {accent.selection_text};
+}}
+QPushButton:disabled, QToolButton:disabled {{
+    background-color: {structure.surface_alt};
+    color: {structure.text_muted};
+    border-color: {structure.separator};
+}}
+QLineEdit, QTextEdit, QPlainTextEdit, QComboBox,
+QSpinBox, QDoubleSpinBox, QTimeEdit, QDateEdit {{
+    background-color: {structure.input_background};
+    color: {structure.text_primary};
+    border: 1px solid {structure.border};
+    border-radius: 4px;
+    padding: 4px 6px;
+    selection-background-color: {accent.selection_background};
+    selection-color: {accent.selection_text};
+}}
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus,
+QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus,
+QTimeEdit:focus, QDateEdit:focus {{
+    border-color: {accent.focus};
+}}
+QComboBox QAbstractItemView {{
+    background-color: {structure.surface};
+    color: {structure.text_primary};
+    border: 1px solid {structure.border};
+    selection-background-color: {accent.selection_background};
+    selection-color: {accent.selection_text};
+}}
+QGroupBox {{
+    color: {structure.text_primary};
+    border: 1px solid {structure.border};
+    border-radius: 5px;
+    margin-top: 10px;
+    padding-top: 8px;
+}}
+QGroupBox::title {{
+    subcontrol-origin: margin;
+    left: 8px;
+    padding: 0 4px;
+}}
+QTabWidget::pane {{
+    background-color: {structure.surface};
+    border: 1px solid {structure.border};
+}}
+QTabBar::tab {{
+    background-color: {structure.surface_alt};
+    color: {structure.text_secondary};
+    border: 1px solid {structure.border};
+    padding: 6px 12px;
+}}
+QTabBar::tab:selected {{
+    background-color: {structure.surface};
+    color: {structure.text_primary};
+    border-bottom-color: {accent.primary};
+}}
+QTableView, QTreeView, QListView, QTableWidget,
+QTreeWidget, QListWidget {{
+    background-color: {structure.surface};
+    alternate-background-color: {structure.surface_alt};
+    color: {structure.text_primary};
+    border: 1px solid {structure.border};
+    gridline-color: {structure.separator};
+    selection-background-color: {accent.selection_background};
+    selection-color: {accent.selection_text};
+}}
+QHeaderView::section {{
+    background-color: {structure.surface_alt};
+    color: {structure.text_secondary};
+    border: 0;
+    border-right: 1px solid {structure.separator};
+    border-bottom: 1px solid {structure.border};
+    padding: 5px 7px;
+}}
+QCheckBox, QRadioButton {{
+    color: {structure.text_primary};
+    spacing: 6px;
+}}
+QProgressBar {{
+    background-color: {structure.surface_alt};
+    color: {structure.text_primary};
+    border: 1px solid {structure.border};
+    border-radius: 4px;
+    text-align: center;
+}}
+QProgressBar::chunk {{
+    background-color: {accent.primary};
+    border-radius: 3px;
+}}
+QStatusBar {{
+    background-color: {structure.surface};
+    color: {structure.text_secondary};
+    border-top: 1px solid {structure.separator};
+}}
+QToolTip {{
+    background-color: {structure.tooltip_background};
+    color: {structure.tooltip_text};
+    border: 1px solid {structure.border};
+    padding: 4px 6px;
+}}
+QScrollBar:vertical {{
+    background-color: {structure.surface};
+    width: 12px;
+    margin: 0;
+}}
+QScrollBar:horizontal {{
+    background-color: {structure.surface};
+    height: 12px;
+    margin: 0;
+}}
+QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{
+    background-color: {structure.surface_raised};
+    border: 1px solid {structure.border};
+    border-radius: 5px;
+    min-height: 24px;
+    min-width: 24px;
+}}
+QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover {{
+    background-color: {accent.hover};
+}}
+QScrollBar::add-line, QScrollBar::sub-line {{
+    background: transparent;
+    border: none;
+    width: 0;
+    height: 0;
+}}
+QSplitter::handle {{
+    background-color: {structure.separator};
+}}
+"""
+
+
 class ThemeManager:
     """Small state holder for resolved tokens and their Qt palette."""
 
@@ -292,6 +480,7 @@ class ThemeManager:
         accent_color: str | QColor | None = None,
     ) -> None:
         self._tokens = resolve_theme_tokens(mode, accent_color=accent_color)
+        self._target = None
 
     @property
     def mode(self) -> AppearanceMode:
@@ -311,14 +500,28 @@ class ThemeManager:
 
         resolved = resolve_theme_tokens(mode, accent_color=accent_color)
         self._tokens = resolved
+        if self._target is not None:
+            self.apply_to(self._target)
         return self._tokens
 
     def create_palette(self) -> QPalette:
         return create_palette(self._tokens)
 
+    def create_stylesheet(self) -> str:
+        return build_application_stylesheet(self._tokens)
+
     def apply_to(self, target) -> None:
-        """Apply this palette to a QApplication or QWidget supplied by caller."""
+        """Apply the resolved palette and shared QSS to a QApplication/widget."""
 
         if not callable(getattr(target, "setPalette", None)):
             raise TypeError("Theme target must provide setPalette(QPalette).")
+        if not callable(getattr(target, "setStyleSheet", None)):
+            raise TypeError("Theme target must provide setStyleSheet(str).")
+
+        self._target = target
         target.setPalette(self.create_palette())
+        target.setStyleSheet(self.create_stylesheet())
+
+        set_property = getattr(target, "setProperty", None)
+        if callable(set_property):
+            set_property("catchEtudeAppearanceMode", self.mode.value)
