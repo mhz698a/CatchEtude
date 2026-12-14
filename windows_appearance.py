@@ -266,8 +266,7 @@ class WindowsAppearanceController(QObject):
             self._application.installNativeEventFilter(self._native_filter)
 
         self._application.aboutToQuit.connect(self.stop)
-        # Also resolve an explicitly supplied initial mode (e.g. once Settings
-        # persists System or Windows Accent in the next roadmap stage).
+        # Resolve the persisted selection immediately, including custom accents.
         self.set_mode(self._mode)
 
     @staticmethod
