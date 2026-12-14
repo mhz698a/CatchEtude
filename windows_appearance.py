@@ -15,8 +15,10 @@ from dataclasses import dataclass
 from typing import Optional
 
 from PyQt6.QtCore import QAbstractNativeEventFilter, QObject, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import QColorDialog
 
-from theme_manager import AppearanceMode, ThemeManager
+from theme_manager import AppearanceMode, ThemeManager, normalize_color
 
 
 _PERSONALIZE_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
@@ -238,11 +240,17 @@ class WindowsAppearanceController(QObject):
         application,
         theme_manager: ThemeManager,
         initial_mode: AppearanceMode | str = AppearanceMode.DARK,
+        initial_custom_color: str | None = None,
     ) -> None:
         super().__init__(application)
         self._application = application
         self._theme_manager = theme_manager
         self._mode = self._normalize_mode(initial_mode)
+        self._custom_color = (
+            normalize_color(initial_custom_color)
+            if initial_custom_color is not None
+            else None
+        )
         self._snapshot: Optional[WindowsAppearanceSnapshot] = None
 
         self._refresh_timer = QTimer(self)
@@ -284,9 +292,16 @@ class WindowsAppearanceController(QObject):
 
         selected_mode = self._normalize_mode(mode)
         if selected_mode is AppearanceMode.CUSTOM_COLOR:
-            raise NotImplementedError(
-                "Custom Color is implemented in the later custom-color stage."
+            if self._custom_color is None:
+                raise ValueError(
+                    "Choose a custom color before activating Custom Color mode."
+                )
+            self._mode = selected_mode
+            self._theme_manager.set_theme(
+                self._theme_manager.mode,
+                accent_color=self._custom_color,
             )
+            return self._snapshot
 
         self._mode = selected_mode
         if selected_mode in (AppearanceMode.DARK, AppearanceMode.WHITE):
@@ -294,6 +309,34 @@ class WindowsAppearanceController(QObject):
             return self._snapshot
 
         return self.refresh()
+
+    @property
+    def custom_color(self) -> Optional[str]:
+        """The last valid custom accent, stored as canonical #RRGGBB."""
+        return self._custom_color
+
+    def set_custom_color(self, color: str | QColor) -> str:
+        """Apply a user-selected accent without changing structural tokens."""
+        normalized = normalize_color(color)
+        self._custom_color = normalized
+        self._mode = AppearanceMode.CUSTOM_COLOR
+        self._theme_manager.set_theme(
+            self._theme_manager.mode,
+            accent_color=normalized,
+        )
+        return normalized
+
+    def choose_custom_color(self, parent=None) -> Optional[str]:
+        """Open the native color picker; cancellation leaves the current mode unchanged."""
+        initial = self._custom_color or self._theme_manager.tokens.accent.primary
+        selected = QColorDialog.getColor(
+            QColor(initial),
+            parent,
+            "Select custom accent color",
+        )
+        if not selected.isValid():
+            return None
+        return self.set_custom_color(selected)
 
     def _schedule_refresh(self) -> None:
         if self._mode in (AppearanceMode.SYSTEM, AppearanceMode.WINDOWS_ACCENT):
