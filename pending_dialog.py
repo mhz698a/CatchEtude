@@ -22,7 +22,6 @@ class PendingDialog(QtWidgets.QDialog):
 
     def _build_ui(self):
         self.setObjectName("PendingDialog")
-        self.setProperty("themeRole", "success")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         
         layout = QVBoxLayout(self)
@@ -34,7 +33,6 @@ class PendingDialog(QtWidgets.QDialog):
         layout.addWidget(self.lbl_msg)
 
         self.btn_show = QPushButton(self.loc.get("btn_show_again"))
-        self.btn_show.setProperty("themeRole", "success")
         self.btn_show.clicked.connect(self.on_show_clicked)
         layout.addWidget(self.btn_show, alignment=Qt.AlignmentFlag.AlignCenter)
 
