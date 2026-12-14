@@ -21,6 +21,12 @@ from action_toolbar import ActionToolBar
 from fast_image_viewer import open_image_viewer, SUPPORTED_IMAGE_EXTENSIONS
 from pdf_task_mgr import run_pdf_task
 
+
+# Ancho máximo de la columna central (panel de acciones), en píxeles.
+# Este es el valor principal que se puede ajustar para cambiar su anchura.
+ACTION_PANEL_MAX_WIDTH = 370
+
+
 class ActionPanel(QWidget):
     """
     Panel for previewing and applying actions to the current file.
@@ -41,7 +47,7 @@ class ActionPanel(QWidget):
         self._build_ui()
 
     def _build_ui(self):
-        self.setMaximumWidth(350)
+        self.setMaximumWidth(ACTION_PANEL_MAX_WIDTH)
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(15, 0, 0, 0)
