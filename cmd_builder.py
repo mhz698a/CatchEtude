@@ -30,7 +30,7 @@ class CommandBuilderApp(QMainWindow):
         self.resize(850, 680)
         
         # Aplicar un estilo oscuro personalizado
-        self.apply_dark_theme()
+        self.apply_saved_appearance()
 
         # UI Principal
         main_widget = QWidget()
@@ -85,7 +85,7 @@ class CommandBuilderApp(QMainWindow):
         # Generar primer comando
         self.generate_command()
 
-    def apply_dark_theme(self):
+    def apply_saved_appearance(self):
         """Use the shared CatchEtude Dark theme instead of a local palette."""
         app = QApplication.instance()
         if app is None:
