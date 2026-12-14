@@ -89,7 +89,7 @@ class VentanaPrincipal(QMainWindow):
                 padding: 4px;
                 font-family: 'Segoe UI', sans-serif;
                 font-size: 14px;
-                color: palette(windowtext);
+                color: palette(window-text);
             }
             QMenu::item {
                 background-color: transparent;
@@ -99,7 +99,7 @@ class VentanaPrincipal(QMainWindow):
             }
             QMenu::item:selected {
                 background-color: palette(highlight);
-                color: palette(highlightedtext);
+                color: palette(highlighted-text);
             }
             QMenu::separator {
                 height: 1px;
