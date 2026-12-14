@@ -7,8 +7,8 @@ The appearance system provides five user-facing modes:
 - **Dark** — built-in dark appearance, independent of Windows.
 - **White** — built-in light appearance, independent of Windows.
 - **System default** — select Dark or White from the Windows application light/dark preference.
-- **Windows accent (Automatic)** — use the current Windows accent for interactive emphasis while retaining structural surfaces.
-- **Custom color** — use a user-selected color for interactive emphasis while retaining structural surfaces.
+- **Windows accent (Automatic)** — use the current Windows accent as the full-window background and interactive emphasis.
+- **Custom color** — use a user-selected color as the full-window background and interactive emphasis.
 
 Dark and White are platform-independent structural bases. System and Windows Accent follow Windows preferences through the native appearance controller. Custom Color applies a validated `#RRGGBB` accent to the selected Dark or White base.
 
@@ -20,7 +20,7 @@ Dark and White are platform-independent structural bases. System and Windows Acc
 - `AccentTokens`: interactive emphasis, hover/pressed states, selection, focus and foreground colors for colored states.
 - `SemanticTokens`: success, warning, danger and informational status colors.
 
-Accent colors do not replace the Dark/White structural base. Windows and custom accent modes update emphasis tokens and apply a subtle ambient tint to structural surfaces: 7.5% on the window and alternate surface, 6.5% on regular/raised surfaces, and 2.5% on input backgrounds. Tooltips follow the active structural base (dark surfaces in Dark, light surfaces in White); accent modes blend 12% emphasis color into the tooltip background, calculate strict black/white text contrast from the result, and use the accent focus color for the border. Semantic status colors remain independent from the active accent.
+Windows Accent and Custom Color use the active accent as the complete structural canvas: window, panels, controls, inputs and tooltips all receive the exact accent color rather than a translucent or restrained tint. Structural foreground text is recalculated against that color and resolves strictly to black or white. Borders and separators use a nearby shade of the accent so component boundaries remain visible. Semantic status colors remain independent from the active accent.
 
 `resolve_theme_tokens()` resolves immutable Dark/White definitions and optional accent overrides. `create_palette()` creates a Qt `QPalette`; `build_application_stylesheet()` creates the shared QSS layer; `ThemeManager.apply_to()` applies both to a Qt application or widget. Calling `ThemeManager.set_theme()` after application reapplies the palette and stylesheet to its target.
 
@@ -33,7 +33,7 @@ Foreground text on the primary, hover, pressed, soft and selection accent backgr
 - `AppsUseLightTheme` selects the application base mode; `SystemUsesLightTheme` is the fallback.
 - `Explorer\\Accent\\AccentColorMenu` supplies the Windows accent; `DwmGetColorizationColor` is the fallback.
 - `WindowsAppearanceController.set_mode("system")` resolves Dark or White from the Windows app-mode preference.
-- `set_mode("windows_accent")` overlays the current Windows accent on emphasis tokens and blends a restrained tint into the structural backgrounds.
+- `set_mode("windows_accent")` applies the current Windows accent to the complete application canvas and updates the native title-bar background, title text contrast and window border through `pywinstyles`.
 - The controller responds to `WM_SETTINGCHANGE`, `WM_THEMECHANGED`, `WM_SYSCOLORCHANGE` and `WM_DWMCOLORIZATIONCOLORCHANGED`, with debounced updates on the Qt event loop.
 - Dark and White remain pinned and do not follow Windows changes.
 
@@ -41,7 +41,7 @@ Foreground text on the primary, hover, pressed, soft and selection accent backgr
 
 `WindowsAppearanceController.choose_custom_color(parent)` opens Qt's native color picker. Canceling leaves the current selection unchanged. `set_custom_color(color)` validates and normalizes the selected value, retains the selected Dark/White structural base, and activates Custom Color mode.
 
-The custom accent updates emphasis tokens and adds a subtle tint to the structural backgrounds without replacing the selected Dark/White base. Semantic status tokens remain unchanged.
+The custom accent becomes the exact background color of the full application canvas, including the main window, panels, controls, inputs and tooltips. The controller updates visible and newly opened window title bars and borders through `pywinstyles`, and selects black or white title text from the color's contrast. The selected Dark/White base remains saved for when Custom Color is disabled. Semantic status tokens remain unchanged.
 
 ## Settings and persistence
 
@@ -55,6 +55,8 @@ Settings exposes the five modes, the native color picker and a color preview. Bo
 
 `configure_application_appearance(application, config_path)` is the shared bootstrap for auxiliary Qt processes. It applies Fusion, restores the same saved mode and attaches the central theme manager and Windows appearance controller.
 
+On Windows 11, `pywinstyles.change_header_color()` applies the exact active accent to the title bar; `change_title_color()` uses the corresponding strict black/white foreground, and `change_border_color()` colors the native window border. The controller reapplies these colors whenever the appearance changes and when a top-level window is shown. Windows 10 retains its OS-managed title bar because `pywinstyles` does not expose arbitrary custom title-bar colors there.
+
 ## Global component adaptation
 
 The shared QSS layer covers common Qt widgets and is now supplemented by palette-based component styles. The migration includes:
@@ -66,6 +68,7 @@ The shared QSS layer covers common Qt widgets and is now supplemented by palette
 - Rename dialogs, cover-art placeholder, queue-rename errors and split-folder preview.
 - Context-menu prototype and the shared rename QSS definitions.
 - Auxiliary GUI processes use the persisted appearance bootstrap rather than an independent hard-coded Dark palette.
+- Accent modes paint the entire shared QWidget canvas with the exact Windows/custom accent; panels, controls, inputs and tooltips no longer receive only a subtle accent tint.
 - The ActionPanel toolbar keeps the native Qt overflow menu and uses a compact `…` control fixed at 28 × 26 px. The toolbar can shrink within the central panel so the overflow control stays inside its bounds.
 - DragLabel uses a 2 px dashed border in strict white or black, selected from the toolbar surface luminance. The border uses the Active palette group so disabling the drag widget does not turn it gray, and it recalculates when the palette or parent changes.
 - SpinBox, DoubleSpinBox, TimeEdit and DateEdit arrows use explicit white/black SVG variants. The foreground is selected by contrast against the normal, hover and pressed button backgrounds, avoiding unsupported `currentColor` inheritance in Qt's QSS SVG loader.
