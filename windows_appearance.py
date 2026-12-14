@@ -14,11 +14,16 @@ from ctypes import wintypes
 from dataclasses import dataclass
 from typing import Optional
 
-from PyQt6.QtCore import QAbstractNativeEventFilter, QObject, QTimer, pyqtSignal
+from PyQt6.QtCore import QAbstractNativeEventFilter, QEvent, QObject, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QColorDialog
+from PyQt6.QtWidgets import QColorDialog, QWidget
 
 from theme_manager import AppearanceMode, ThemeManager, normalize_color
+
+try:
+    import pywinstyles
+except ImportError:
+    pywinstyles = None
 
 
 _PERSONALIZE_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
@@ -265,6 +270,9 @@ class WindowsAppearanceController(QObject):
             )
             self._application.installNativeEventFilter(self._native_filter)
 
+        # Watch top-level windows so dialogs created after startup also receive
+        # the active accent on their native Windows title bars.
+        self._application.installEventFilter(self)
         self._application.aboutToQuit.connect(self.stop)
         # Resolve the persisted selection immediately, including custom accents.
         self.set_mode(self._mode)
@@ -300,11 +308,13 @@ class WindowsAppearanceController(QObject):
                 self._theme_manager.mode,
                 accent_color=self._custom_color,
             )
+            self._refresh_visible_titlebars()
             return self._snapshot
 
         self._mode = selected_mode
         if selected_mode in (AppearanceMode.DARK, AppearanceMode.WHITE):
             self._theme_manager.set_theme(selected_mode)
+            self._refresh_visible_titlebars()
             return self._snapshot
 
         return self.refresh()
@@ -334,6 +344,7 @@ class WindowsAppearanceController(QObject):
             self._theme_manager.mode,
             accent_color=normalized,
         )
+        self._refresh_visible_titlebars()
         return normalized
 
     def choose_custom_color(self, parent=None) -> Optional[str]:
@@ -369,13 +380,70 @@ class WindowsAppearanceController(QObject):
 
         # Missing registry values fall back to the existing built-in defaults.
         self._theme_manager.set_theme(base_mode, accent_color=accent_color)
+        self._refresh_visible_titlebars()
         self.snapshot_changed.emit(snapshot)
         return snapshot
+
+    def eventFilter(self, watched, event):
+        """Apply the current accent to each top-level window after it is shown."""
+
+        if (
+            event.type() == QEvent.Type.Show
+            and isinstance(watched, QWidget)
+            and watched.isWindow()
+        ):
+            QTimer.singleShot(
+                0,
+                lambda window=watched: self._apply_titlebar_color(window),
+            )
+        return False
+
+    def _apply_titlebar_color(self, window) -> None:
+        """Synchronize a native Windows title bar with the resolved window color."""
+
+        if (
+            pywinstyles is None
+            or sys.platform != "win32"
+            or not isinstance(window, QWidget)
+            or not window.isWindow()
+        ):
+            return
+
+        background = self._theme_manager.tokens.structure.window
+        foreground = contrasting_text_color(background)
+        try:
+            pywinstyles.change_header_color(window, color=background)
+        except Exception:
+            logging.debug("Could not apply Windows title-bar background", exc_info=True)
+        try:
+            pywinstyles.change_title_color(
+                window,
+                color="white" if foreground == "#FFFFFF" else "black",
+            )
+        except Exception:
+            logging.debug("Could not apply Windows title-bar text color", exc_info=True)
+        try:
+            pywinstyles.change_border_color(window, color=background)
+        except Exception:
+            logging.debug("Could not apply Windows window border color", exc_info=True)
+
+    def _refresh_visible_titlebars(self) -> None:
+        """Repaint all currently visible top-level windows after a theme change."""
+
+        if pywinstyles is None or sys.platform != "win32":
+            return
+        for window in self._application.topLevelWidgets():
+            if window.isVisible():
+                self._apply_titlebar_color(window)
 
     def stop(self) -> None:
         """Detach the native event filter and stop pending UI refresh work."""
 
         self._refresh_timer.stop()
+        try:
+            self._application.removeEventFilter(self)
+        except RuntimeError:
+            logging.debug("Application event filter was already detached")
         if self._native_filter is not None:
             try:
                 self._application.removeNativeEventFilter(self._native_filter)
