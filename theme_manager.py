@@ -357,10 +357,6 @@ def build_application_stylesheet(tokens: ThemeTokens) -> str:
     down_caret_hover_svg = (svg_dir / f"caret-down-{hover_arrow_variant}.svg").as_posix()
     up_caret_pressed_svg = (svg_dir / f"caret-up-{pressed_arrow_variant}.svg").as_posix()
     down_caret_pressed_svg = (svg_dir / f"caret-down-{pressed_arrow_variant}.svg").as_posix()
-    success_text = contrasting_text_color(semantic.success)
-    warning_text = contrasting_text_color(semantic.warning)
-    danger_text = contrasting_text_color(semantic.danger)
-
     # Accent modes paint the complete widget canvas. The individual control
     # rules below keep their normal geometry while using the same accent color.
     accent_fills_window = structure.window.upper() == accent.primary.upper()
@@ -369,6 +365,13 @@ def build_application_stylesheet(tokens: ThemeTokens) -> str:
         if accent_fills_window else ""
     )
     progress_chunk_color = accent.pressed if accent_fills_window else accent.primary
+
+    success_text = contrasting_text_color(semantic.success)
+    warning_text = contrasting_text_color(semantic.warning)
+    danger_text = contrasting_text_color(semantic.danger)
+    semantic_surface_text = (
+        structure.text_primary if accent_fills_window else semantic.success
+    )
 
     return f"""
 QWidget {{
@@ -612,10 +615,11 @@ QDialog[themeRole="danger"] {{
 }}
 QWidget[themeRole="warning"] {{
     background-color: {semantic.warning};
+    color: {warning_text};
     border: 2px solid {semantic.warning};
 }}
 QLabel[themeRole="success"] {{
-    color: {semantic.success};
+    color: {semantic_surface_text};
     font-weight: bold;
 }}
 QLabel[themeRole="warning"] {{
@@ -623,11 +627,11 @@ QLabel[themeRole="warning"] {{
     font-weight: 600;
 }}
 QLabel[themeRole="danger"] {{
-    color: {semantic.danger};
+    color: {structure.text_primary if accent_fills_window else semantic.danger};
     font-weight: bold;
 }}
 QLabel[themeRole="info"] {{
-    color: {semantic.info};
+    color: {structure.text_primary if accent_fills_window else semantic.info};
 }}
 QPushButton[themeRole="success"] {{
     background-color: {semantic.success};
@@ -658,7 +662,7 @@ QPushButton[themeRole="warning"]:hover {{
     color: {accent.soft_text};
 }}
 QPlainTextEdit[themeRole="danger"] {{
-    color: {semantic.danger};
+    color: {structure.text_primary if accent_fills_window else semantic.danger};
     border-color: {semantic.danger};
 }}
 """
