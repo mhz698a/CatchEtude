@@ -313,7 +313,6 @@ def build_application_stylesheet(tokens: ThemeTokens) -> str:
     success_text = contrasting_text_color(semantic.success)
     warning_text = contrasting_text_color(semantic.warning)
     danger_text = contrasting_text_color(semantic.danger)
-    info_text = contrasting_text_color(semantic.info)
 
     return f"""
 QWidget {{
@@ -559,6 +558,7 @@ QPushButton[themeRole="warning"]:hover {{
     color: {accent.soft_text};
 }}
 QPlainTextEdit[themeRole="danger"] {{
+    color: {semantic.danger};
     border-color: {semantic.danger};
 }}
 """
