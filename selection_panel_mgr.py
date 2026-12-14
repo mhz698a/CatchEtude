@@ -47,6 +47,70 @@ from character_folder_sync import (
     validate_character_folder_name,
 )
 
+class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
+    """Paint a soft, theme-contrasting shadow behind classification icons."""
+
+    def paint(self, painter, option, index):
+        icon = index.data(QtCore.Qt.ItemDataRole.DecorationRole)
+        if not isinstance(icon, QtGui.QIcon) or icon.isNull():
+            super().paint(painter, option, index)
+            return
+
+        # Let Qt paint the item background, selection and check indicator,
+        # then draw the icon ourselves on top of a soft shadow.
+        clean_option = QtWidgets.QStyleOptionViewItem(option)
+        clean_option.icon = QtGui.QIcon()
+        super().paint(painter, clean_option, index)
+
+        icon_size = option.decorationSize
+        if not icon_size.isValid() or icon_size.isEmpty():
+            icon_size = QtCore.QSize(32, 32)
+        icon_rect = QtWidgets.QStyle.alignedRect(
+            option.direction,
+            QtCore.Qt.AlignmentFlag.AlignCenter,
+            icon_size,
+            option.rect,
+        )
+        shadow_rect = QtCore.QRectF(icon_rect).adjusted(-3, 2, 3, 5)
+        background = option.palette.color(QtGui.QPalette.ColorRole.Window)
+        shadow_color = (
+            QtGui.QColor(0, 0, 0, 105)
+            if background.lightnessF() >= 0.5
+            else QtGui.QColor(255, 255, 255, 68)
+        )
+        gradient = QtGui.QRadialGradient(
+            shadow_rect.center(),
+            max(shadow_rect.width(), shadow_rect.height()) * 0.68,
+        )
+        gradient.setColorAt(0.0, shadow_color)
+        middle = QtGui.QColor(shadow_color)
+        middle.setAlpha(max(0, shadow_color.alpha() // 2))
+        gradient.setColorAt(0.68, middle)
+        transparent = QtGui.QColor(shadow_color)
+        transparent.setAlpha(0)
+        gradient.setColorAt(1.0, transparent)
+
+        painter.save()
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(QtCore.Qt.PenStyle.NoPen)
+        painter.setBrush(gradient)
+        painter.drawEllipse(shadow_rect)
+        painter.restore()
+
+        mode = QtGui.QIcon.Mode.Normal
+        if not (option.state & QtWidgets.QStyle.StateFlag.State_Enabled):
+            mode = QtGui.QIcon.Mode.Disabled
+        elif option.state & QtWidgets.QStyle.StateFlag.State_Selected:
+            mode = QtGui.QIcon.Mode.Selected
+        icon.paint(
+            painter,
+            icon_rect,
+            QtCore.Qt.AlignmentFlag.AlignCenter,
+            mode,
+            QtGui.QIcon.State.Off,
+        )
+
+
 class CheckBoxTextLabel(QtWidgets.QLabel):
     """Wrapped checkbox label that toggles its associated checkbox when clicked."""
 
@@ -135,6 +199,9 @@ class SelectionPanel(QWidget):
         self.list_type.setTextElideMode(QtCore.Qt.TextElideMode.ElideNone)
         self.list_type.setIconSize(QSize(32, 32))
         self.list_type.setGridSize(QSize(42, 42))
+        self.list_type.setItemDelegate(
+            ClassificationIconShadowDelegate(self.list_type)
+        )
         self.list_type.setSpacing(10)
         self.list_type.setFixedHeight(45)
         self._fill_type_list()
@@ -754,8 +821,17 @@ class SelectionPanel(QWidget):
     def refresh_classification_ui(self, force=False):
         self._update_pinned_toolbar_visibility()
         decision = self.get_current_decision()
+        # Classifications can provide a separate folder-list surface for
+        # light themes. When it is not configured, use the base theme surface.
+        window_color = self.palette().color(QtGui.QPalette.ColorRole.Window)
+        is_light_appearance = window_color.lightnessF() >= 0.5
+        background_key = (
+            "background_color_light"
+            if is_light_appearance
+            else "background_color"
+        )
         self.list_sub.set_background_color(
-            decision.get("background_color") if decision else None
+            decision.get(background_key) if decision else None
         )
         if decision is None:
             self.list_sub.clear()
