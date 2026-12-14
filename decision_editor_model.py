@@ -48,14 +48,15 @@ def validate_decision_configuration(decision: dict[str, Any]) -> None:
     ):
         raise ValueError(f"Decision {decision_id}: icon must be an asset filename")
 
-    background_color = decision.get("background_color", "")
-    if background_color not in (None, "") and (
-        not isinstance(background_color, str)
-        or re.fullmatch(r"#[0-9A-Fa-f]{6}", background_color) is None
-    ):
-        raise ValueError(
-            f"Decision {decision_id}: background color must use #RRGGBB"
-        )
+    for color_key in ("background_color", "background_color_light"):
+        background_color = decision.get(color_key, "")
+        if background_color not in (None, "") and (
+            not isinstance(background_color, str)
+            or re.fullmatch(r"#[0-9A-Fa-f]{6}", background_color) is None
+        ):
+            raise ValueError(
+                f"Decision {decision_id}: {color_key} must use #RRGGBB"
+            )
 
     if handler in {"move_to_subfolder", "linear_docs"}:
         base_path = decision.get("base_path")
@@ -176,7 +177,7 @@ class DecisionEditorModel:
         "name", "icon", "year_mode", "base_path", "folder_source",
         "folder_contains", "folder_fallback", "behaviour_second_line",
         "requires_internal", "allow_create", "allow_rename", "allow_delete",
-        "background_color", "show_character_icons", "use_primary_character_icons",
+        "background_color", "background_color_light", "show_character_icons", "use_primary_character_icons",
     }
 
     def __init__(self, decisions: list[dict[str, Any]]):
@@ -232,6 +233,7 @@ class DecisionEditorModel:
             "name": normalized_name,
             "icon": "",
             "background_color": "",
+            "background_color_light": "",
             "enabled": True,
             "order": len(self._decisions) + 1,
             "handler": "move_to_subfolder",
