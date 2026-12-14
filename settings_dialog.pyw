@@ -11,8 +11,12 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import Qt, QTime
 import config
 from localization import LocalizationManager
-from theme_manager import ThemeManager
+from theme_manager import ThemeManager, AppearanceMode, contrasting_text_color
 from windows_appearance import WindowsAppearanceController
+from appearance_settings import (
+    load_appearance_preferences,
+    normalize_appearance_preferences,
+)
 
 class SettingsDialog(QDialog):
     def __init__(self):
@@ -23,6 +27,9 @@ class SettingsDialog(QDialog):
         
         self.settings = config.load_settings()
         self.app_config = self._load_app_config()
+        self.appearance_preferences = normalize_appearance_preferences(self.app_config)
+        self._custom_appearance_color = self.appearance_preferences.custom_color
+        self._last_appearance_mode = self.appearance_preferences.mode
         self.loc = LocalizationManager()
         self.inputs = {}
         self.language_combo = None
@@ -71,6 +78,55 @@ class SettingsDialog(QDialog):
             
         scroll.setWidget(scroll_content)
         layout.addWidget(scroll)
+
+        self.appearance_group = QGroupBox("Apariencia")
+        appearance_layout = QFormLayout(self.appearance_group)
+
+        self.appearance_mode_combo = QComboBox()
+        self.appearance_mode_combo.addItem("Oscuro (Dark)", AppearanceMode.DARK.value)
+        self.appearance_mode_combo.addItem("Blanco (White)", AppearanceMode.WHITE.value)
+        self.appearance_mode_combo.addItem(
+            "Por defecto del sistema", AppearanceMode.SYSTEM.value
+        )
+        self.appearance_mode_combo.addItem(
+            "Color de énfasis de Windows (Automático)",
+            AppearanceMode.WINDOWS_ACCENT.value,
+        )
+        self.appearance_mode_combo.addItem(
+            "Color personalizado", AppearanceMode.CUSTOM_COLOR.value
+        )
+        selected_appearance_index = self.appearance_mode_combo.findData(
+            self.appearance_preferences.mode
+        )
+        self.appearance_mode_combo.setCurrentIndex(
+            max(0, selected_appearance_index)
+        )
+        appearance_layout.addRow(
+            QLabel("Modalidad de apariencia"),
+            self.appearance_mode_combo,
+        )
+
+        custom_color_row = QWidget()
+        custom_color_layout = QHBoxLayout(custom_color_row)
+        custom_color_layout.setContentsMargins(0, 0, 0, 0)
+        self.custom_color_button = QPushButton("Elegir color...")
+        self.custom_color_preview = QLabel()
+        self.custom_color_preview.setMinimumWidth(100)
+        self.custom_color_preview.setMinimumHeight(26)
+        self.custom_color_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        custom_color_layout.addWidget(self.custom_color_button)
+        custom_color_layout.addWidget(self.custom_color_preview)
+        custom_color_layout.addStretch()
+        appearance_layout.addRow(QLabel("Color personalizado"), custom_color_row)
+        layout.addWidget(self.appearance_group)
+
+        self._update_custom_color_preview()
+        self.appearance_mode_combo.currentIndexChanged.connect(
+            self._on_appearance_mode_changed
+        )
+        self.custom_color_button.clicked.connect(
+            self._choose_custom_appearance_color
+        )
 
         self.confirm_undo_group = QGroupBox(self.loc.get("settings_undo_group"))
         confirm_undo_layout = QVBoxLayout(self.confirm_undo_group)
@@ -133,6 +189,73 @@ class SettingsDialog(QDialog):
         )
         self._retranslate_ui()
         
+    def _update_custom_color_preview(self) -> None:
+        color = self._custom_appearance_color
+        if not color:
+            self.custom_color_preview.setText("Sin seleccionar")
+            self.custom_color_preview.setStyleSheet(
+                "background-color: transparent; border: 1px solid palette(mid);"
+            )
+            return
+
+        foreground = contrasting_text_color(color)
+        self.custom_color_preview.setText(color)
+        self.custom_color_preview.setStyleSheet(
+            f"background-color: {color}; color: {foreground}; "
+            "border: 1px solid palette(mid); padding: 2px 8px;"
+        )
+
+    def _restore_appearance_mode_combo(self) -> None:
+        self.appearance_mode_combo.blockSignals(True)
+        index = self.appearance_mode_combo.findData(self._last_appearance_mode)
+        self.appearance_mode_combo.setCurrentIndex(max(0, index))
+        self.appearance_mode_combo.blockSignals(False)
+
+    def _on_appearance_mode_changed(self, _index: int) -> None:
+        mode = str(self.appearance_mode_combo.currentData() or AppearanceMode.DARK.value)
+        application = QApplication.instance()
+        controller = getattr(application, "windows_appearance", None)
+        if controller is None:
+            return
+
+        try:
+            if mode == AppearanceMode.CUSTOM_COLOR.value:
+                if not self._custom_appearance_color:
+                    selected = controller.choose_custom_color(self)
+                    if selected is None:
+                        self._restore_appearance_mode_combo()
+                        return
+                    self._custom_appearance_color = selected
+                    self._update_custom_color_preview()
+                else:
+                    controller.set_mode(AppearanceMode.CUSTOM_COLOR)
+            else:
+                controller.set_mode(mode)
+
+            self._last_appearance_mode = mode
+        except (TypeError, ValueError, NotImplementedError):
+            logging.exception("Could not apply selected appearance mode")
+            self._restore_appearance_mode_combo()
+
+    def _choose_custom_appearance_color(self) -> None:
+        application = QApplication.instance()
+        controller = getattr(application, "windows_appearance", None)
+        if controller is None:
+            return
+
+        selected = controller.choose_custom_color(self)
+        if selected is None:
+            return
+
+        self._custom_appearance_color = selected
+        self._last_appearance_mode = AppearanceMode.CUSTOM_COLOR.value
+        self.appearance_mode_combo.blockSignals(True)
+        self.appearance_mode_combo.setCurrentIndex(
+            self.appearance_mode_combo.findData(AppearanceMode.CUSTOM_COLOR.value)
+        )
+        self.appearance_mode_combo.blockSignals(False)
+        self._update_custom_color_preview()
+
     def _on_language_preview_changed(self, _index: int) -> None:
         language = self.language_combo.currentData()
         self.loc.set_lang(str(language or "es"), persist=False)
@@ -179,6 +302,17 @@ class SettingsDialog(QDialog):
             app_config["confirm_undo"] = (
                 self.confirm_undo_checkbox.isChecked()
             )
+            selected_appearance_mode = str(
+                self.appearance_mode_combo.currentData() or AppearanceMode.DARK.value
+            )
+            app_config["appearance_mode"] = selected_appearance_mode
+            if self._custom_appearance_color:
+                app_config["custom_accent_color"] = self._custom_appearance_color
+            application = QApplication.instance()
+            theme_manager = getattr(application, "theme_manager", None)
+            if theme_manager is not None:
+                app_config["custom_base_mode"] = theme_manager.mode.value
+
             config.CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
             with config.CONFIG_PATH.open("w", encoding="utf-8") as stream:
                 json.dump(app_config, stream, indent=4, ensure_ascii=False)
@@ -207,11 +341,22 @@ def main():
         logging.debug(f"Unexpected error setting AppUserModelID: {e}")
     
     app = QApplication(sys.argv)
+    preferences = load_appearance_preferences(config.CONFIG_PATH)
     app.setStyle("Fusion")
-    theme_manager = ThemeManager()
+    initial_base = (
+        preferences.base_mode
+        if preferences.mode == AppearanceMode.CUSTOM_COLOR.value
+        else AppearanceMode.DARK.value
+    )
+    theme_manager = ThemeManager(initial_base)
     theme_manager.apply_to(app)
     app.theme_manager = theme_manager
-    app.windows_appearance = WindowsAppearanceController(app, theme_manager)
+    app.windows_appearance = WindowsAppearanceController(
+        app,
+        theme_manager,
+        initial_mode=preferences.mode,
+        initial_custom_color=preferences.custom_color,
+    )
     app.setWindowIcon(QIcon(config.ICON_PATH))
     dialog = SettingsDialog()
     dialog.show()
