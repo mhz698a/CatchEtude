@@ -5,12 +5,13 @@ import subprocess
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QFont, QColor, QPalette, QIcon
+from PyQt6.QtGui import QFont, QIcon
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QTabWidget, QLabel, QLineEdit, QCheckBox, QComboBox, QPushButton,
     QTextEdit, QGroupBox, QFormLayout, QFileDialog, QMessageBox
 )
+from theme_manager import ThemeManager
 
 APP_DIR = Path(__file__).resolve().parent.as_posix()
 ICON_WIN = f"{APP_DIR}/assets/command_line.ico"
@@ -84,20 +85,14 @@ class CommandBuilderApp(QMainWindow):
         self.generate_command()
 
     def apply_dark_theme(self):
-        palette = QPalette()
-        palette.setColor(QPalette.ColorRole.Window, QColor(30, 30, 30))
-        palette.setColor(QPalette.ColorRole.WindowText, QColor(220, 220, 220))
-        palette.setColor(QPalette.ColorRole.Base, QColor(20, 20, 20))
-        palette.setColor(QPalette.ColorRole.AlternateBase, QColor(30, 30, 30))
-        palette.setColor(QPalette.ColorRole.ToolTipBase, QColor(255, 255, 255))
-        palette.setColor(QPalette.ColorRole.ToolTipText, QColor(255, 255, 255))
-        palette.setColor(QPalette.ColorRole.Text, QColor(220, 220, 220))
-        palette.setColor(QPalette.ColorRole.Button, QColor(45, 45, 45))
-        palette.setColor(QPalette.ColorRole.ButtonText, QColor(220, 220, 220))
-        palette.setColor(QPalette.ColorRole.BrightText, QColor(255, 0, 0))
-        palette.setColor(QPalette.ColorRole.Highlight, QColor(100, 40, 60))
-        palette.setColor(QPalette.ColorRole.HighlightedText, QColor(255, 255, 255))
-        self.setPalette(palette)
+        """Use the shared CatchEtude Dark theme instead of a local palette."""
+        app = QApplication.instance()
+        if app is None:
+            return
+
+        app.setStyle("Fusion")
+        self._theme_manager = ThemeManager()
+        self._theme_manager.apply_to(app)
 
     # --------------------------------------------------
     # TAB: yt-dlp
