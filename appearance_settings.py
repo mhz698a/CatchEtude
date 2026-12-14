@@ -86,3 +86,37 @@ def apply_appearance_preferences(controller, preferences: AppearancePreferences)
         )
     else:
         controller.set_mode(preferences.mode)
+
+
+
+def configure_application_appearance(application, config_path: str | Path):
+    """Initialize the shared theme engine in a standalone Qt process.
+
+    The main application and Settings may initialize their controllers directly;
+    auxiliary GUI processes use this helper so they honor the same saved mode.
+    """
+    existing = getattr(application, "windows_appearance", None)
+    if existing is not None:
+        return existing
+
+    from theme_manager import ThemeManager
+    from windows_appearance import WindowsAppearanceController
+
+    preferences = load_appearance_preferences(config_path)
+    application.setStyle("Fusion")
+    initial_base = (
+        preferences.base_mode
+        if preferences.mode == AppearanceMode.CUSTOM_COLOR.value
+        else AppearanceMode.DARK.value
+    )
+    theme_manager = ThemeManager(initial_base)
+    theme_manager.apply_to(application)
+    application.theme_manager = theme_manager
+    controller = WindowsAppearanceController(
+        application,
+        theme_manager,
+        initial_mode=preferences.mode,
+        initial_custom_color=preferences.custom_color,
+    )
+    application.windows_appearance = controller
+    return controller
