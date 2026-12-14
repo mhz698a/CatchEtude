@@ -5,7 +5,7 @@
 QLabel {
     font-weight: bold;
     font-size: 14px;
-    color: palette(windowtext);
+    color: palette(window-text);
 }
 QPushButton {
     padding: 8px 16px;
