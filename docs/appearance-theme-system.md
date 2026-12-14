@@ -11,7 +11,7 @@ The system is intended to support five user-facing modes over later stages:
 - **Windows accent (Automatic)** — use the Windows accent color for emphasis while retaining structural surfaces.
 - **Custom color** — use a user-selected color for emphasis while retaining structural surfaces.
 
-Only the Dark and White token sets are active in this stage. The other mode identifiers are reserved and must not be presented as working options until their corresponding implementation stages are complete.
+Dark and White are now implemented as built-in, platform-independent base themes. The other mode identifiers remain reserved and must not be presented as working options until their corresponding implementation stages are complete. Dark remains the application default until the appearance selector is added in the Settings stage.
 
 ## Token contract
 
@@ -25,9 +25,11 @@ An accent must never replace all structural colors. Later Windows/custom accent 
 
 ## Qt integration contract
 
-`resolve_theme_tokens()` resolves immutable definitions. `create_palette()` converts them to a `QPalette` but does not apply it automatically. `ThemeManager.apply_to()` is an explicit operation, so importing the module has no UI side effects.
+`resolve_theme_tokens()` resolves immutable definitions. `create_palette()` converts them to a `QPalette`, and `build_application_stylesheet()` creates the shared QSS layer for common Qt controls. `ThemeManager.apply_to()` applies both layers explicitly; importing the module has no UI side effects. Calling `ThemeManager.set_theme()` after applying the manager reapplies the new palette and stylesheet to the same target.
 
-Existing component-level QSS files and hard-coded widget styles remain untouched in this stage. Their migration to shared tokens is incremental and belongs to the later global-adaptation stage.
+The main application, standalone Settings dialog and Command Builder now use the shared theme manager. Qt's Fusion style is selected so widget rendering consumes the application palette rather than inheriting Windows light/dark colors. Dark is active at startup. White is available through `ThemeManager(AppearanceMode.WHITE).apply_to(app)` or by switching an existing manager with `set_theme(AppearanceMode.WHITE)`.
+
+Existing component-specific QSS and hard-coded one-off colors are intentionally preserved where they define a specialized treatment. Their migration to shared tokens is incremental and belongs to the later global-adaptation stage.
 
 ## Color contrast contract
 
@@ -35,4 +37,8 @@ Existing component-level QSS files and hard-coded widget styles remain untouched
 
 ## Stage boundaries
 
-This stage creates the theme vocabulary, built-in base definitions, palette conversion and resolver API. It does not add appearance controls to Settings, detect Windows preferences, read the Windows accent, open a color picker, or migrate existing component QSS.
+**Completed in Stage 1:** theme vocabulary, built-in base definitions, palette conversion and resolver API.
+
+**Completed in Stage 2:** real application-level Dark and White palettes, shared Qt control styling, explicit runtime switching through `ThemeManager`, and use of a palette-driven Qt style in the main application and standalone Settings/Command Builder processes.
+
+**Still deferred:** appearance controls and persistence in Settings, Windows appearance/accent detection, the custom color picker, and systematic migration of every component-specific QSS file.
