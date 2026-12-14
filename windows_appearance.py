@@ -194,8 +194,8 @@ class _NativeMessage(ctypes.Structure):
     _fields_ = [
         ("hwnd", wintypes.HWND),
         ("message", wintypes.UINT),
-        ("wParam", wintypes.WPARAM),
-        ("lParam", wintypes.LPARAM),
+        ("wParam", ctypes.c_size_t),
+        ("lParam", ctypes.c_ssize_t),
         ("time", wintypes.DWORD),
         ("pt", _NativePoint),
     ]
@@ -258,6 +258,9 @@ class WindowsAppearanceController(QObject):
             self._application.installNativeEventFilter(self._native_filter)
 
         self._application.aboutToQuit.connect(self.stop)
+        # Also resolve an explicitly supplied initial mode (e.g. once Settings
+        # persists System or Windows Accent in the next roadmap stage).
+        self.set_mode(self._mode)
 
     @staticmethod
     def _normalize_mode(mode: AppearanceMode | str) -> AppearanceMode:
