@@ -1,34 +1,38 @@
 QSS = """
 QWidget {
-    background-color: #1e1e1e;
-    color: #dddddd;
+    background-color: palette(window);
+    color: palette(windowtext);
     font-size: 9pt;
 }
 QLineEdit, QComboBox {
-    background-color: #2b2b2b;
-    border: 1px solid #3c3c3c;
+    background-color: palette(base);
+    color: palette(text);
+    border: 1px solid palette(mid);
     padding: 6px;
 }
 QComboBox QAbstractItemView {
-    background-color: #2b2b2b;
-    border: 1px solid #3c3c3c;
-    color: #ffffff;
+    background-color: palette(window);
+    border: 1px solid palette(mid);
+    color: palette(windowtext);
+    selection-background-color: palette(highlight);
+    selection-color: palette(highlighted-text);
 }
 QComboBox::drop-down {
     subcontrol-origin: padding;
     subcontrol-position: top right;
-    width: 30px; /* Incrementa este valor para un botón más ancho */
+    width: 30px;
 }
 QPushButton {
-    background-color: #333333;
-    border: 1px solid #444444;
+    background-color: palette(button);
+    color: palette(buttontext);
+    border: 1px solid palette(mid);
     padding: 6px 14px;
 }
 QPushButton:hover {
-    background-color: #3d3d3d;
+    background-color: palette(alternate-base);
 }
 QPushButton:pressed {
-    background-color: #2a2a2a;
+    background-color: palette(mid);
 }
 QCheckBox {
     padding: 4px;
