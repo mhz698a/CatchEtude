@@ -78,6 +78,7 @@ class ActionPanel(QWidget):
         layout.addWidget(self.preview_label, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
 
         self.lbl_file_info = QLabel("Waiting for files...")
+        self.lbl_file_info.setObjectName("ActionPanelFileInfo")
         self.lbl_file_info.setWordWrap(True)
         self.lbl_file_info.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.AlignmentFlag.AlignLeft)
         self.lbl_file_info.setStyleSheet(load_stylesheet("action_panel_file_info.css"))
@@ -93,6 +94,7 @@ class ActionPanel(QWidget):
         )
         
         info_container = QWidget()
+        info_container.setObjectName("ActionPanelInfoContainer")
         info_layout = QVBoxLayout(info_container)
         info_layout.setContentsMargins(5, 0, 5, 10)  # (Izquierda, Arriba, Derecha, Abajo)
         info_layout.addWidget(self.lbl_file_info)
