@@ -212,6 +212,7 @@ class MainWindow(QWidget):
             logging.exception("Failed to reload language settings")
 
     def _reload_pending_schedule_config(self):
+        data = None
         try:
             with config.CONFIG_PATH.open("r", encoding="utf-8") as stream:
                 data = json.load(stream)
@@ -233,14 +234,15 @@ class MainWindow(QWidget):
 
         # SettingsDialog is a separate process; apply appearance changes as soon
         # as its shared config.json update is observed.
-        try:
-            preferences = normalize_appearance_preferences(data)
-            application = QApplication.instance()
-            controller = getattr(application, "windows_appearance", None)
-            if controller is not None:
-                apply_appearance_preferences(controller, preferences)
-        except Exception:
-            logging.exception("Failed to apply updated appearance preferences")
+        if isinstance(data, dict):
+            try:
+                preferences = normalize_appearance_preferences(data)
+                application = QApplication.instance()
+                controller = getattr(application, "windows_appearance", None)
+                if controller is not None:
+                    apply_appearance_preferences(controller, preferences)
+            except Exception:
+                logging.exception("Failed to apply updated appearance preferences")
 
     def _build_ui(self):
         main_vbox = QVBoxLayout(self)
