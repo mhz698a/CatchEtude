@@ -33,9 +33,10 @@ SUPPORTED_BASE_MODES: Final[tuple[AppearanceMode, ...]] = (
 
 @dataclass(frozen=True, slots=True)
 class StructuralTokens:
-    """Colors that define the application's visual structure.
+    """Colors that define the resolved application canvas and its foreground.
 
-    These values must not be replaced by the Windows/custom accent color.
+    Dark/White provide the independent base values. Windows Accent and Custom
+    Color intentionally replace the structural surfaces with the active accent.
     """
 
     window: str
@@ -54,7 +55,7 @@ class StructuralTokens:
 
 @dataclass(frozen=True, slots=True)
 class AccentTokens:
-    """Colors reserved for interactive emphasis and selection."""
+    """Colors for emphasis, selection and accent-mode structural backgrounds."""
 
     primary: str
     hover: str
@@ -212,8 +213,8 @@ def resolve_theme_tokens(
     """Resolve a built-in base theme, optionally replacing its accent.
 
     Dark and White are the structural base themes. System and Windows Accent are
-    resolved by the Windows controller; Custom Color is applied by that
-    controller as an accent override on the currently resolved base theme.
+    resolved by the Windows controller; Windows Accent and Custom Color use
+    their selected accent as the full structural canvas, not merely an overlay.
     """
 
     try:
