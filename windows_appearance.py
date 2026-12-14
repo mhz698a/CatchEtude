@@ -315,9 +315,20 @@ class WindowsAppearanceController(QObject):
         """The last valid custom accent, stored as canonical #RRGGBB."""
         return self._custom_color
 
-    def set_custom_color(self, color: str | QColor) -> str:
-        """Apply a user-selected accent without changing structural tokens."""
+    def set_custom_color(
+        self,
+        color: str | QColor,
+        *,
+        base_mode: AppearanceMode | str | None = None,
+    ) -> str:
+        """Apply a custom accent while retaining the selected Dark/White base."""
         normalized = normalize_color(color)
+        if base_mode is not None:
+            normalized_base = self._normalize_mode(base_mode)
+            if normalized_base not in (AppearanceMode.DARK, AppearanceMode.WHITE):
+                raise ValueError("Custom Color requires a Dark or White structural base.")
+            self._theme_manager.set_theme(normalized_base)
+
         self._custom_color = normalized
         self._mode = AppearanceMode.CUSTOM_COLOR
         self._theme_manager.set_theme(
