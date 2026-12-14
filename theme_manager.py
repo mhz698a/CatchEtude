@@ -357,8 +357,24 @@ def build_application_stylesheet(tokens: ThemeTokens) -> str:
     accent = tokens.accent
     semantic = tokens.semantic
     svg_dir = Path(__file__).resolve().parent / "assets" / "svg"
-    up_caret_svg = (svg_dir / "caret-up-fill.svg").as_posix()
-    down_caret_svg = (svg_dir / "caret-down-fill.svg").as_posix()
+    # Qt's QSS SVG loader does not reliably resolve SVG currentColor.
+    # Use explicit monochrome variants so spinner arrows always contrast with
+    # their normal, hovered and pressed button backgrounds.
+    def caret_variant_for(foreground: str) -> str:
+        return "white" if foreground.upper() == "#FFFFFF" else "black"
+
+    base_arrow_variant = caret_variant_for(
+        contrasting_text_color(structure.surface_alt)
+    )
+    hover_arrow_variant = caret_variant_for(accent.soft_text)
+    pressed_arrow_variant = caret_variant_for(accent.pressed_text)
+
+    up_caret_svg = (svg_dir / f"caret-up-{base_arrow_variant}.svg").as_posix()
+    down_caret_svg = (svg_dir / f"caret-down-{base_arrow_variant}.svg").as_posix()
+    up_caret_hover_svg = (svg_dir / f"caret-up-{hover_arrow_variant}.svg").as_posix()
+    down_caret_hover_svg = (svg_dir / f"caret-down-{hover_arrow_variant}.svg").as_posix()
+    up_caret_pressed_svg = (svg_dir / f"caret-up-{pressed_arrow_variant}.svg").as_posix()
+    down_caret_pressed_svg = (svg_dir / f"caret-down-{pressed_arrow_variant}.svg").as_posix()
     success_text = contrasting_text_color(semantic.success)
     warning_text = contrasting_text_color(semantic.warning)
     danger_text = contrasting_text_color(semantic.danger)
@@ -458,6 +474,18 @@ QSpinBox::down-arrow, QDoubleSpinBox::down-arrow, QTimeEdit::down-arrow, QDateEd
     image: url("{down_caret_svg}");
     width: 10px;
     height: 10px;
+}}
+QSpinBox::up-arrow:hover, QDoubleSpinBox::up-arrow:hover, QTimeEdit::up-arrow:hover, QDateEdit::up-arrow:hover {{
+    image: url("{up_caret_hover_svg}");
+}}
+QSpinBox::down-arrow:hover, QDoubleSpinBox::down-arrow:hover, QTimeEdit::down-arrow:hover, QDateEdit::down-arrow:hover {{
+    image: url("{down_caret_hover_svg}");
+}}
+QSpinBox::up-arrow:pressed, QDoubleSpinBox::up-arrow:pressed, QTimeEdit::up-arrow:pressed, QDateEdit::up-arrow:pressed {{
+    image: url("{up_caret_pressed_svg}");
+}}
+QSpinBox::down-arrow:pressed, QDoubleSpinBox::down-arrow:pressed, QTimeEdit::down-arrow:pressed, QDateEdit::down-arrow:pressed {{
+    image: url("{down_caret_pressed_svg}");
 }}
 QComboBox QAbstractItemView {{
     background-color: {structure.surface};
