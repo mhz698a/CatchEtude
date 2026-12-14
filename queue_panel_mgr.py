@@ -28,6 +28,7 @@ class QueuePanel(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("QueuePanel")
         self.loc = LocalizationManager()
         self._hide_secure = False
         self._queue_pending = 0
