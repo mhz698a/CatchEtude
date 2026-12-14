@@ -57,6 +57,8 @@ Settings exposes the five modes, the native color picker and a color preview. Bo
 
 On Windows 11, `pywinstyles.change_header_color()` applies the exact active accent to the title bar; `change_title_color()` uses the corresponding strict black/white foreground, and `change_border_color()` colors the native window border. The controller reapplies these colors whenever the appearance changes and when a top-level window is shown. Windows 10 retains its OS-managed title bar because `pywinstyles` does not expose arbitrary custom title-bar colors there.
 
+On Windows 11, `pywinstyles.change_header_color()` applies the exact active accent to the title bar; `change_title_color()` uses the corresponding strict black/white foreground, and `change_border_color()` colors the native window border. The controller reapplies these colors whenever the appearance changes and when a top-level window is shown. Windows 10 retains its OS-managed title bar because `pywinstyles` does not expose arbitrary custom title-bar colors there.
+
 ## Global component adaptation
 
 The shared QSS layer covers common Qt widgets and is now supplemented by palette-based component styles. The migration includes:
@@ -68,6 +70,7 @@ The shared QSS layer covers common Qt widgets and is now supplemented by palette
 - Rename dialogs, cover-art placeholder, queue-rename errors and split-folder preview.
 - Context-menu prototype and the shared rename QSS definitions.
 - Auxiliary GUI processes use the persisted appearance bootstrap rather than an independent hard-coded Dark palette.
+- Accent modes paint the entire shared QWidget canvas with the exact Windows/custom accent; panels, controls, inputs and tooltips no longer receive only a subtle accent tint.
 - Accent modes paint the entire shared QWidget canvas with the exact Windows/custom accent; panels, controls, inputs and tooltips no longer receive only a subtle accent tint.
 - The ActionPanel toolbar keeps the native Qt overflow menu and uses a compact `…` control fixed at 28 × 26 px. The toolbar can shrink within the central panel so the overflow control stays inside its bounds.
 - DragLabel uses a 2 px dashed border in strict white or black, selected from the toolbar surface luminance. The border uses the Active palette group so disabling the drag widget does not turn it gray, and it recalculates when the palette or parent changes.
