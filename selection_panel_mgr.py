@@ -32,6 +32,7 @@ from episode_cache_mgr import EpisodeCacheManager
 from subfolder_queue_addmore import populate_add_to_queue_menu
 from ui_utils_mgr import load_stylesheet
 from classification_registry import ClassificationRegistry
+from theme_manager import contrasting_text_color
 from pinned_folders_registry import PinnedFolderRegistry
 from decision_dispatcher import DecisionDispatcher
 from character_metadata import (
@@ -182,6 +183,23 @@ class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
             mode,
             QtGui.QIcon.State.Off,
         )
+
+        # Represent the selected classification with an outline, not a fill.
+        # Choose strict black/white from the palette surface behind the icons.
+        if option.state & QtWidgets.QStyle.StateFlag.State_Selected:
+            selection_surface = option.palette.color(
+                QtGui.QPalette.ColorRole.Button
+            )
+            outline_color = QtGui.QColor(
+                contrasting_text_color(selection_surface)
+            )
+            selection_rect = option.rect.adjusted(1, 1, -2, -2)
+            painter.save()
+            painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
+            painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+            painter.setPen(QtGui.QPen(outline_color, 2.0))
+            painter.drawRoundedRect(selection_rect, 8, 8)
+            painter.restore()
 
 
 class CheckBoxTextLabel(QtWidgets.QLabel):
