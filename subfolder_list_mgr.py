@@ -56,15 +56,30 @@ def _classification_button_stylesheet(color: str | None) -> str:
         return load_stylesheet("subfolder_list.css")
 
     base = _classification_button_color(original)
+    base_text = contrasting_text_color(base)
+    is_dark_background = base_text == "#FFFFFF"
+    hover = base.lighter(115) if is_dark_background else base.darker(108)
+    pressed = base.darker(125) if is_dark_background else base.lighter(108)
+    disabled = QtGui.QColor(base)
+    hue, saturation, value, alpha = disabled.getHsv()
+    saturation = max(0, min(255, round(saturation * 0.30)))
+    value = max(0, min(255, round(value * (0.78 if is_dark_background else 1.08))))
+    disabled.setHsv(hue, saturation, value, alpha)
+
     border = base.darker(125)
-    hover_border = base.lighter(135)
-    pressed_border = base.darker(145)
+    hover_border = hover.lighter(120) if is_dark_background else hover.darker(120)
+    pressed_border = pressed.darker(145) if is_dark_background else pressed.lighter(120)
     base_hex = base.name(QtGui.QColor.NameFormat.HexRgb)
+    hover_hex = hover.name(QtGui.QColor.NameFormat.HexRgb)
+    pressed_hex = pressed.name(QtGui.QColor.NameFormat.HexRgb)
+    disabled_hex = disabled.name(QtGui.QColor.NameFormat.HexRgb)
     border_hex = border.name(QtGui.QColor.NameFormat.HexRgb)
     hover_border_hex = hover_border.name(QtGui.QColor.NameFormat.HexRgb)
     pressed_border_hex = pressed_border.name(QtGui.QColor.NameFormat.HexRgb)
 
-    base_text = contrasting_text_color(base)
+    hover_text = contrasting_text_color(hover)
+    pressed_text = contrasting_text_color(pressed)
+    disabled_text = contrasting_text_color(disabled)
 
     return f"""
 QPushButton {{
@@ -75,19 +90,19 @@ QPushButton {{
     border-radius: 4px;
 }}
 QPushButton:hover {{
-    background-color: {base_hex};
-    color: {base_text};
+    background-color: {hover_hex};
+    color: {hover_text};
     border-color: {hover_border_hex};
 }}
 QPushButton:pressed {{
-    background-color: {base_hex};
-    color: {base_text};
+    background-color: {pressed_hex};
+    color: {pressed_text};
     border-color: {pressed_border_hex};
 }}
 QPushButton:disabled {{
-    background-color: {base_hex};
-    color: {base_text};
-    border-color: {border_hex};
+    background-color: {disabled_hex};
+    color: {disabled_text};
+    border: 1px dashed {border_hex};
 }}
 """
 
