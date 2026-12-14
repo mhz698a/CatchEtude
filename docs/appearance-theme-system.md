@@ -71,7 +71,6 @@ The shared QSS layer covers common Qt widgets and is now supplemented by palette
 - Context-menu prototype and the shared rename QSS definitions.
 - Auxiliary GUI processes use the persisted appearance bootstrap rather than an independent hard-coded Dark palette.
 - Accent modes paint the entire shared QWidget canvas with the exact Windows/custom accent; panels, controls, inputs and tooltips no longer receive only a subtle accent tint.
-- Accent modes paint the entire shared QWidget canvas with the exact Windows/custom accent; panels, controls, inputs and tooltips no longer receive only a subtle accent tint.
 - The ActionPanel toolbar keeps the native Qt overflow menu and uses a compact `…` control fixed at 28 × 26 px. The toolbar can shrink within the central panel so the overflow control stays inside its bounds.
 - DragLabel uses a 2 px dashed border in strict white or black, selected from the toolbar surface luminance. The border uses the Active palette group so disabling the drag widget does not turn it gray, and it recalculates when the palette or parent changes.
 - SpinBox, DoubleSpinBox, TimeEdit and DateEdit arrows use explicit white/black SVG variants. The foreground is selected by contrast against the normal, hover and pressed button backgrounds, avoiding unsupported `currentColor` inheritance in Qt's QSS SVG loader.
