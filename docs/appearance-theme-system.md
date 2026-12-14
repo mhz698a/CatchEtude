@@ -24,7 +24,7 @@ Windows Accent and Custom Color use the active accent as the complete structural
 
 `resolve_theme_tokens()` resolves immutable Dark/White definitions and optional accent overrides. `create_palette()` creates a Qt `QPalette`; `build_application_stylesheet()` creates the shared QSS layer; `ThemeManager.apply_to()` applies both to a Qt application or widget. Calling `ThemeManager.set_theme()` after application reapplies the palette and stylesheet to its target.
 
-Foreground text on the primary, hover, pressed, soft and selection accent backgrounds is calculated independently from relative luminance and resolves strictly to `#000000` or `#FFFFFF`.
+Foreground text on the primary, hover, pressed and soft accent backgrounds is calculated independently from relative luminance and resolves strictly to `#000000` or `#FFFFFF`. The text-selection highlight uses a separate, visibly contrasted shade blended toward the opposite black/white foreground, and its selected text also resolves strictly to black or white; it is never identical to the full-window accent.
 
 ## Windows integration
 
