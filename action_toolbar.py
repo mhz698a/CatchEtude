@@ -29,12 +29,23 @@ class ActionToolBar(QToolBar):
         self.setMovable(False)
         self.setFloatable(False)
         self.setObjectName("ActionToolBar")
+        # Keep the toolbar shrinkable so Qt can reserve space for its native
+        # overflow control instead of letting the control protrude.
+        self.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding,
+            QtWidgets.QSizePolicy.Policy.Fixed,
+        )
+        self.setMinimumWidth(0)
+        self.setContentsMargins(0, 0, 0, 0)
         self.setStyleSheet(
             "QToolButton { height: 30px; }"
             "QToolButton#qt_toolbar_ext_button {"
             " min-width: 28px;"
-            " max-width: 32px;"
-            " padding: 0px 4px;"
+            " max-width: 28px;"
+            " min-height: 26px;"
+            " max-height: 26px;"
+            " padding: 0px;"
+            " margin: 0px;"
             " font-weight: 700;"
             "}"
         )
@@ -81,12 +92,30 @@ class ActionToolBar(QToolBar):
 
         overflow_button.setArrowType(Qt.ArrowType.NoArrow)
         overflow_button.setIcon(QtGui.QIcon())
-        overflow_button.setText("...")
+        # A single ellipsis glyph renders the three-dot affordance without
+        # requiring a wide control at the edge of a narrow toolbar.
+        overflow_button.setText("…")
         overflow_button.setToolButtonStyle(
             Qt.ToolButtonStyle.ToolButtonTextOnly
         )
+        overflow_button.setFixedSize(28, 26)
+        overflow_button.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Fixed,
+            QtWidgets.QSizePolicy.Policy.Fixed,
+        )
+        overflow_font = QtGui.QFont("Segoe UI")
+        overflow_font.setPointSize(14)
+        overflow_font.setBold(True)
+        overflow_button.setFont(overflow_font)
+        overflow_button.setStyleSheet(
+            "QToolButton { padding: 0px; margin: 0px; "
+            "min-width: 28px; max-width: 28px; "
+            "min-height: 26px; max-height: 26px; }"
+        )
         overflow_button.setToolTip("Más acciones")
         overflow_button.setAccessibleName("Más acciones")
+        overflow_button.updateGeometry()
+        self.updateGeometry()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
