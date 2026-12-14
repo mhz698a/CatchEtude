@@ -37,6 +37,7 @@ class ActionPanel(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("ActionPanel")
         self.loc = LocalizationManager()
         self.filepath = None
         self._metadata_dialogs = {}
