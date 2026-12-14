@@ -205,6 +205,21 @@ def _accent_variant(color_hex: str, *, factor: int, lighter: bool) -> str:
     return variant.name(QColor.NameFormat.HexRgb).upper()
 
 
+def _mix_color(color_hex: str, target_hex: str, target_weight: float) -> str:
+    """Blend two colors in RGB space and return a canonical hex value."""
+
+    source = QColor(color_hex)
+    target = QColor(target_hex)
+    weight = max(0.0, min(1.0, float(target_weight)))
+    inverse = 1.0 - weight
+    mixed = QColor(
+        round(source.red() * inverse + target.red() * weight),
+        round(source.green() * inverse + target.green() * weight),
+        round(source.blue() * inverse + target.blue() * weight),
+    )
+    return mixed.name(QColor.NameFormat.HexRgb).upper()
+
+
 def resolve_theme_tokens(
     mode: AppearanceMode | str = DEFAULT_APPEARANCE_MODE,
     *,
@@ -235,13 +250,19 @@ def resolve_theme_tokens(
     hover = _accent_variant(primary, factor=112, lighter=True)
     pressed = _accent_variant(primary, factor=112, lighter=False)
     soft = _accent_variant(primary, factor=185, lighter=True)
+    # The selection highlight must remain visually distinct from the
+    # full-window accent. Blend it toward the accent's contrasting foreground
+    # so even pure black/white accents produce a clearly visible selection.
+    accent_foreground = contrasting_text_color(primary)
+    selection_background = _mix_color(primary, accent_foreground, 0.55)
+    selection_foreground = contrasting_text_color(selection_background)
     accent = AccentTokens(
         primary=primary,
         hover=hover,
         pressed=pressed,
         soft=soft,
-        selection_background=primary,
-        selection_text=contrasting_text_color(primary),
+        selection_background=selection_background,
+        selection_text=selection_foreground,
         focus=_accent_variant(primary, factor=125, lighter=True),
         hover_text=contrasting_text_color(hover),
         pressed_text=contrasting_text_color(pressed),
@@ -250,7 +271,6 @@ def resolve_theme_tokens(
     # In accent modes the selected accent is the structural canvas, not a
     # subtle tint. Apply it across every shared surface and calculate a
     # strictly black/white foreground for the full-window color.
-    accent_foreground = contrasting_text_color(primary)
     accent_is_dark = accent_foreground == "#FFFFFF"
     border_variant = _accent_variant(
         primary, factor=145, lighter=accent_is_dark
