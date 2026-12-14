@@ -233,6 +233,7 @@ class SelectionPanel(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("SelectionPanel")
         self.loc = LocalizationManager()
         self._app_icon = QIcon(config.ICON_PATH)
         self.classification_registry = ClassificationRegistry()
