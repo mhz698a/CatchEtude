@@ -76,6 +76,7 @@ The shared QSS layer covers common Qt widgets and is now supplemented by palette
 - SpinBox, DoubleSpinBox, TimeEdit and DateEdit arrows use explicit white/black SVG variants. The foreground is selected by contrast against the normal, hover and pressed button backgrounds, avoiding unsupported `currentColor` inheritance in Qt's QSS SVG loader.
 - The pending-movements toggle uses the same SVG carets and re-tints them when the application palette changes.
 - Classification icons use a theme-contrasting alpha-mask shadow rendered with `QGraphicsBlurEffect` (7 px blur radius), cached per icon size and theme color to keep the edge genuinely diffused without rebuilding the effect on every paint.
+- The selected classification icon is outlined rather than filled. Its border is strictly black over a light list surface and white over a dark surface, calculated from the active palette; the underlying classification background remains unchanged.
 
 Dark-mode buttons and input/list surfaces are brighter than the main canvas; White-mode surfaces are slightly darker than the window. Buttons have separate hover and pressed surface colors. The application stylesheet keeps the root window on the exact accent while allowing child widgets and classification buttons to render their own fills and hover effects. Disabled controls use a muted surface, muted text and a dashed border for a visible disabled state.
 
