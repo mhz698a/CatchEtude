@@ -4,7 +4,7 @@ Componente del panel de cola y personajes para CatchEtude.
 """
 
 from pathlib import Path
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtWidgets, QtGui
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QListWidget, QPushButton, QSizePolicy
 from PyQt6.QtCore import Qt
 
@@ -71,10 +71,16 @@ class QueuePanel(QWidget):
         movings_header_row.addWidget(self.lbl_movings)
         movings_header_row.addStretch()
 
-        self.btn_toggle_movings = QPushButton("▲")
-        self.btn_toggle_movings.setFixedSize(24, 20)
+        self.btn_toggle_movings = QPushButton()
+        self.btn_toggle_movings.setObjectName("TogglePendingMovementsButton")
+        self.btn_toggle_movings.setFixedSize(26, 22)
+        self.btn_toggle_movings.setIconSize(QtCore.QSize(13, 13))
         self.btn_toggle_movings.setToolTip("Ocultar/Mostrar movimientos pendientes")
+        self.btn_toggle_movings.setAccessibleName(
+            "Mostrar u ocultar movimientos pendientes"
+        )
         self.btn_toggle_movings.clicked.connect(self.toggle_movings_minimized)
+        self._update_movings_toggle_icon()
         movings_header_row.addWidget(self.btn_toggle_movings)
 
         layout.addLayout(movings_header_row)
@@ -190,15 +196,53 @@ class QueuePanel(QWidget):
     def toggle_movings_minimized(self):
         self.set_movings_minimized(not self._movings_minimized)
 
+    def _update_movings_toggle_icon(self) -> None:
+        """Use the project caret SVGs, tinted with the current theme text color."""
+        icon_name = (
+            "caret-down-fill.svg" if self._movings_minimized
+            else "caret-up-fill.svg"
+        )
+        icon_path = Path(__file__).resolve().parent / "assets" / "svg" / icon_name
+        icon = QtGui.QIcon(str(icon_path))
+        pixmap = icon.pixmap(QtCore.QSize(13, 13)) if not icon.isNull() else QtGui.QPixmap()
+        if not pixmap.isNull():
+            # SVGs are stored as monochrome masks. Tint their alpha with the
+            # palette so the glyph remains visible in both Dark and White.
+            painter = QtGui.QPainter(pixmap)
+            painter.setCompositionMode(
+                QtGui.QPainter.CompositionMode.CompositionMode_SourceIn
+            )
+            painter.fillRect(
+                pixmap.rect(),
+                self.palette().color(QtGui.QPalette.ColorRole.ButtonText),
+            )
+            painter.end()
+            self.btn_toggle_movings.setIcon(QtGui.QIcon(pixmap))
+            self.btn_toggle_movings.setText("")
+        else:
+            self.btn_toggle_movings.setIcon(QtGui.QIcon())
+            self.btn_toggle_movings.setText(
+                "▼" if self._movings_minimized else "▲"
+            )
+        self.btn_toggle_movings.update()
+
     def set_movings_minimized(self, minimized: bool):
         self._movings_minimized = minimized
         if minimized:
             self.queue_movings_widget.hide()
-            self.btn_toggle_movings.setText("▼")
         else:
             self.queue_movings_widget.show()
-            self.btn_toggle_movings.setText("▲")
+        self._update_movings_toggle_icon()
         self.movings_minimized_changed.emit(minimized)
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (
+            QtCore.QEvent.Type.PaletteChange,
+            QtCore.QEvent.Type.ApplicationPaletteChange,
+            QtCore.QEvent.Type.StyleChange,
+        ) and hasattr(self, "btn_toggle_movings"):
+            self._update_movings_toggle_icon()
 
     def is_movings_minimized(self) -> bool:
         return self._movings_minimized
