@@ -309,6 +309,11 @@ def build_application_stylesheet(tokens: ThemeTokens) -> str:
 
     structure = tokens.structure
     accent = tokens.accent
+    semantic = tokens.semantic
+    success_text = contrasting_text_color(semantic.success)
+    warning_text = contrasting_text_color(semantic.warning)
+    danger_text = contrasting_text_color(semantic.danger)
+    info_text = contrasting_text_color(semantic.info)
 
     return f"""
 QWidget {{
@@ -482,6 +487,79 @@ QScrollBar::add-line, QScrollBar::sub-line {{
 }}
 QSplitter::handle {{
     background-color: {structure.separator};
+}}
+QWidget#FastImageViewerBottomBar {{
+    background-color: {structure.surface};
+    color: {structure.text_secondary};
+    border-top: 1px solid {structure.separator};
+}}
+QWidget#container {{
+    background-color: {structure.surface};
+    border: 2px solid {accent.primary};
+    border-radius: 12px;
+}}
+QWidget#container[themeRole="info"] {{
+    border-color: {semantic.info};
+}}
+QDialog[themeRole="success"], QDialog[themeRole="danger"] {{
+    background-color: {structure.window};
+    border-radius: 8px;
+}}
+QDialog[themeRole="success"] {{
+    border: 5px solid {semantic.success};
+}}
+QDialog[themeRole="danger"] {{
+    border: 6px solid {semantic.danger};
+}}
+QWidget[themeRole="warning"] {{
+    background-color: {semantic.warning};
+    border: 2px solid {semantic.warning};
+}}
+QLabel[themeRole="success"] {{
+    color: {semantic.success};
+    font-weight: bold;
+}}
+QLabel[themeRole="warning"] {{
+    color: {warning_text};
+    font-weight: 600;
+}}
+QLabel[themeRole="danger"] {{
+    color: {semantic.danger};
+    font-weight: bold;
+}}
+QLabel[themeRole="info"] {{
+    color: {semantic.info};
+}}
+QPushButton[themeRole="success"] {{
+    background-color: {semantic.success};
+    color: {success_text};
+    border: none;
+    border-radius: 4px;
+    padding: 8px 16px;
+    font-weight: bold;
+}}
+QPushButton[themeRole="danger"] {{
+    background-color: {semantic.danger};
+    color: {danger_text};
+    border: none;
+    border-radius: 4px;
+    padding: 8px 24px;
+    font-weight: bold;
+}}
+QPushButton[themeRole="warning"] {{
+    background-color: {structure.surface};
+    color: {structure.text_primary};
+    border: 1px solid {semantic.warning};
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-weight: 700;
+}}
+QPushButton[themeRole="warning"]:hover {{
+    background-color: {accent.soft};
+    color: {accent.soft_text};
+}}
+QPlainTextEdit[themeRole="danger"] {{
+    border-color: {semantic.danger};
 }}
 """
 
