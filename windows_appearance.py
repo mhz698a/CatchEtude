@@ -183,24 +183,26 @@ def read_windows_appearance() -> WindowsAppearanceSnapshot:
     )
 
 
+class _NativePoint(ctypes.Structure):
+    _fields_ = [
+        ("x", wintypes.LONG),
+        ("y", wintypes.LONG),
+    ]
+
+
+class _NativeMessage(ctypes.Structure):
+    _fields_ = [
+        ("hwnd", wintypes.HWND),
+        ("message", wintypes.UINT),
+        ("wParam", wintypes.WPARAM),
+        ("lParam", wintypes.LPARAM),
+        ("time", wintypes.DWORD),
+        ("pt", _NativePoint),
+    ]
+
+
 class _NativeAppearanceEventFilter(QAbstractNativeEventFilter):
     """Translate Windows appearance broadcasts into a debounced Qt refresh."""
-
-    class _Point(ctypes.Structure):
-        _fields_ = [
-            ("x", wintypes.LONG),
-            ("y", wintypes.LONG),
-        ]
-
-    class _Message(ctypes.Structure):
-        _fields_ = [
-            ("hwnd", wintypes.HWND),
-            ("message", wintypes.UINT),
-            ("wParam", wintypes.WPARAM),
-            ("lParam", wintypes.LPARAM),
-            ("time", wintypes.DWORD),
-            ("pt", _Point),
-        ]
 
     def __init__(self, schedule_refresh) -> None:
         super().__init__()
@@ -211,7 +213,7 @@ class _NativeAppearanceEventFilter(QAbstractNativeEventFilter):
             message_address = int(message)
             native_message = ctypes.cast(
                 message_address,
-                ctypes.POINTER(self._Message),
+                ctypes.POINTER(_NativeMessage),
             ).contents.message
             if int(native_message) in _APPEARANCE_MESSAGES:
                 self._schedule_refresh()
