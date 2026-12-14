@@ -1,9 +1,22 @@
 from PyQt6 import QtCore, QtWidgets, QtGui
-from PyQt6.QtWidgets import QToolBar
+from PyQt6.QtWidgets import QToolBar, QProxyStyle, QStyle
 from PyQt6.QtCore import Qt
 
 from localization import LocalizationManager
 from drag_label_widget import DragLabel
+
+
+class _ActionToolBarStyle(QProxyStyle):
+    """Informa a QToolBarLayout el ancho exacto del botón de desbordamiento para evitar recortes."""
+
+    def __init__(self, style=None, ext_width: int = 24):
+        super().__init__(style)
+        self._ext_width = ext_width
+
+    def pixelMetric(self, metric, option=None, widget=None):
+        if metric == QStyle.PixelMetric.PM_ToolBarExtensionExtent:
+            return self._ext_width
+        return super().pixelMetric(metric, option, widget)
 
 
 class ActionToolBar(QToolBar):
@@ -18,19 +31,21 @@ class ActionToolBar(QToolBar):
     flat_folder_clicked = QtCore.pyqtSignal()
     edit_metadata_clicked = QtCore.pyqtSignal()
 
+    _OVERFLOW_WIDTH = 24
+
     def __init__(self, parent=None):
         super().__init__("Action ToolBar", parent)
         self.loc = LocalizationManager()
         self._feature_actions: list[QtGui.QAction] = []
         self._feature_separator: QtGui.QAction | None = None
+        self._toolbar_style = _ActionToolBarStyle(self.style(), self._OVERFLOW_WIDTH)
+        self.setStyle(self._toolbar_style)
         self._build_ui()
 
     def _build_ui(self):
         self.setMovable(False)
         self.setFloatable(False)
         self.setObjectName("ActionToolBar")
-        # Keep the toolbar shrinkable so Qt can reserve space for its native
-        # overflow control instead of letting the control protrude.
         self.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Expanding,
             QtWidgets.QSizePolicy.Policy.Fixed,
@@ -38,16 +53,14 @@ class ActionToolBar(QToolBar):
         self.setMinimumWidth(0)
         self.setContentsMargins(0, 0, 0, 0)
         self.setStyleSheet(
-            "QToolButton { height: 30px; }"
-            "QToolButton#qt_toolbar_ext_button {"
-            " min-width: 28px;"
-            " max-width: 28px;"
-            " min-height: 26px;"
-            " max-height: 26px;"
-            " padding: 0px;"
-            " margin: 0px;"
-            " font-weight: 700;"
-            "}"
+            "QToolButton { height: 20px; }"
+            f"QToolButton#qt_toolbar_ext_button {{"
+            f" min-width: {self._OVERFLOW_WIDTH}px;"
+            f" max-width: {self._OVERFLOW_WIDTH}px;"
+            f" padding: 0px;"
+            f" margin: 0px;"
+            f" font-weight: 700;"
+            f"}}"
         )
 
         # 1. Widget de arrastre (DragLabel)
@@ -83,7 +96,7 @@ class ActionToolBar(QToolBar):
         self._configure_overflow_button()
 
     def _configure_overflow_button(self):
-        """Use a compact ellipsis label for QToolBar's native overflow menu button."""
+        """Configura el botón nativo de desbordamiento con la misma altura que el resto."""
         overflow_button = self.findChild(
             QtWidgets.QToolButton, "qt_toolbar_ext_button"
         )
@@ -92,30 +105,40 @@ class ActionToolBar(QToolBar):
 
         overflow_button.setArrowType(Qt.ArrowType.NoArrow)
         overflow_button.setIcon(QtGui.QIcon())
-        # A single ellipsis glyph renders the three-dot affordance without
-        # requiring a wide control at the edge of a narrow toolbar.
         overflow_button.setText("…")
         overflow_button.setToolButtonStyle(
             Qt.ToolButtonStyle.ToolButtonTextOnly
         )
-        overflow_button.setFixedSize(28, 26)
         overflow_button.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Fixed,
-            QtWidgets.QSizePolicy.Policy.Fixed,
+            QtWidgets.QSizePolicy.Policy.Expanding,
         )
+
+        # Iguala la altura exacta a la de los demás botones de acción ya creados
+        ref_widget = self.widgetForAction(self.action_reload)
+        if ref_widget is not None and ref_widget.height() > 0:
+            overflow_button.setFixedSize(self._OVERFLOW_WIDTH, ref_widget.height())
+        else:
+            overflow_button.setFixedWidth(self._OVERFLOW_WIDTH)
+
         overflow_font = QtGui.QFont("Segoe UI")
-        overflow_font.setPointSize(14)
+        overflow_font.setPointSize(11)
         overflow_font.setBold(True)
         overflow_button.setFont(overflow_font)
+
         overflow_button.setStyleSheet(
-            "QToolButton { padding: 0px; margin: 0px; "
-            "min-width: 28px; max-width: 28px; "
-            "min-height: 26px; max-height: 26px; }"
+            f"QToolButton {{"
+            f" padding: 0px 0px 2px 0px;"
+            f" margin: 0px;"
+            f" min-width: {self._OVERFLOW_WIDTH}px;"
+            f" max-width: {self._OVERFLOW_WIDTH}px;"
+            f"}}"
         )
         overflow_button.setToolTip("Más acciones")
         overflow_button.setAccessibleName("Más acciones")
-        overflow_button.updateGeometry()
-        self.updateGeometry()
+
+        if self.layout() is not None:
+            self.layout().invalidate()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
