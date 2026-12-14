@@ -795,7 +795,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         if background_color != decision.get("background_color"):
             fields["background_color"] = background_color
         background_color_light = self._background_color_light or None
-        if background_color_light != decision.get("background_color_light"):
+        if background_color_light != (decision.get("background_color_light") or None):
             fields["background_color_light"] = background_color_light
         if handler == "pinned_destinations":
             return fields
