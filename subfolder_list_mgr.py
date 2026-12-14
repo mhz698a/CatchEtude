@@ -18,17 +18,15 @@ def _classification_button_stylesheet(color: str | None) -> str:
     if not base.isValid():
         return load_stylesheet("subfolder_list.css")
 
-    hover = base.lighter(112)
-    pressed = base.darker(112)
     border = base.darker(125)
+    hover_border = base.lighter(135)
+    pressed_border = base.darker(145)
     base_hex = base.name(QtGui.QColor.NameFormat.HexRgb)
-    hover_hex = hover.name(QtGui.QColor.NameFormat.HexRgb)
-    pressed_hex = pressed.name(QtGui.QColor.NameFormat.HexRgb)
     border_hex = border.name(QtGui.QColor.NameFormat.HexRgb)
+    hover_border_hex = hover_border.name(QtGui.QColor.NameFormat.HexRgb)
+    pressed_border_hex = pressed_border.name(QtGui.QColor.NameFormat.HexRgb)
 
     base_text = contrasting_text_color(base)
-    hover_text = contrasting_text_color(hover)
-    pressed_text = contrasting_text_color(pressed)
 
     return f"""
 QPushButton {{
@@ -39,14 +37,14 @@ QPushButton {{
     border-radius: 4px;
 }}
 QPushButton:hover {{
-    background-color: {hover_hex};
-    color: {hover_text};
-    border-color: {border_hex};
+    background-color: {base_hex};
+    color: {base_text};
+    border-color: {hover_border_hex};
 }}
 QPushButton:pressed {{
-    background-color: {pressed_hex};
-    color: {pressed_text};
-    border-color: {border_hex};
+    background-color: {base_hex};
+    color: {base_text};
+    border-color: {pressed_border_hex};
 }}
 QPushButton:disabled {{
     background-color: {base_hex};
