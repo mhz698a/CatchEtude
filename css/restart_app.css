@@ -4,7 +4,7 @@ QWidget#container {
     border-radius: 12px;
 }
 QLabel {
-    color: palette(windowtext);
+    color: palette(window-text);
     font-size: 13px;
     font-weight: bold;
 }
@@ -22,7 +22,7 @@ QProgressBar::chunk {
 }
 QPushButton {
     background-color: palette(button);
-    color: palette(buttontext);
+    color: palette(button-text);
     border: 1px solid palette(mid);
     border-radius: 4px;
     padding: 4px 15px;
