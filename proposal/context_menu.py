@@ -99,7 +99,7 @@ class VentanaPrincipal(QMainWindow):
             }
             QMenu::item:selected {
                 background-color: palette(highlight);
-                color: palette(highlighted-text);
+                color: palette(highlightedtext);
             }
             QMenu::separator {
                 height: 1px;
