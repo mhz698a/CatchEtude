@@ -17,10 +17,10 @@ Dark and White are platform-independent structural bases. System and Windows Acc
 `theme_manager.py` is the single source of truth for shared theme primitives:
 
 - `StructuralTokens`: window, surfaces, inputs, text hierarchy, borders, separators and tooltip colors.
-- `AccentTokens`: interactive emphasis, hover/pressed states, selection, focus and foreground colors for colored states.
+- `AccentTokens`: interactive emphasis, full-canvas accent color, hover/pressed states, selection, focus and foreground colors for colored states.
 - `SemanticTokens`: success, warning, danger and informational status colors.
 
-Windows Accent and Custom Color use the active accent as the complete structural canvas: window, panels, controls, inputs and tooltips all receive the exact accent color rather than a translucent or restrained tint. Structural foreground text is recalculated against that color and resolves strictly to black or white. Borders and separators use a nearby shade of the accent so component boundaries remain visible. Semantic status colors remain independent from the active accent.
+Windows Accent and Custom Color use the active accent as the complete structural canvas: window, panels, controls, inputs and tooltips all receive the exact accent color rather than a translucent or restrained tint. Structural foreground text is recalculated against that color and resolves strictly to black or white. Borders and separators use a nearby shade of the accent so component boundaries remain visible. Semantic status buttons retain their own semantic backgrounds and strict contrasting text; semantic labels without a dedicated background use the canvas's black/white foreground to remain legible.
 
 `resolve_theme_tokens()` resolves immutable Dark/White definitions and optional accent overrides. `create_palette()` creates a Qt `QPalette`; `build_application_stylesheet()` creates the shared QSS layer; `ThemeManager.apply_to()` applies both to a Qt application or widget. Calling `ThemeManager.set_theme()` after application reapplies the palette and stylesheet to its target.
 
@@ -57,7 +57,7 @@ Settings exposes the five modes, the native color picker and a color preview. Bo
 
 On Windows 11, `pywinstyles.change_header_color()` applies the exact active accent to the title bar; `change_title_color()` uses the corresponding strict black/white foreground, and `change_border_color()` colors the native window border. The controller reapplies these colors whenever the appearance changes and when a top-level window is shown. Windows 10 retains its OS-managed title bar because `pywinstyles` does not expose arbitrary custom title-bar colors there.
 
-On Windows 11, `pywinstyles.change_header_color()` applies the exact active accent to the title bar; `change_title_color()` uses the corresponding strict black/white foreground, and `change_border_color()` colors the native window border. The controller reapplies these colors whenever the appearance changes and when a top-level window is shown. Windows 10 retains its OS-managed title bar because `pywinstyles` does not expose arbitrary custom title-bar colors there.
+
 
 ## Global component adaptation
 
