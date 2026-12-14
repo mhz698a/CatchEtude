@@ -3,7 +3,6 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QPushButton, QVBoxLayout, QLabel
 )
-from ui_utils_mgr import load_stylesheet
 
 class PendingDialog(QtWidgets.QDialog):
     """
@@ -23,7 +22,8 @@ class PendingDialog(QtWidgets.QDialog):
 
     def _build_ui(self):
         self.setObjectName("PendingDialog")
-        self.setStyleSheet(load_stylesheet("pending_dialog.css"))
+        self.setProperty("themeRole", "success")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 20, 20, 20)
@@ -34,6 +34,7 @@ class PendingDialog(QtWidgets.QDialog):
         layout.addWidget(self.lbl_msg)
 
         self.btn_show = QPushButton(self.loc.get("btn_show_again"))
+        self.btn_show.setProperty("themeRole", "success")
         self.btn_show.clicked.connect(self.on_show_clicked)
         layout.addWidget(self.btn_show, alignment=Qt.AlignmentFlag.AlignCenter)
 
