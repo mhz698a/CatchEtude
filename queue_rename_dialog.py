@@ -40,7 +40,9 @@ class QueueRenameDialog(QtWidgets.QDialog):
 
         self.error_label = QtWidgets.QLabel(self)
         self.error_label.setWordWrap(True)
-        self.error_label.setStyleSheet("color: #e06c75;")
+        self.error_label.setStyleSheet(
+            "color: palette(bright-text); font-weight: bold;"
+        )
         self.error_label.hide()
         layout.addWidget(self.error_label)
 
