@@ -66,6 +66,8 @@ The shared QSS layer covers common Qt widgets and is now supplemented by palette
 - Rename dialogs, cover-art placeholder, queue-rename errors and split-folder preview.
 - Context-menu prototype and the shared rename QSS definitions.
 - Auxiliary GUI processes use the persisted appearance bootstrap rather than an independent hard-coded Dark palette.
+- The ActionPanel toolbar uses `...` for the native overflow control, retaining Qt's automatic overflow menu.
+- DragLabel uses a 2 px dashed border with the palette's primary text color, improving visibility in both Dark and White modes.
 
 Component-specific typography, spacing, geometry, icon sizes and interaction behavior are preserved. A classification's configured color is applied directly to its subfolder buttons (including their text contrast) and remains unchanged when the application switches between Dark, White, System, Windows Accent or Custom Color. Theme accent tokens continue to style general controls and selection states; they do not override classification-colored subfolder buttons. Classification colors therefore remain user data, independent of the application theme. Semantic success/warning/danger treatments use semantic tokens, while ordinary selection and focus use accent/palette roles.
 
