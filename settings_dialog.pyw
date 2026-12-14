@@ -11,6 +11,7 @@ from PyQt6.QtGui import QIcon
 from PyQt6.QtCore import Qt, QTime
 import config
 from localization import LocalizationManager
+from theme_manager import ThemeManager
 
 class SettingsDialog(QDialog):
     def __init__(self):
@@ -205,6 +206,8 @@ def main():
         logging.debug(f"Unexpected error setting AppUserModelID: {e}")
     
     app = QApplication(sys.argv)
+    app.setStyle("Fusion")
+    ThemeManager().apply_to(app)
     app.setWindowIcon(QIcon(config.ICON_PATH))
     dialog = SettingsDialog()
     dialog.show()
