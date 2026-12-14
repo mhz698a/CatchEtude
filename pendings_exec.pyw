@@ -12,7 +12,8 @@ import sys
 import json
 from datetime import datetime
 from PyQt6.QtCore import QCoreApplication
-from ui_utils_mgr import load_stylesheet
+from appearance_settings import configure_application_appearance
+import config
 from PyQt6.QtNetwork import QLocalSocket
 
 TXT_PATH = (Path(__file__).resolve().parent / "pendings_hands.txt").as_posix()
@@ -113,21 +114,23 @@ def show_year_notice(year: str):
     app = QApplication.instance()
     if not app:
         app = QApplication(sys.argv)
+    configure_application_appearance(app, config.CONFIG_PATH)
 
     dialog = QDialog()
     dialog.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
-
-    dialog.setStyleSheet(load_stylesheet("pendings_exec.css"))
+    dialog.setProperty("themeRole", "danger")
 
     layout = QVBoxLayout(dialog)
     layout.setContentsMargins(30, 30, 30, 30)
     layout.setSpacing(20)
 
     lbl = QLabel(f"Atención: Pendientes del año {year}")
+    lbl.setProperty("themeRole", "danger")
     lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
     layout.addWidget(lbl)
 
     btn_ok = QPushButton("OK")
+    btn_ok.setProperty("themeRole", "danger")
     btn_ok.setCursor(Qt.CursorShape.PointingHandCursor)
     btn_ok.clicked.connect(dialog.accept)
     layout.addWidget(btn_ok, alignment=Qt.AlignmentFlag.AlignCenter)
