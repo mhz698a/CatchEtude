@@ -33,6 +33,7 @@ from localization import LocalizationManager
 RECOGNITION_SECONDS = 10
 CHUNK = 1024
 AUDIO_FORMAT = pyaudio.paInt16
+APP_DIR = Path(__file__).resolve().parent
 NOT_FOUND_HTML_PATH = APP_DIR / "assets" / "html" / "not-found.html"
 
 myappid = 'etudetools.shazam.recognition.1.0'
