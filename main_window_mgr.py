@@ -1567,6 +1567,41 @@ class MainWindow(QWidget):
         except Exception:
             logging.exception("Failed to run pendings script")
 
+    def _run_newgrounds_downloader(self):
+        """Launch the standalone Newgrounds downloader into the watched Downloads root."""
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(
+            subprocess, "CREATE_NO_WINDOW", 0x08000000
+        )
+        try:
+            downloader_script = (
+                Path(__file__).resolve().parent / "ngd_dialog.py"
+            )
+            if not downloader_script.is_file():
+                raise FileNotFoundError(
+                    f"No se encontró el diálogo Newgrounds: {downloader_script}"
+                )
+
+            Path(config.DOWNLOADS).mkdir(parents=True, exist_ok=True)
+            python_exe = sys.executable
+            if python_exe.lower().endswith("python.exe"):
+                candidate = python_exe[:-10] + "pythonw.exe"
+                if Path(candidate).is_file():
+                    python_exe = candidate
+
+            subprocess.Popen(
+                [python_exe, str(downloader_script), str(config.DOWNLOADS)],
+                creationflags=flags,
+                cwd=str(downloader_script.parent),
+            )
+        except Exception:
+            logging.exception("Failed to launch Newgrounds downloader")
+            QtWidgets.QMessageBox.critical(
+                self,
+                "Newgrounds Downloader",
+                "No se pudo iniciar el diálogo de descarga de Newgrounds. "
+                "Consulta el registro para ver los detalles.",
+            )
+
     def _process_pending_folder(self, folder: Path):
         def worker():
             try:
