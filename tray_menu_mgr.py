@@ -79,9 +79,8 @@ class TrayMenuManager:
         newgrounds_action.triggered.connect(mw._run_newgrounds_downloader)
         self.tray_menu.addAction(newgrounds_action)
 
-        shazam_icon = QIcon(f"{config.APP_DIR}/assets/shazam.ico")
+        # shazam_icon = QIcon(f"{config.APP_DIR}/assets/shazam.ico") # later implementation
         shazam_action = QAction(
-            shazam_icon,
             loc.get("tray_shazam_recognition"),
             mw,
         )
