@@ -190,6 +190,8 @@ class MainWindow(QWidget):
 
         logging.info(f"Settings file changed: {path}. Reloading...")
         config.apply_settings()
+        if hasattr(self, "selection_panel") and self.selection_panel is not None:
+            self.selection_panel.apply_icon_shadow_setting()
 
         # QFileSystemWatcher might lose the file after it's overwritten by some editors.
         if str(config.SETTINGS_PATH) not in self._settings_watcher.files():
