@@ -79,6 +79,15 @@ class TrayMenuManager:
         newgrounds_action.triggered.connect(mw._run_newgrounds_downloader)
         self.tray_menu.addAction(newgrounds_action)
 
+        shazam_icon = QIcon(f"{config.APP_DIR}/assets/shazam.ico")
+        shazam_action = QAction(
+            shazam_icon,
+            loc.get("tray_shazam_recognition"),
+            mw,
+        )
+        shazam_action.triggered.connect(mw._run_shazam_recognition)
+        self.tray_menu.addAction(shazam_action)
+
         open_last_action = QAction(loc.get("tray_open_last"), mw)
         last_move = mw.background_move_mgr._history.get_last_move()
         open_last_action.setEnabled(bool(last_move))
