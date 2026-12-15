@@ -1602,6 +1602,38 @@ class MainWindow(QWidget):
                 "Consulta el registro para ver los detalles.",
             )
 
+
+    def _run_shazam_recognition(self):
+        """Launch the standalone Shazam desktop-audio recognition dialog."""
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(
+            subprocess, "CREATE_NO_WINDOW", 0x08000000
+        )
+        try:
+            shazam_script = Path(__file__).resolve().parent / "shazam_dialog.py"
+            if not shazam_script.is_file():
+                raise FileNotFoundError(
+                    f"No se encontró el diálogo Shazam: {shazam_script}"
+                )
+
+            python_exe = sys.executable
+            if python_exe.lower().endswith("python.exe"):
+                candidate = python_exe[:-10] + "pythonw.exe"
+                if Path(candidate).is_file():
+                    python_exe = candidate
+
+            subprocess.Popen(
+                [python_exe, str(shazam_script)],
+                creationflags=flags,
+                cwd=str(shazam_script.parent),
+            )
+        except Exception as error:
+            logging.exception("Failed to launch Shazam recognition dialog")
+            QtWidgets.QMessageBox.critical(
+                self,
+                self.loc.get("tray_shazam_recognition"),
+                self.loc.get("shazam_launch_error").format(error=error),
+            )
+
     def _process_pending_folder(self, folder: Path):
         def worker():
             try:
