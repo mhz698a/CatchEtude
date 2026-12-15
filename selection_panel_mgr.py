@@ -67,8 +67,9 @@ class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
         if self._shadow_enabled == enabled:
             return
         self._shadow_enabled = enabled
-        if not enabled:
-            self._shadow_cache.clear()
+        # Drop cached pixmaps on either transition: disabling releases them
+        # immediately, and enabling rebuilds lazily with the current palette.
+        self._shadow_cache.clear()
         parent = self.parent()
         if isinstance(parent, QtWidgets.QWidget):
             parent.viewport().update() if hasattr(parent, "viewport") else parent.update()
@@ -180,7 +181,7 @@ class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
             option.rect,
         )
 
-        if getattr(config, "CLASSIFICATION_ICON_SHADOW", True):
+        if self._shadow_enabled:
             background = option.palette.color(QtGui.QPalette.ColorRole.Window)
             # A slightly stronger dark halo remains visible on light surfaces;
             # dark surfaces receive a restrained white glow.
@@ -319,9 +320,6 @@ class SelectionPanel(QWidget):
         self.list_type.setTextElideMode(QtCore.Qt.TextElideMode.ElideNone)
         self.list_type.setIconSize(QSize(32, 32))
         self.list_type.setGridSize(QSize(42, 42))
-        self.list_type.setItemDelegate(
-            ClassificationIconShadowDelegate(self.list_type)
-        )
         self.list_type.setSpacing(10)
         self.list_type.setFixedHeight(45)
         self._fill_type_list()
@@ -332,7 +330,7 @@ class SelectionPanel(QWidget):
         layout.addLayout(type_decition_bar)
         
         shadow_enabled = bool(
-            getattr(config, "CLASSIFICATION_ICON_SHADOW_ENABLED", True)
+            getattr(config, "CLASSIFICATION_ICON_SHADOW", True)
         )
         self._type_icon_delegate = ClassificationIconShadowDelegate(
             self.list_type,
@@ -484,11 +482,10 @@ class SelectionPanel(QWidget):
         self._type_icon_delegate.set_shadow_enabled(enabled)
     
     def apply_icon_shadow_setting(self) -> None:
-        delegate = self.list_type.itemDelegate()
-        if isinstance(delegate, ClassificationIconShadowDelegate):
-            if not getattr(config, "CLASSIFICATION_ICON_SHADOW", True):
-                delegate._shadow_cache.clear()
-        self.list_type.viewport().update()
+        """Synchronize the live delegate with the persisted configuration flag."""
+        self._type_icon_delegate.set_shadow_enabled(
+            bool(getattr(config, "CLASSIFICATION_ICON_SHADOW", True))
+        )
 
     def on_classification_registry_changed(self):
         """Refresh the selection panel after the registry has been saved."""
