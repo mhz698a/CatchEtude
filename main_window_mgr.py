@@ -1459,6 +1459,17 @@ class MainWindow(QWidget):
             )
             return
 
+        answer = QtWidgets.QMessageBox.question(
+            self,
+            self.loc.get("msg_restart_service_title"),
+            self.loc.get("msg_restart_service_confirm"),
+            QtWidgets.QMessageBox.StandardButton.Yes
+            | QtWidgets.QMessageBox.StandardButton.No,
+            QtWidgets.QMessageBox.StandardButton.No,
+        )
+        if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+            return
+
         pid = os.getpid()
         script_path = str(Path(sys.argv[0]).resolve())
         flags = 0x00000010 | 0x08000000
