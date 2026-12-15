@@ -65,6 +65,15 @@ class SettingsDialog(QDialog):
 
         for key in config.DEFAULT_SETTINGS.keys():
             value = self.settings.get(key, config.DEFAULT_SETTINGS[key])
+            if key == "CLASSIFICATION_ICON_SHADOW":
+                shadow_checkbox = QCheckBox(
+                    "Sombra y desenfoque de iconos de clasificación"
+                )
+                shadow_checkbox.setChecked(bool(value))
+                form_layout.addRow(shadow_checkbox)
+                self.inputs[key] = shadow_checkbox
+                continue
+
             line_edit = QLineEdit(str(value))
             label_text = key
             if key == "AUTOFLAT_FOLDERS":
@@ -276,17 +285,20 @@ class SettingsDialog(QDialog):
 
     def save(self):
         new_settings = {}
-        for key, line_edit in self.inputs.items():
-            value = line_edit.text()
-            # bool is a subclass of int, so preserve boolean settings first.
-            default_value = config.DEFAULT_SETTINGS[key]
-            if isinstance(default_value, bool):
-                value = value.strip().lower() == "true"
-            elif isinstance(default_value, int):
-                try:
-                    value = int(value)
-                except ValueError:
-                    logging.debug("Int Value is not int value")
+        for key, control in self.inputs.items():
+            if isinstance(control, QCheckBox):
+                value = control.isChecked()
+            else:
+                value = control.text()
+                # bool is a subclass of int, so preserve boolean settings first.
+                default_value = config.DEFAULT_SETTINGS[key]
+                if isinstance(default_value, bool):
+                    value = value.strip().lower() == "true"
+                elif isinstance(default_value, int):
+                    try:
+                        value = int(value)
+                    except ValueError:
+                        logging.debug("Int Value is not int value")
             new_settings[key] = value
 
         try:
