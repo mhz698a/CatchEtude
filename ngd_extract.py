@@ -78,7 +78,7 @@ def extract_ng(song_id: str) -> dict:
         mp3_url = mp3_match.group(0)
     else:
         escaped_match = re.search(
-            r"""audio\.ngfiles\.com\\?/[^^\s"'<>]+?\.mp3""",
+            r"""audio\.ngfiles\.com\\?/[^\s"'<>]+?\.mp3""",
             response.text,
         )
         if not escaped_match:
