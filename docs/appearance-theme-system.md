@@ -107,3 +107,10 @@ Positive values increase the corresponding HSV component; negative values reduce
 - **Stage 6 — Global adaptation of panels, dialogs, menus and controls:** completed.
 
 No se ejecutaron pruebas.
+
+
+## Newgrounds downloader integration
+
+The standalone `ngd_dialog.py` process reuses the Newgrounds audio downloader from the former Activitybar-SMP implementation. Its worker and extractor are isolated in `ngd_worker.py` and `ngd_extract.py`; Windows creation-time handling reuses CatchEtude's existing `wctime.py`, and its window icon is the original `assets/newgrounds.ico`.
+
+The tray menu launches the downloader as a separate `pythonw` process, alongside Command Builder. Its destination is the root `Downloads` directory (`config.DOWNLOADS`), not a child folder, because CatchEtude's existing Downloads observer is intentionally non-recursive. The MP3 is written to a temporary `.part` file and renamed to its final `.mp3` name after completion, allowing the existing watcher to enqueue it when stable. Existing files are never overwritten; a numeric suffix is chosen when a name already exists. The dialog uses CatchEtude's saved appearance preferences.
