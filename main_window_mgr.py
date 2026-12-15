@@ -167,6 +167,13 @@ class MainWindow(QWidget):
         self._settings_watcher = QtCore.QFileSystemWatcher(watched_paths, self)
         self._settings_watcher.fileChanged.connect(self._on_settings_file_changed)
 
+        # SettingsDialog writes settings.toml from a separate process. Debounce
+        # file events so this process reads the completed file, not a partial write.
+        self._settings_reload_timer = QtCore.QTimer(self)
+        self._settings_reload_timer.setSingleShot(True)
+        self._settings_reload_timer.setInterval(200)
+        self._settings_reload_timer.timeout.connect(self._reload_settings_file)
+
     def _on_settings_file_changed(self, path):
         if Path(path) == config.LANG_PATH:
             if (
@@ -188,18 +195,27 @@ class MainWindow(QWidget):
             QtCore.QTimer.singleShot(150, self._reload_pending_schedule_config)
             return
 
-        logging.info(f"Settings file changed: {path}. Reloading...")
-        config.apply_settings()
-        if hasattr(self, "selection_panel") and self.selection_panel is not None:
-            self.selection_panel.apply_icon_shadow_setting()
+        logging.info(f"Settings file changed: {path}. Scheduling a settings reload...")
+        self._settings_reload_timer.start()
 
-        # QFileSystemWatcher might lose the file after it's overwritten by some editors.
-        if str(config.SETTINGS_PATH) not in self._settings_watcher.files():
-            self._settings_watcher.addPath(str(config.SETTINGS_PATH))
+    def _reload_settings_file(self) -> None:
+        """Apply settings after the external TOML writer has finished."""
+        try:
+            config.apply_settings()
+            if hasattr(self, "selection_panel") and self.selection_panel is not None:
+                self.selection_panel.apply_icon_shadow_setting()
+                self.selection_panel.refresh_classification_ui(force=True)
 
-        self.retranslate_ui()
-        # Some changes might require more specific updates.
-        self.selection_panel.refresh_classification_ui(force=True)
+            self.retranslate_ui()
+        except Exception:
+            logging.exception("Failed to apply reloaded CatchEtude settings")
+        finally:
+            # QFileSystemWatcher can drop a file watch when the file is replaced.
+            if (
+                config.SETTINGS_PATH.exists()
+                and str(config.SETTINGS_PATH) not in self._settings_watcher.files()
+            ):
+                self._settings_watcher.addPath(str(config.SETTINGS_PATH))
 
     def _reload_language_settings(self):
         try:
