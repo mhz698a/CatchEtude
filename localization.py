@@ -275,6 +275,14 @@ STRINGS = {
         "btn_close": "Cerrar",
         "run_cmd_builder": "Descargar Video/Galeria",
         "tray_newgrounds_download": "Descargar de Newgrounds",
+        "tray_shazam_recognition": "Identificar canción con Shazam",
+        "shazam_dialog_title": "Reconocimiento con Shazam",
+        "shazam_listening": "Escuchando la canción del escritorio...",
+        "shazam_status_recording": "Escuchando audio del escritorio... ({seconds}s)",
+        "shazam_status_analyzing": "Analizando con Shazam...",
+        "shazam_cancel": "Cancelar",
+        "shazam_cancelling": "Cancelando...",
+        "shazam_launch_error": "No se pudo iniciar el diálogo de Shazam. Detalle: {error}",
     },
     "en": {
         "btn_delete": "Delete",
@@ -539,6 +547,14 @@ STRINGS = {
         "btn_close": "Close",
         "run_cmd_builder": "Download Video/Gallery",
         "tray_newgrounds_download": "Download from Newgrounds",
+        "tray_shazam_recognition": "Identify song with Shazam",
+        "shazam_dialog_title": "Shazam Recognition",
+        "shazam_listening": "Listening to desktop audio...",
+        "shazam_status_recording": "Listening to desktop audio... ({seconds}s)",
+        "shazam_status_analyzing": "Analyzing with Shazam...",
+        "shazam_cancel": "Cancel",
+        "shazam_cancelling": "Cancelling...",
+        "shazam_launch_error": "Could not start the Shazam dialog. Details: {error}",
     }
 }
 
