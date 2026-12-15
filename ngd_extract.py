@@ -71,23 +71,24 @@ def extract_ng(song_id: str) -> dict:
         artist = author_link.get_text(strip=True) or None
 
     mp3_match = re.search(
-        r'https?://audio\\.ngfiles\\.com/[^\\s"\\'<>]+?\\.mp3',
+        r"""https?://audio\.ngfiles\.com/[^\s"'<>]+?\.mp3""",
         response.text,
     )
     if mp3_match:
         mp3_url = mp3_match.group(0)
     else:
         escaped_match = re.search(
-            r'audio\\.ngfiles\\.com\\\\?/[^"]+?\\.mp3',
+            r"""audio\.ngfiles\.com\\?/[^^\s"'<>]+?\.mp3""",
             response.text,
         )
         if not escaped_match:
             raise NGError("No se encontró enlace mp3 en HTML")
 
-        raw_url = escaped_match.group(0).replace("\\\\/", "/")
+        raw_url = escaped_match.group(0).replace("\\/", "/")
         mp3_url = "https://" + raw_url if raw_url.startswith("audio.") else raw_url
 
     last_modified_ts = None
+    content_length = None
     try:
         head = requests.head(
             mp3_url,
@@ -95,10 +96,10 @@ def extract_ng(song_id: str) -> dict:
             allow_redirects=True,
             timeout=15,
         )
-    except requests.RequestException:
-        head = None
+        content_length_header = head.headers.get("Content-Length")
+        if content_length_header and content_length_header.isdigit():
+            content_length = int(content_length_header)
 
-    if head is not None:
         file_timestamp = parse_http_date(
             head.headers.get("Last-Modified") or head.headers.get("Date")
         )
@@ -110,15 +111,14 @@ def extract_ng(song_id: str) -> dict:
             if uploaded_timestamp is not None
             else file_timestamp
         )
+    except requests.RequestException:
+        # The MP3 GET still works on hosts that reject HEAD requests.
+        pass
 
     return {
         "title": title,
         "artist": artist,
         "mp3_url": mp3_url,
-        "content_length": (
-            int(head.headers["Content-Length"])
-            if head is not None and head.headers.get("Content-Length", "").isdigit()
-            else None
-        ),
+        "content_length": content_length,
         "last_modified_ts": last_modified_ts,
     }
