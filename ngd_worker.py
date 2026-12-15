@@ -17,7 +17,7 @@ from ngd_extract import HEADERS, NGError, extract_ng
 from wctime import setctime_blocking
 
 
-_ID_RE = re.compile(r"\\(ID:\\s*\\d+\\)$")
+_ID_RE = re.compile(r"\(ID:\s*\d+\)$")
 
 
 def _sanitize_filename(name: str) -> str:
