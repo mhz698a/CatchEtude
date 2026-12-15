@@ -30,10 +30,10 @@ import config
 from appearance_settings import configure_application_appearance
 from localization import LocalizationManager
 
-NOFOUND_URL = "https://github.com/mhz698a/NoFound"
 RECOGNITION_SECONDS = 10
 CHUNK = 1024
 AUDIO_FORMAT = pyaudio.paInt16
+NOT_FOUND_HTML_PATH = APP_DIR / "assets" / "html" / "not-found.html"
 
 myappid = 'etudetools.shazam.recognition.1.0'
 ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)
@@ -251,7 +251,7 @@ class ListenDialog(QDialog):
         if isinstance(result, RecognitionResult) and result.found and result.google_url:
             QDesktopServices.openUrl(QUrl(result.google_url))
         else:
-            QDesktopServices.openUrl(QUrl(NOFOUND_URL))
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(NOT_FOUND_HTML_PATH)))
 
         self._close_dialog(accepted=True)
 
@@ -260,7 +260,7 @@ class ListenDialog(QDialog):
         if self._cancelled_by_user:
             self._close_dialog(accepted=False)
             return
-        QDesktopServices.openUrl(QUrl(NOFOUND_URL))
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(NOT_FOUND_HTML_PATH)))
         self._close_dialog(accepted=True)
 
     def _cleanup_worker(self) -> None:
