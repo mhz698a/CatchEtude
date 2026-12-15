@@ -74,6 +74,16 @@ class SettingsDialog(QDialog):
                 self.inputs[key] = shadow_checkbox
                 continue
 
+            if key == "AUTO_RESTART_ON_ERROR":
+                auto_restart_checkbox = QCheckBox(
+                    self.loc.get("settings_auto_restart_on_error")
+                )
+                auto_restart_checkbox.setChecked(bool(value))
+                form_layout.addRow(auto_restart_checkbox)
+                self.auto_restart_on_error_checkbox = auto_restart_checkbox
+                self.inputs[key] = auto_restart_checkbox
+                continue
+
             line_edit = QLineEdit(str(value))
             label_text = key
             if key == "AUTOFLAT_FOLDERS":
@@ -275,6 +285,9 @@ class SettingsDialog(QDialog):
         self._language_label.setText(self.loc.get("settings_language"))
         self.confirm_undo_group.setTitle(self.loc.get("settings_undo_group"))
         self.confirm_undo_checkbox.setText(self.loc.get("settings_confirm_undo"))
+        self.auto_restart_on_error_checkbox.setText(
+            self.loc.get("settings_auto_restart_on_error")
+        )
         self.schedule_group.setTitle(self.loc.get("settings_schedule_group"))
         self.schedule_pendings_checkbox.setText(
             self.loc.get("settings_schedule_enabled")
