@@ -106,7 +106,7 @@ class NGDownloadDialog(QtWidgets.QDialog):
             return value
 
         match = re.search(
-            r"(?:newgrounds\\.com)?/audio/listen/(\\d+)",
+            r"(?:newgrounds\.com)?/audio/listen/(\d+)",
             value,
             flags=re.IGNORECASE,
         )
