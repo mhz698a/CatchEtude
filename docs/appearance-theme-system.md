@@ -53,6 +53,8 @@ The custom accent becomes the exact background color of the root application win
 
 Settings exposes the five modes, the native color picker and a color preview. Both the main process and the standalone Settings process restore the saved preference. The main window reuses its existing `QFileSystemWatcher` to apply changes saved from the separate Settings process immediately.
 
+The general Settings form also exposes `AUTO_RESTART_ON_ERROR`, disabled by default. When enabled, the external Watchdog may relaunch CatchEtude after an unexpected main-process termination, with a hard limit of three consecutive recovery attempts. The counter is stored under the per-user AppData directory and reset after two minutes of stable runtime. The preference is read when an error occurs, so it can be changed without restarting the Watchdog. A manual restart from the tray requires explicit confirmation and is not treated as an error.
+
 `configure_application_appearance(application, config_path)` is the shared bootstrap for auxiliary Qt processes. It applies Fusion, restores the same saved mode and attaches the central theme manager and Windows appearance controller.
 
 On Windows 11, `pywinstyles.change_header_color()` applies the exact active accent to the title bar; `change_title_color()` uses the corresponding strict black/white foreground, and `change_border_color()` colors the native window border. The controller reapplies these colors whenever the appearance changes and when a top-level window is shown. Windows 10 retains its OS-managed title bar because `pywinstyles` does not expose arbitrary custom title-bar colors there.
