@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Canción no encontrada</title>
+    <style>
+        /* Reset y configuración base */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --bg-main: #0a0a0f;
+            --card-bg: #12131c;
+            --card-border: rgba(255, 255, 255, 0.08);
+            --item-bg: rgba(255, 255, 255, 0.03);
+            --item-border: rgba(255, 255, 255, 0.06);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --accent-indigo: #818cf8;
+            --accent-cyan: #38bdf8;
+            --accent-purple: #c084fc;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-main);
+            background-image: 
+                radial-gradient(circle at 50% 0%, rgba(99, 102, 241, 0.14) 0%, transparent 55%),
+                radial-gradient(circle at 85% 90%, rgba(56, 189, 248, 0.08) 0%, transparent 45%);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.25rem;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Contenedor principal tipo tarjeta de App Móvil */
+        .app-card {
+            position: relative;
+            width: 100%;
+            max-width: 410px;
+            background-color: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 2rem;
+            padding: 2rem 1.5rem 2.25rem;
+            box-shadow: 0 24px 60px -15px rgba(0, 0, 0, 0.85);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        /* Resplandor ambiental superior */
+        .top-glow {
+            position: absolute;
+            top: -5rem;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 15rem;
+            height: 15rem;
+            background: rgba(99, 102, 241, 0.18);
+            border-radius: 50%;
+            filter: blur(48px);
+            pointer-events: none;
+        }
+
+        /* Insignia superior de estado */
+        .status-badge {
+            position: relative;
+            z-index: 1;
+            font-size: 0.7rem;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            padding: 0.35rem 0.9rem;
+            border-radius: 9999px;
+            margin-bottom: 1.25rem;
+        }
+
+        /* Contenedor de la ilustración animada */
+        .illustration-wrapper {
+            position: relative;
+            z-index: 1;
+            width: 8.5rem;
+            height: 8.5rem;
+            margin: 0.25rem 0 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: float 4.5s ease-in-out infinite;
+        }
+
+        .pulse-ring {
+            position: absolute;
+            inset: 0.25rem;
+            border-radius: 50%;
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            animation: pulseRing 3.4s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+        }
+
+        .illustration-circle {
+            position: relative;
+            width: 6.75rem;
+            height: 6.75rem;
+            border-radius: 50%;
+            background: linear-gradient(180deg, #1a1c2b 0%, #0e0f17 100%);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .wave-bar {
+            transform-origin: center;
+            animation: waveIdle 2.6s ease-in-out infinite;
+        }
+
+        .delay-1 { animation-delay: 0.2s; }
+        .delay-2 { animation-delay: 0.4s; }
+        .delay-3 { animation-delay: 0.6s; }
+
+        /* Tipografía principal */
+        .title {
+            position: relative;
+            z-index: 1;
+            font-size: 1.45rem;
+            font-weight: 700;
+            line-height: 1.25;
+            letter-spacing: -0.02em;
+            color: var(--text-primary);
+            margin-bottom: 0.65rem;
+        }
+
+        .subtitle {
+            position: relative;
+            z-index: 1;
+            font-size: 0.875rem;
+            line-height: 1.55;
+            color: var(--text-secondary);
+            max-width: 310px;
+            margin-bottom: 1.75rem;
+        }
+
+        /* Lista de consejos informativos */
+        .tips-list {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+            text-align: left;
+        }
+
+        .tip-card {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            padding: 0.85rem 1rem;
+            background-color: var(--item-bg);
+            border: 1px solid var(--item-border);
+            border-radius: 1rem;
+        }
+
+        .tip-icon {
+            width: 2.25rem;
+            height: 2.25rem;
+            border-radius: 0.75rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .tip-icon.indigo {
+            background: rgba(129, 140, 248, 0.14);
+            border: 1px solid rgba(129, 140, 248, 0.25);
+            color: var(--accent-indigo);
+        }
+
+        .tip-icon.cyan {
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            color: var(--accent-cyan);
+        }
+
+        .tip-icon.purple {
+            background: rgba(192, 132, 252, 0.14);
+            border: 1px solid rgba(192, 132, 252, 0.25);
+            color: var(--accent-purple);
+        }
+
+        .tip-content h2 {
+            font-size: 0.825rem;
+            font-weight: 600;
+            color: #e2e8f0;
+            margin-bottom: 0.15rem;
+        }
+
+        .tip-content p {
+            font-size: 0.75rem;
+            line-height: 1.4;
+            color: var(--text-secondary);
+        }
+
+        /* Animaciones suaves */
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-6px); }
+        }
+
+        @keyframes pulseRing {
+            0% { transform: scale(0.88); opacity: 0.55; }
+            100% { transform: scale(1.42); opacity: 0; }
+        }
+
+        @keyframes waveIdle {
+            0%, 100% { transform: scaleY(1); }
+            50% { transform: scaleY(0.72); }
+        }
+    </style>
+</head>
+<body>
+
+    <main class="app-card">
+        <div class="top-glow"></div>
+
+        <!-- Etiqueta informativa -->
+        <span class="status-badge">Sin coincidencias</span>
+
+        <!-- Ilustración SVG de onda interrumpida -->
+        <div class="illustration-wrapper">
+            <div class="pulse-ring"></div>
+            <div class="illustration-circle">
+                <svg width="64" height="64" viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="waveGradient" x1="12" y1="40" x2="68" y2="40" gradientUnits="userSpaceOnUse">
+                            <stop stop-color="#818cf8" />
+                            <stop offset="0.5" stop-color="#38bdf8" />
+                            <stop offset="1" stop-color="#818cf8" />
+                        </linearGradient>
+                    </defs>
+
+                    <!-- Barras izquierdas -->
+                    <rect class="wave-bar" x="14" y="33" width="4" height="14" rx="2" fill="url(#waveGradient)" />
+                    <rect class="wave-bar delay-1" x="22" y="24" width="4" height="32" rx="2" fill="url(#waveGradient)" />
+                    <rect x="30" y="31" width="4" height="18" rx="2" fill="url(#waveGradient)" opacity="0.4" />
+
+                    <!-- Ruptura central con signo de interrogación -->
+                    <circle cx="40" cy="40" r="11.5" fill="#161826" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="3 3" />
+                    <text x="40" y="45" text-anchor="middle" fill="#f1f5f9" font-family="sans-serif" font-weight="700" font-size="14">?</text>
+
+                    <!-- Barras derechas -->
+                    <rect x="46" y="32" width="4" height="16" rx="2" fill="url(#waveGradient)" opacity="0.4" />
+                    <rect class="wave-bar delay-2" x="54" y="26" width="4" height="28" rx="2" fill="url(#waveGradient)" />
+                    <rect class="wave-bar delay-3" x="62" y="35" width="4" height="10" rx="2" fill="url(#waveGradient)" />
+                </svg>
+            </div>
+        </div>
+
+        <!-- Textos informativos -->
+        <h1 class="title">No pudimos identificar la canción</h1>
+        <p class="subtitle">
+            No encontramos coincidencias para el fragmento escuchado. Revisa estas recomendaciones para obtener una mejor captura de audio:
+        </p>
+
+        <!-- Tarjetas de consejos sin botones -->
+        <section class="tips-list" aria-label="Recomendaciones">
+            
+            <article class="tip-card">
+                <div class="tip-icon indigo">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                </div>
+                <div class="tip-content">
+                    <h2>Acerca el dispositivo</h2>
+                    <p>Coloca el micrófono más cerca de la fuente de sonido o altavoz.</p>
+                </div>
+            </article>
+
+            <article class="tip-card">
+                <div class="tip-icon cyan">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <line x1="23" y1="9" x2="17" y2="15"></line>
+                        <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                </div>
+                <div class="tip-content">
+                    <h2>Reduce el ruido ambiente</h2>
+                    <p>Evita conversaciones cercanas, viento o interferencias externas.</p>
+                </div>
+            </article>
+
+            <article class="tip-card">
+                <div class="tip-icon purple">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M9 18V5l12-2v13"></path>
+                        <circle cx="6" cy="18" r="3"></circle>
+                        <circle cx="18" cy="16" r="3"></circle>
+                    </svg>
+                </div>
+                <div class="tip-content">
+                    <h2>Verifica que la música suene con claridad</h2>
+                    <p>Asegúrate de que la melodía o la voz principal sean audibles.</p>
+                </div>
+            </article>
+
+        </section>
+    </main>
+
+</body>
+</html>

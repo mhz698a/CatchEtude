@@ -1,7 +1,6 @@
 from PyQt6 import QtCore, QtWidgets
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QLabel, QPushButton, QHBoxLayout, QSizePolicy
-from ui_utils_mgr import load_stylesheet
 
 
 class TemporaryHideBanner(QtWidgets.QWidget):
@@ -24,21 +23,23 @@ class TemporaryHideBanner(QtWidgets.QWidget):
     def _build_ui(self):
         self.setObjectName("TemporaryHideBanner")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setProperty("themeRole", "warning")
         self.setMinimumWidth(560)
         self.setFixedHeight(66)
-        self.setStyleSheet(load_stylesheet("temporary_hide_banner.css"))
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(16, 10, 16, 10)
         layout.setSpacing(12)
 
         self.lbl_msg = QLabel("")
+        self.lbl_msg.setProperty("themeRole", "warning")
         self.lbl_msg.setSizePolicy(
             QSizePolicy.Policy.Expanding,
             QSizePolicy.Policy.Preferred,
         )
 
         self.btn_show = QPushButton("Show Again")
+        self.btn_show.setProperty("themeRole", "warning")
         self.btn_show.clicked.connect(self._on_show_again)
 
         layout.addWidget(self.lbl_msg, 1)

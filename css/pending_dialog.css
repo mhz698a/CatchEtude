@@ -1,20 +1,25 @@
 #PendingDialog {
-    border: 5px solid #28a745;
     background-color: palette(window);
+    border: 5px solid palette(window-text);
 }
-QLabel {
+
+#PendingDialog QLabel {
     font-weight: bold;
     font-size: 14px;
-    color: palette(windowtext);
+    color: palette(window-text);
 }
-QPushButton {
+
+#PendingDialog QPushButton {
+    background-color: palette(window-text);
+    color: palette(window);
     padding: 8px 16px;
-    background-color: #28a745;
-    color: white;
-    border: none;
+    border: 1px solid palette(window-text);
     border-radius: 4px;
     font-weight: bold;
 }
-QPushButton:hover {
-    background-color: #218838;
+
+#PendingDialog QPushButton:hover {
+    background-color: palette(window);
+    color: palette(window-text);
+    border: 1px solid palette(window-text);
 }

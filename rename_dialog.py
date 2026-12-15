@@ -37,9 +37,9 @@ class CoverLabel(QtWidgets.QLabel):
         self.setFixedSize(180, 180)
         self.setStyleSheet("""
             QLabel {
-                border: 1px solid #444444;
-                background-color: #232323;
-                color: #dddddd;
+                border: 1px solid palette(mid);
+                background-color: palette(base);
+                color: palette(text);
             }
         """)
         self.setText("Agregar Carátula")
@@ -121,7 +121,10 @@ class RenameDialog(QtWidgets.QWidget):
         
         if pywinstyles:
             try:
-                pywinstyles.change_header_color(self, color="#232629")
+                header_color = self.palette().color(
+                    QtGui.QPalette.ColorRole.Window
+                ).name()
+                pywinstyles.change_header_color(self, color=header_color)
             except Exception:
                 pass
         
@@ -832,6 +835,9 @@ def main():
         return
 
     app = QtWidgets.QApplication(sys.argv)
+    from appearance_settings import configure_application_appearance
+    from config import CONFIG_PATH
+    configure_application_appearance(app, CONFIG_PATH)
     try:
         app.setWindowIcon(QtGui.QIcon(ICON_WIN))
     except Exception:

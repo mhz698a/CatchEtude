@@ -1,22 +1,19 @@
 QDialog {
-    border: 6px solid #d9534f;
-    background-color: #1e1e2e;
+    background-color: palette(window);
+    border: 6px solid palette(bright-text);
     border-radius: 8px;
 }
 QLabel {
-    color: #ffffff;
+    color: palette(window-text);
     font-size: 16px;
     font-weight: bold;
 }
 QPushButton {
-    background-color: #d9534f;
-    color: white;
+    background-color: palette(button);
+    color: palette(button-text);
     font-weight: bold;
     font-size: 14px;
     padding: 8px 24px;
-    border: none;
+    border: 1px solid palette(mid);
     border-radius: 4px;
-}
-QPushButton:hover {
-    background-color: #c9302c;
 }

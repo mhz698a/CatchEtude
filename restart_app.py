@@ -16,7 +16,7 @@ import config
 from pathlib import Path
 from PyQt6 import QtCore, QtWidgets, QtGui
 from service_mgr import stop_parallel_services, wait_for_services_stopped
-from ui_utils_mgr import load_stylesheet
+from appearance_settings import configure_application_appearance
 
 class RestartWindow(QtWidgets.QWidget):
     def __init__(self, pid, script_path):
@@ -39,7 +39,7 @@ class RestartWindow(QtWidgets.QWidget):
         # Container Widget for styling
         self.container = QtWidgets.QWidget(self)
         self.container.setObjectName("container")
-        self.container.setStyleSheet(load_stylesheet("restart_app.css"))
+        self.container.setProperty("themeRole", "info")
 
         main_layout = QtWidgets.QHBoxLayout(self)
         main_layout.setContentsMargins(0, 0, 0, 0)
@@ -116,7 +116,14 @@ class RestartWindow(QtWidgets.QWidget):
 
     def _on_error(self, err_msg):
         self.status_label.setText("Error al reiniciar CatchEtude")
-        self.status_label.setStyleSheet(load_stylesheet("restart_app_status.css"))
+        self.status_label.setProperty("themeRole", "danger")
+        self.status_label.setStyleSheet(
+            "color: palette(bright-text); font-weight: bold;"
+        )
+        self.error_area.setProperty("themeRole", "danger")
+        self.error_area.setStyleSheet(
+            "color: palette(bright-text); border-color: palette(bright-text);"
+        )
         self.progress_bar.setVisible(False)
         self.error_area.setPlainText(err_msg)
         self.error_area.setVisible(True)
@@ -212,6 +219,7 @@ def main():
         logging.debug(f"Unexpected error setting AppUserModelID: {e}")
 
     app = QtWidgets.QApplication(sys.argv)
+    configure_application_appearance(app, config.CONFIG_PATH)
     app.setWindowIcon(QtGui.QIcon(config.ICON_PATH))
     
     win = RestartWindow(pid_to_wait, path_to_restart)

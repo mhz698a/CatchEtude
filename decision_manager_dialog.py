@@ -15,6 +15,7 @@ from decision_editor_model import (
     DecisionEditorModel,
     validate_decision_configuration,
 )
+from theme_manager import contrasting_text_color
 
 
 class DecisionManagerDialog(QtWidgets.QDialog):
@@ -161,6 +162,24 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         color_row.setSpacing(6)
         color_row.addWidget(self.background_color_button, 1)
         color_row.addWidget(self.background_color_clear_button)
+
+        self._background_color_light: str | None = None
+        self.background_color_light_button = QtWidgets.QPushButton()
+        self.background_color_light_button.clicked.connect(
+            self._choose_light_background_color
+        )
+        self.background_color_light_clear_button = QtWidgets.QPushButton(
+            self.loc.get("decision_manager_clear_color")
+        )
+        self.background_color_light_clear_button.clicked.connect(
+            self._clear_light_background_color
+        )
+        light_color_controls = QtWidgets.QWidget()
+        light_color_row = QtWidgets.QHBoxLayout(light_color_controls)
+        light_color_row.setContentsMargins(0, 0, 0, 0)
+        light_color_row.setSpacing(6)
+        light_color_row.addWidget(self.background_color_light_button, 1)
+        light_color_row.addWidget(self.background_color_light_clear_button)
         self.handler_value = QtWidgets.QLabel("—")
         self.handler_note = QtWidgets.QLabel()
         self.handler_note.setWordWrap(True)
@@ -169,12 +188,17 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         form.addRow(
             self.loc.get("decision_manager_background_color"), color_controls
         )
+        form.addRow(
+            self.loc.get("decision_manager_background_color_light"),
+            light_color_controls,
+        )
         form.addRow(self.loc.get("decision_manager_handler"), self.handler_value)
         form.addRow("", self.handler_note)
         self.editor_tabs.addTab(tab, self.loc.get("decision_manager_tab_general"))
         self.name_edit.textChanged.connect(self._on_form_changed)
         self.icon_combo.currentIndexChanged.connect(self._on_form_changed)
         self._refresh_background_color_controls()
+        self._refresh_light_background_color_controls()
 
     def _populate_icon_combo(self) -> None:
         self.icon_combo.clear()
@@ -190,7 +214,7 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         color_text = self._background_color or ""
         if color_text:
             color = QtGui.QColor(color_text)
-            foreground = "#000000" if color.lightness() >= 128 else "#FFFFFF"
+            foreground = contrasting_text_color(color)
             self.background_color_button.setText(color_text.upper())
             self.background_color_button.setStyleSheet(
                 "QPushButton {"
@@ -226,6 +250,50 @@ class DecisionManagerDialog(QtWidgets.QDialog):
             return
         self._background_color = None
         self._refresh_background_color_controls()
+        self._on_form_changed()
+
+    def _refresh_light_background_color_controls(self) -> None:
+        color_text = self._background_color_light or ""
+        if color_text:
+            color = QtGui.QColor(color_text)
+            foreground = contrasting_text_color(color)
+            self.background_color_light_button.setText(color_text.upper())
+            self.background_color_light_button.setStyleSheet(
+                "QPushButton {"
+                f"background-color: {color.name()}; color: {foreground};"
+                "border: 1px solid palette(mid); padding: 5px 12px;}"
+            )
+        else:
+            self.background_color_light_button.setText(
+                self.loc.get("decision_manager_choose_color")
+            )
+            self.background_color_light_button.setStyleSheet("")
+        self.background_color_light_clear_button.setEnabled(bool(color_text))
+
+    def _choose_light_background_color(self) -> None:
+        initial = (
+            QtGui.QColor(self._background_color_light)
+            if self._background_color_light
+            else self.palette().color(QtGui.QPalette.ColorRole.Base)
+        )
+        selected = QtWidgets.QColorDialog.getColor(
+            initial,
+            self,
+            self.loc.get("decision_manager_background_color_light"),
+        )
+        if not selected.isValid():
+            return
+        self._background_color_light = selected.name(
+            QtGui.QColor.NameFormat.HexRgb
+        ).upper()
+        self._refresh_light_background_color_controls()
+        self._on_form_changed()
+
+    def _clear_light_background_color(self) -> None:
+        if self._background_color_light is None:
+            return
+        self._background_color_light = None
+        self._refresh_light_background_color_controls()
         self._on_form_changed()
 
     def _add_variable_menu(
@@ -555,7 +623,9 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         if decision is None:
             self.name_edit.clear()
             self._background_color = None
+            self._background_color_light = None
             self._refresh_background_color_controls()
+            self._refresh_light_background_color_controls()
             self.show_character_icons_cb.setChecked(True)
             self.use_primary_character_icons_cb.setChecked(False)
             self.handler_value.setText("—")
@@ -565,7 +635,11 @@ class DecisionManagerDialog(QtWidgets.QDialog):
 
         self.name_edit.setText(self._decision_name(decision))
         self._background_color = str(decision.get("background_color") or "").strip() or None
+        self._background_color_light = (
+            str(decision.get("background_color_light") or "").strip() or None
+        )
         self._refresh_background_color_controls()
+        self._refresh_light_background_color_controls()
         icon_name = str(decision.get("icon") or "")
         icon_index = self.icon_combo.findData(icon_name)
         if icon_index < 0 and icon_name:
@@ -628,6 +702,10 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         self.background_color_button.setEnabled(decision is not None)
         self.background_color_clear_button.setEnabled(
             decision is not None and bool(self._background_color)
+        )
+        self.background_color_light_button.setEnabled(decision is not None)
+        self.background_color_light_clear_button.setEnabled(
+            decision is not None and bool(self._background_color_light)
         )
         self.year_mode_combo.setEnabled(is_folder)
         self.base_path_edit.setEnabled(is_folder or is_linear)
@@ -716,6 +794,9 @@ class DecisionManagerDialog(QtWidgets.QDialog):
         background_color = self._background_color or None
         if background_color != decision.get("background_color"):
             fields["background_color"] = background_color
+        background_color_light = self._background_color_light or None
+        if background_color_light != (decision.get("background_color_light") or None):
+            fields["background_color_light"] = background_color_light
         if handler == "pinned_destinations":
             return fields
 

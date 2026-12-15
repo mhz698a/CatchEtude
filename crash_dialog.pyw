@@ -13,6 +13,7 @@ from PyQt6 import QtWidgets, QtCore, QtGui
 import config
 from localization import LocalizationManager
 from ui_utils_mgr import load_stylesheet
+from appearance_settings import configure_application_appearance
 
 class CrashDialog(QtWidgets.QDialog):
     def __init__(self, traceback_text):
@@ -36,6 +37,7 @@ class CrashDialog(QtWidgets.QDialog):
         header_layout.addWidget(icon_label)
         
         msg_label = QtWidgets.QLabel(self.loc.get("crash_msg"))
+        msg_label.setProperty("themeRole", "danger")
         msg_label.setStyleSheet(load_stylesheet("crash_dialog_msg.css"))
         msg_label.setWordWrap(True)
         header_layout.addWidget(msg_label, 1)
@@ -94,6 +96,7 @@ def main():
         logging.debug(f"Unexpected error setting AppUserModelID: {e}")
 
     app = QtWidgets.QApplication(sys.argv)
+    configure_application_appearance(app, config.CONFIG_PATH)
     
     traceback_text = "No traceback available."
     if config.CRASH_REPORT_PATH.exists():

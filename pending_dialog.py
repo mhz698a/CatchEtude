@@ -3,7 +3,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QPushButton, QVBoxLayout, QLabel
 )
-from ui_utils_mgr import load_stylesheet
+from pathlib import Path
 
 class PendingDialog(QtWidgets.QDialog):
     """
@@ -23,7 +23,7 @@ class PendingDialog(QtWidgets.QDialog):
 
     def _build_ui(self):
         self.setObjectName("PendingDialog")
-        self.setStyleSheet(load_stylesheet("pending_dialog.css"))
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 20, 20, 20)
@@ -38,6 +38,7 @@ class PendingDialog(QtWidgets.QDialog):
         layout.addWidget(self.btn_show, alignment=Qt.AlignmentFlag.AlignCenter)
 
         self.setFixedSize(270, 160)
+        self._apply_stylesheet()
 
     def set_pending_count(self, count: int):
         self._pending_count = max(0, int(count))
@@ -54,6 +55,11 @@ class PendingDialog(QtWidgets.QDialog):
     def retranslate_ui(self):
         self._refresh_message()
         self.btn_show.setText(self.loc.get("btn_show_again"))
+    
+    def _apply_stylesheet(self):
+        css_path = Path(__file__).resolve().parent / "css" / "pending_dialog.css"
+        if css_path.exists():
+            self.setStyleSheet(css_path.read_text(encoding="utf-8"))
 
     def showEvent(self, event):
         super().showEvent(event)

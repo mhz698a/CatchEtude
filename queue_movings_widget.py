@@ -40,6 +40,7 @@ class QueueMovingsWidget(QListWidget):
     """
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("QueueMovingsList")
         self.setVerticalScrollMode(QtWidgets.QAbstractItemView.ScrollMode.ScrollPerPixel)
         self._items_map = {}  # Maps src Path to (QListWidgetItem, MovingItemWidget)
 

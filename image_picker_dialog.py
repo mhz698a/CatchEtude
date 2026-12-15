@@ -255,7 +255,8 @@ class ImageGalleryDialog(QtWidgets.QDialog):
         self.preview.setMinimumSize(280, 280)
         self.preview.setWordWrap(True)
         self.preview.setStyleSheet(
-            "background:#171717;color:#eeeeee;border:1px solid #555;padding:8px;"
+            "background-color: palette(base); color: palette(text); "
+            "border: 1px solid palette(mid); padding: 8px;"
         )
         self.preview_name = QtWidgets.QLabel("")
         self.preview_name.setWordWrap(True)

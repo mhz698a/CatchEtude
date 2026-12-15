@@ -1,7 +1,49 @@
 from math import ceil
 
-from PyQt6 import QtCore
+from PyQt6 import QtCore, QtGui, QtWidgets
 from PyQt6.QtWidgets import QTableWidget, QTableWidgetItem, QAbstractItemView
+
+class YearDisabledItemDelegate(QtWidgets.QStyledItemDelegate):
+    """Keep disabled year cells legible while giving them a subdued surface."""
+
+    def paint(self, painter, option, index):
+        if option.state & QtWidgets.QStyle.StateFlag.State_Enabled:
+            super().paint(painter, option, index)
+            return
+
+        # Read the enabled input surface so the disabled treatment stays
+        # consistent when Dark, White, System or a custom accent is applied.
+        base = option.palette.color(
+            QtGui.QPalette.ColorGroup.Active,
+            QtGui.QPalette.ColorRole.Base,
+        )
+        if base.lightness() >= 128:
+            disabled_background = base.darker(112)
+            foreground = QtGui.QColor("#000000")
+        else:
+            disabled_background = base.lighter(125)
+            foreground = QtGui.QColor("#FFFFFF")
+
+        painter.save()
+        painter.setRenderHint(
+            QtGui.QPainter.RenderHint.Antialiasing,
+            True,
+        )
+        painter.setPen(QtCore.Qt.PenStyle.NoPen)
+        painter.setBrush(disabled_background)
+        
+        cell_rect = option.rect.adjusted(1, 1, -1, -1)
+        painter.drawRoundedRect(cell_rect, 4, 4)
+
+        painter.setPen(foreground)
+        painter.setFont(option.font)
+        painter.drawText(
+            option.rect,
+            QtCore.Qt.AlignmentFlag.AlignCenter,
+            str(index.data(QtCore.Qt.ItemDataRole.DisplayRole) or ""),
+        )
+        painter.restore()
+
 
 class YearsTableWidget(QTableWidget):
     yearChanged = QtCore.pyqtSignal(int)
@@ -22,6 +64,7 @@ class YearsTableWidget(QTableWidget):
         self.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setFocusPolicy(QtCore.Qt.FocusPolicy.NoFocus)
+        self.setItemDelegate(YearDisabledItemDelegate(self))
 
         self._selection_just_changed = False
         self.itemSelectionChanged.connect(self._on_selection_changed)

@@ -6,6 +6,105 @@ Módulo para gestionar una lista de botones para el movimiento rápido de archiv
 from PyQt6 import QtWidgets, QtCore, QtGui
 from PyQt6.QtWidgets import QScroller, QScrollerProperties
 from ui_utils_mgr import load_stylesheet
+from theme_manager import contrasting_text_color
+
+
+# Ajustes de presentación HSV para los botones de clasificación.
+# Los deltas usan la escala QColor HSV de Qt (0–255) y no alteran el color guardado.
+CLASSIFICATION_DARK_SATURATION_DELTA = 18
+CLASSIFICATION_DARK_BRIGHTNESS_DELTA = 16
+CLASSIFICATION_LIGHT_SATURATION_DELTA = -12
+CLASSIFICATION_LIGHT_BRIGHTNESS_DELTA = -18
+
+
+def _classification_button_color(color: str | QtGui.QColor) -> QtGui.QColor:
+    """Return a slightly tuned display color without changing the stored classification color."""
+    base = QtGui.QColor(color)
+    if not base.isValid():
+        return base
+
+    hue, saturation, value, alpha = base.getHsv()
+    if contrasting_text_color(base) == "#FFFFFF":
+        # Dark backgrounds gain a touch of brightness and saturation.
+        saturation = max(
+            0, min(255, saturation + CLASSIFICATION_DARK_SATURATION_DELTA)
+        )
+        value = max(
+            0, min(255, value + CLASSIFICATION_DARK_BRIGHTNESS_DELTA)
+        )
+    else:
+        # Light backgrounds are softened slightly to keep the button restrained.
+        saturation = max(
+            0, min(255, saturation + CLASSIFICATION_LIGHT_SATURATION_DELTA)
+        )
+        value = max(
+            0, min(255, value + CLASSIFICATION_LIGHT_BRIGHTNESS_DELTA)
+        )
+
+    adjusted = QtGui.QColor()
+    adjusted.setHsv(hue, saturation, value, alpha)
+    return adjusted
+
+
+def _classification_button_stylesheet(color: str | None) -> str:
+    """Build a classification-colored style with a subtle luminance-aware finish."""
+    if not color:
+        return load_stylesheet("subfolder_list.css")
+
+    original = QtGui.QColor(color)
+    if not original.isValid():
+        return load_stylesheet("subfolder_list.css")
+
+    base = _classification_button_color(original)
+    base_text = contrasting_text_color(base)
+    is_dark_background = base_text == "#FFFFFF"
+    hover = base.lighter(115) if is_dark_background else base.darker(108)
+    pressed = base.darker(125) if is_dark_background else base.lighter(108)
+    disabled = QtGui.QColor(base)
+    hue, saturation, value, alpha = disabled.getHsv()
+    saturation = max(0, min(255, round(saturation * 0.30)))
+    value = max(0, min(255, round(value * (0.78 if is_dark_background else 1.08))))
+    disabled.setHsv(hue, saturation, value, alpha)
+
+    border = base.darker(125)
+    hover_border = hover.lighter(120) if is_dark_background else hover.darker(120)
+    pressed_border = pressed.darker(145) if is_dark_background else pressed.lighter(120)
+    base_hex = base.name(QtGui.QColor.NameFormat.HexRgb)
+    hover_hex = hover.name(QtGui.QColor.NameFormat.HexRgb)
+    pressed_hex = pressed.name(QtGui.QColor.NameFormat.HexRgb)
+    disabled_hex = disabled.name(QtGui.QColor.NameFormat.HexRgb)
+    border_hex = border.name(QtGui.QColor.NameFormat.HexRgb)
+    hover_border_hex = hover_border.name(QtGui.QColor.NameFormat.HexRgb)
+    pressed_border_hex = pressed_border.name(QtGui.QColor.NameFormat.HexRgb)
+
+    hover_text = contrasting_text_color(hover)
+    pressed_text = contrasting_text_color(pressed)
+    disabled_text = contrasting_text_color(disabled)
+
+    return f"""
+QPushButton {{
+    text-align: left;
+    background-color: {base_hex};
+    color: {base_text};
+    border: 1px solid {border_hex};
+    border-radius: 4px;
+}}
+QPushButton:hover {{
+    background-color: {hover_hex};
+    color: {hover_text};
+    border-color: {hover_border_hex};
+}}
+QPushButton:pressed {{
+    background-color: {pressed_hex};
+    color: {pressed_text};
+    border-color: {pressed_border_hex};
+}}
+QPushButton:disabled {{
+    background-color: {disabled_hex};
+    color: {disabled_text};
+    border: 1px dashed {border_hex};
+}}
+"""
 
 class SubfolderButton(QtWidgets.QPushButton):
     """
@@ -62,6 +161,44 @@ class SubfolderButton(QtWidgets.QPushButton):
         self._stable_height = 30
         self.setFixedHeight(30)
         self.setStyleSheet(load_stylesheet("subfolder_list.css"))
+        self._classification_accent: str | None = None
+
+    def set_classification_accent(self, color: str | None) -> None:
+        """Apply the classification emphasis color to this button and its text."""
+        normalized = str(color or "").strip() or None
+        if normalized:
+            candidate = QtGui.QColor(normalized)
+            if not candidate.isValid():
+                return
+            normalized = candidate.name(QtGui.QColor.NameFormat.HexRgb)
+
+        self._classification_accent = normalized
+        self.setStyleSheet(_classification_button_stylesheet(normalized))
+
+        if normalized is None:
+            self.lbl_name.setStyleSheet(
+                load_stylesheet("subfolder_list_lbl_name.css")
+            )
+            self.lbl_extra1.setStyleSheet(
+                load_stylesheet("subfolder_list_lbl_extra1.css")
+            )
+            self.lbl_extra2.setStyleSheet(
+                load_stylesheet("subfolder_list_lbl_extra2.css")
+            )
+            return
+
+        foreground = contrasting_text_color(_classification_button_color(normalized))
+        self.lbl_name.setStyleSheet(
+            f"color: {foreground}; font-weight: normal; "
+            "background: transparent; border: none;"
+        )
+        self.lbl_extra1.setStyleSheet(
+            f"color: {foreground}; font-style: italic; "
+            "background: transparent; border: none;"
+        )
+        self.lbl_extra2.setStyleSheet(
+            f"color: {foreground}; background: transparent; border: none;"
+        )
 
     def set_icon(self, pixmap: QtGui.QPixmap | None) -> None:
         """Display a square character thumbnail beside the folder's text."""
@@ -179,13 +316,16 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
         
 
     def set_background_color(self, color: str | None) -> bool:
-        """Apply a classification color to the list surface without recoloring its buttons."""
+        """Apply the classification color to the list surface and its subfolder buttons."""
         normalized = str(color or "").strip()
         qcolor = QtGui.QColor(normalized) if normalized else QtGui.QColor()
         if normalized and not qcolor.isValid():
             return False
 
         self._background_color = normalized or None
+        for button in self._buttons.values():
+            button.set_classification_accent(self._background_color)
+
         for widget in self._background_targets:
             if qcolor.isValid():
                 palette = widget.palette()
@@ -217,6 +357,7 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
         self.clear()
         for name in subfolders:
             btn = SubfolderButton(name)
+            btn.set_classification_accent(self._background_color)
             btn.clicked.connect(
                 lambda checked=False, key=name: self.clicked.emit(key)
             )
@@ -245,6 +386,7 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
                 item_key=key,
                 tooltip=tooltip,
             )
+            btn.set_classification_accent(self._background_color)
             btn.clicked.connect(
                 lambda checked=False, item_key=key: self.clicked.emit(item_key)
             )
@@ -280,7 +422,11 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
 
         btn = QtWidgets.QPushButton(text)
         btn.setFixedHeight(34)
-        btn.setStyleSheet(load_stylesheet("subfolder_list_item.css"))
+        btn.setStyleSheet(
+            _classification_button_stylesheet(self._background_color)
+            if self._background_color
+            else load_stylesheet("subfolder_list_item.css")
+        )
         btn.clicked.connect(lambda checked=False: self.emptyCreateClicked.emit())
 
         self.layout.insertWidget(self.layout.count() - 1, btn)

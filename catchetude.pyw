@@ -24,6 +24,9 @@ from service_mgr import (
 )
 import config
 from main_window_mgr import MainWindow
+from theme_manager import ThemeManager, AppearanceMode
+from windows_appearance import WindowsAppearanceController
+from appearance_settings import load_appearance_preferences
 from PyQt6 import QtCore
 from PyQt6.QtCore import qInstallMessageHandler
 
@@ -46,6 +49,24 @@ def main():
 
     # Initialize Application
     app = QApplication(sys.argv)
+    # Fusion keeps widget rendering independent from the Windows platform style.
+    preferences = load_appearance_preferences(config.CONFIG_PATH)
+    app.setStyle("Fusion")
+    initial_base = (
+        preferences.base_mode
+        if preferences.mode == AppearanceMode.CUSTOM_COLOR.value
+        else AppearanceMode.DARK.value
+    )
+    theme_manager = ThemeManager(initial_base)
+    theme_manager.apply_to(app)
+    app.theme_manager = theme_manager
+    app.windows_appearance = WindowsAppearanceController(
+        app,
+        theme_manager,
+        initial_mode=preferences.mode,
+        initial_custom_color=preferences.custom_color,
+    )
+
     app.setWindowIcon(QIcon(config.ICON_PATH))
     app.setQuitOnLastWindowClosed(False)
 

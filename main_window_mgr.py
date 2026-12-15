@@ -34,6 +34,10 @@ from ui_utils_mgr import load_stylesheet
 from fallback_utils import compute_destination
 from app_signals_mgr import AppSignals
 from localization import LocalizationManager
+from appearance_settings import (
+    apply_appearance_preferences,
+    normalize_appearance_preferences,
+)
 from undo_confirmation_dialog import UndoConfirmationDialog
 from pending_scheduler_mgr import PendingScheduler
 from selection_panel_mgr import SelectionPanel
@@ -63,6 +67,7 @@ class MainWindow(QWidget):
     """
     def __init__(self, state_manager: StateManager, signals: AppSignals):
         super().__init__()
+        self.setObjectName("CatchEtudeMainWindow")
         self.state_manager = state_manager
         self.signals = signals
         self.loc = LocalizationManager()
@@ -101,7 +106,7 @@ class MainWindow(QWidget):
         
         self._real_close = False
         
-        self.base_width = 890
+        self.base_width = 910
         self.base_height = 580
         self.setMinimumSize(self.base_width, self.base_height)
         
@@ -162,6 +167,13 @@ class MainWindow(QWidget):
         self._settings_watcher = QtCore.QFileSystemWatcher(watched_paths, self)
         self._settings_watcher.fileChanged.connect(self._on_settings_file_changed)
 
+        # SettingsDialog writes settings.toml from a separate process. Debounce
+        # file events so this process reads the completed file, not a partial write.
+        self._settings_reload_timer = QtCore.QTimer(self)
+        self._settings_reload_timer.setSingleShot(True)
+        self._settings_reload_timer.setInterval(200)
+        self._settings_reload_timer.timeout.connect(self._reload_settings_file)
+
     def _on_settings_file_changed(self, path):
         if Path(path) == config.LANG_PATH:
             if (
@@ -183,16 +195,27 @@ class MainWindow(QWidget):
             QtCore.QTimer.singleShot(150, self._reload_pending_schedule_config)
             return
 
-        logging.info(f"Settings file changed: {path}. Reloading...")
-        config.apply_settings()
+        logging.info(f"Settings file changed: {path}. Scheduling a settings reload...")
+        self._settings_reload_timer.start()
 
-        # QFileSystemWatcher might lose the file after it's overwritten by some editors.
-        if str(config.SETTINGS_PATH) not in self._settings_watcher.files():
-            self._settings_watcher.addPath(str(config.SETTINGS_PATH))
+    def _reload_settings_file(self) -> None:
+        """Apply settings after the external TOML writer has finished."""
+        try:
+            config.apply_settings()
+            if hasattr(self, "selection_panel") and self.selection_panel is not None:
+                self.selection_panel.apply_icon_shadow_setting()
+                self.selection_panel.refresh_classification_ui(force=True)
 
-        self.retranslate_ui()
-        # Some changes might require more specific updates.
-        self.selection_panel.refresh_classification_ui(force=True)
+            self.retranslate_ui()
+        except Exception:
+            logging.exception("Failed to apply reloaded CatchEtude settings")
+        finally:
+            # QFileSystemWatcher can drop a file watch when the file is replaced.
+            if (
+                config.SETTINGS_PATH.exists()
+                and str(config.SETTINGS_PATH) not in self._settings_watcher.files()
+            ):
+                self._settings_watcher.addPath(str(config.SETTINGS_PATH))
 
     def _reload_language_settings(self):
         try:
@@ -208,6 +231,7 @@ class MainWindow(QWidget):
             logging.exception("Failed to reload language settings")
 
     def _reload_pending_schedule_config(self):
+        data = None
         try:
             with config.CONFIG_PATH.open("r", encoding="utf-8") as stream:
                 data = json.load(stream)
@@ -226,6 +250,18 @@ class MainWindow(QWidget):
             self._pending_auto_run_enabled = False
 
         self._apply_pending_schedule_state()
+
+        # SettingsDialog is a separate process; apply appearance changes as soon
+        # as its shared config.json update is observed.
+        if isinstance(data, dict):
+            try:
+                preferences = normalize_appearance_preferences(data)
+                application = QApplication.instance()
+                controller = getattr(application, "windows_appearance", None)
+                if controller is not None:
+                    apply_appearance_preferences(controller, preferences)
+            except Exception:
+                logging.exception("Failed to apply updated appearance preferences")
 
     def _build_ui(self):
         main_vbox = QVBoxLayout(self)
@@ -1423,6 +1459,17 @@ class MainWindow(QWidget):
             )
             return
 
+        answer = QtWidgets.QMessageBox.question(
+            self,
+            self.loc.get("msg_restart_service_title"),
+            self.loc.get("msg_restart_service_confirm"),
+            QtWidgets.QMessageBox.StandardButton.Yes
+            | QtWidgets.QMessageBox.StandardButton.No,
+            QtWidgets.QMessageBox.StandardButton.No,
+        )
+        if answer != QtWidgets.QMessageBox.StandardButton.Yes:
+            return
+
         pid = os.getpid()
         script_path = str(Path(sys.argv[0]).resolve())
         flags = 0x00000010 | 0x08000000
@@ -1519,6 +1566,73 @@ class MainWindow(QWidget):
             subprocess.Popen([python_exe, pendings_script], creationflags=flags)
         except Exception:
             logging.exception("Failed to run pendings script")
+
+    def _run_newgrounds_downloader(self):
+        """Launch the standalone Newgrounds downloader into the watched Downloads root."""
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(
+            subprocess, "CREATE_NO_WINDOW", 0x08000000
+        )
+        try:
+            downloader_script = (
+                Path(__file__).resolve().parent / "ngd_dialog.py"
+            )
+            if not downloader_script.is_file():
+                raise FileNotFoundError(
+                    f"No se encontró el diálogo Newgrounds: {downloader_script}"
+                )
+
+            Path(config.DOWNLOADS).mkdir(parents=True, exist_ok=True)
+            python_exe = sys.executable
+            if python_exe.lower().endswith("python.exe"):
+                candidate = python_exe[:-10] + "pythonw.exe"
+                if Path(candidate).is_file():
+                    python_exe = candidate
+
+            subprocess.Popen(
+                [python_exe, str(downloader_script), str(config.DOWNLOADS)],
+                creationflags=flags,
+                cwd=str(downloader_script.parent),
+            )
+        except Exception:
+            logging.exception("Failed to launch Newgrounds downloader")
+            QtWidgets.QMessageBox.critical(
+                self,
+                "Newgrounds Downloader",
+                "No se pudo iniciar el diálogo de descarga de Newgrounds. "
+                "Consulta el registro para ver los detalles.",
+            )
+
+
+    def _run_shazam_recognition(self):
+        """Launch the standalone Shazam desktop-audio recognition dialog."""
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(
+            subprocess, "CREATE_NO_WINDOW", 0x08000000
+        )
+        try:
+            shazam_script = Path(__file__).resolve().parent / "shazam_dialog.py"
+            if not shazam_script.is_file():
+                raise FileNotFoundError(
+                    f"No se encontró el diálogo Shazam: {shazam_script}"
+                )
+
+            python_exe = sys.executable
+            if python_exe.lower().endswith("python.exe"):
+                candidate = python_exe[:-10] + "pythonw.exe"
+                if Path(candidate).is_file():
+                    python_exe = candidate
+
+            subprocess.Popen(
+                [python_exe, str(shazam_script)],
+                creationflags=flags,
+                cwd=str(shazam_script.parent),
+            )
+        except Exception as error:
+            logging.exception("Failed to launch Shazam recognition dialog")
+            QtWidgets.QMessageBox.critical(
+                self,
+                self.loc.get("tray_shazam_recognition"),
+                self.loc.get("shazam_launch_error").format(error=error),
+            )
 
     def _process_pending_folder(self, folder: Path):
         def worker():

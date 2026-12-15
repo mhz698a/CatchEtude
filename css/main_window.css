@@ -1,5 +1,5 @@
 QStatusBar {
-    border-top: 1px solid #444;
+    border-top: 1px solid palette(mid);
     padding-left: 6px;
 }
 QStatusBar::item {

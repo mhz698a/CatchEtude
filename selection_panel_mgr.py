@@ -32,6 +32,7 @@ from episode_cache_mgr import EpisodeCacheManager
 from subfolder_queue_addmore import populate_add_to_queue_menu
 from ui_utils_mgr import load_stylesheet
 from classification_registry import ClassificationRegistry
+from theme_manager import contrasting_text_color
 from pinned_folders_registry import PinnedFolderRegistry
 from decision_dispatcher import DecisionDispatcher
 from character_metadata import (
@@ -46,6 +47,189 @@ from character_folder_sync import (
     sync_renamed_character_folder,
     validate_character_folder_name,
 )
+
+class ClassificationIconShadowDelegate(QtWidgets.QStyledItemDelegate):
+    """Paint classification icons over a genuinely blurred, theme-aware shadow."""
+
+    _SHADOW_MARGIN = 18
+    _SHADOW_BLUR_RADIUS = 7.0
+
+    def __init__(self, parent=None, shadow_enabled: bool = True):
+        super().__init__(parent)
+        self._shadow_cache: dict[tuple, QtGui.QPixmap] = {}
+        self._shadow_enabled = bool(shadow_enabled)
+        
+    def is_shadow_enabled(self) -> bool:
+        return self._shadow_enabled
+    
+    def set_shadow_enabled(self, enabled: bool) -> None:
+        enabled = bool(enabled)
+        if self._shadow_enabled == enabled:
+            return
+        self._shadow_enabled = enabled
+        # Drop cached pixmaps on either transition: disabling releases them
+        # immediately, and enabling rebuilds lazily with the current palette.
+        self._shadow_cache.clear()
+        parent = self.parent()
+        if isinstance(parent, QtWidgets.QWidget):
+            parent.viewport().update() if hasattr(parent, "viewport") else parent.update()
+
+    def _blurred_icon_shadow(
+        self,
+        icon: QtGui.QIcon,
+        size: QtCore.QSize,
+        color: QtGui.QColor,
+    ) -> QtGui.QPixmap:
+        """Create and cache a blurred alpha-mask shadow for one classification icon."""
+        cache_key = (
+            int(icon.cacheKey()),
+            size.width(),
+            size.height(),
+            color.rgba(),
+        )
+        cached = self._shadow_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        source = icon.pixmap(size, QtGui.QIcon.Mode.Normal, QtGui.QIcon.State.Off)
+        if source.isNull():
+            return QtGui.QPixmap()
+
+        margin = self._SHADOW_MARGIN
+        mask = QtGui.QPixmap(
+            size.width() + margin * 2,
+            size.height() + margin * 2,
+        )
+        mask.fill(QtCore.Qt.GlobalColor.transparent)
+
+        mask_painter = QtGui.QPainter(mask)
+        mask_painter.drawPixmap(margin, margin, source)
+        mask_painter.setCompositionMode(
+            QtGui.QPainter.CompositionMode.CompositionMode_SourceIn
+        )
+        mask_painter.fillRect(mask.rect(), color)
+        mask_painter.end()
+
+        scene = QtWidgets.QGraphicsScene()
+        shadow_item = QtWidgets.QGraphicsPixmapItem(mask)
+        blur = QtWidgets.QGraphicsBlurEffect()
+        blur.setBlurRadius(self._SHADOW_BLUR_RADIUS)
+        blur.setBlurHints(
+            QtWidgets.QGraphicsBlurEffect.BlurHint.QualityHint
+        )
+        shadow_item.setGraphicsEffect(blur)
+        scene.addItem(shadow_item)
+
+        # Give the blur room around the item so the soft edge is not clipped.
+        scene_rect = QtCore.QRectF(
+            -margin,
+            -margin,
+            mask.width() + margin * 2,
+            mask.height() + margin * 2,
+        )
+        scene.setSceneRect(scene_rect)
+        output_rect = scene_rect.toAlignedRect()
+        image = QtGui.QImage(
+            output_rect.size(),
+            QtGui.QImage.Format.Format_ARGB32_Premultiplied,
+        )
+        image.fill(QtCore.Qt.GlobalColor.transparent)
+
+        painter = QtGui.QPainter(image)
+        scene.render(
+            painter,
+            QtCore.QRectF(image.rect()),
+            scene_rect,
+        )
+        painter.end()
+
+        # Keep only the blurred pixels outside the original icon silhouette.
+        # This makes the effect a true outer halo instead of a tinted layer
+        # that can visually cover the icon itself.
+        shadow_mask_painter = QtGui.QPainter(image)
+        shadow_mask_painter.setCompositionMode(
+            QtGui.QPainter.CompositionMode.CompositionMode_DestinationOut
+        )
+        shadow_mask_painter.drawPixmap(margin * 2, margin * 2, source)
+        shadow_mask_painter.end()
+
+        shadow = QtGui.QPixmap.fromImage(image)
+        if len(self._shadow_cache) >= 64:
+            self._shadow_cache.clear()
+        self._shadow_cache[cache_key] = shadow
+        return shadow
+
+    def paint(self, painter, option, index):
+        icon = index.data(QtCore.Qt.ItemDataRole.DecorationRole)
+        if not isinstance(icon, QtGui.QIcon) or icon.isNull():
+            super().paint(painter, option, index)
+            return
+
+        # Let Qt paint the item background and selection first. The outer
+        # halo is drawn next, followed by the untouched icon on top.
+        clean_option = QtWidgets.QStyleOptionViewItem(option)
+        clean_option.icon = QtGui.QIcon()
+        super().paint(painter, clean_option, index)
+
+        icon_size = option.decorationSize
+        if not icon_size.isValid() or icon_size.isEmpty():
+            icon_size = QtCore.QSize(32, 32)
+        icon_rect = QtWidgets.QStyle.alignedRect(
+            option.direction,
+            QtCore.Qt.AlignmentFlag.AlignCenter,
+            icon_size,
+            option.rect,
+        )
+
+        if self._shadow_enabled:
+            background = option.palette.color(QtGui.QPalette.ColorRole.Window)
+            # A slightly stronger dark halo remains visible on light surfaces;
+            # dark surfaces receive a restrained white glow.
+            shadow_color = (
+                QtGui.QColor(0, 0, 0, 112)
+                if background.lightnessF() >= 0.5
+                else QtGui.QColor(255, 255, 255, 72)
+            )
+            shadow = self._blurred_icon_shadow(icon, icon_size, shadow_color)
+            if not shadow.isNull():
+                offset = self._SHADOW_MARGIN * 2
+                painter.save()
+                painter.drawPixmap(
+                    icon_rect.topLeft() - QtCore.QPoint(offset, offset),
+                    shadow,
+                )
+                painter.restore()
+
+        mode = QtGui.QIcon.Mode.Normal
+        if not (option.state & QtWidgets.QStyle.StateFlag.State_Enabled):
+            mode = QtGui.QIcon.Mode.Disabled
+        elif option.state & QtWidgets.QStyle.StateFlag.State_Selected:
+            mode = QtGui.QIcon.Mode.Selected
+        icon.paint(
+            painter,
+            icon_rect,
+            QtCore.Qt.AlignmentFlag.AlignCenter,
+            mode,
+            QtGui.QIcon.State.Off,
+        )
+
+        # Represent the selected classification with an outline, not a fill.
+        # Choose strict black/white from the palette surface behind the icons.
+        if option.state & QtWidgets.QStyle.StateFlag.State_Selected:
+            selection_surface = option.palette.color(
+                QtGui.QPalette.ColorRole.Button
+            )
+            outline_color = QtGui.QColor(
+                contrasting_text_color(selection_surface)
+            )
+            selection_rect = option.rect.adjusted(1, 1, -2, -2)
+            painter.save()
+            painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing, True)
+            painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+            painter.setPen(QtGui.QPen(outline_color, 2.0))
+            painter.drawRoundedRect(selection_rect, 8, 8)
+            painter.restore()
+
 
 class CheckBoxTextLabel(QtWidgets.QLabel):
     """Wrapped checkbox label that toggles its associated checkbox when clicked."""
@@ -96,6 +280,7 @@ class SelectionPanel(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("SelectionPanel")
         self.loc = LocalizationManager()
         self._app_icon = QIcon(config.ICON_PATH)
         self.classification_registry = ClassificationRegistry()
@@ -144,7 +329,15 @@ class SelectionPanel(QWidget):
         type_decition_bar.addWidget(self.list_type, 1)
         layout.addLayout(type_decition_bar)
         
-
+        shadow_enabled = bool(
+            getattr(config, "CLASSIFICATION_ICON_SHADOW", True)
+        )
+        self._type_icon_delegate = ClassificationIconShadowDelegate(
+            self.list_type,
+            shadow_enabled=shadow_enabled,
+        )
+        self.list_type.setItemDelegate(self._type_icon_delegate)
+        
         # ==========================
         # Fila de Desicion y Años (top row)
         # ==========================
@@ -197,7 +390,7 @@ class SelectionPanel(QWidget):
             QtWidgets.QSizePolicy.Policy.Fixed,
         )
         self.pinned_toolbar.setStyleSheet(
-            "#PinnedFoldersToolbar { background-color: #252525; }"
+            "#PinnedFoldersToolbar { background-color: palette(window); }"
         )
         pinned_toolbar_layout = QtWidgets.QVBoxLayout(self.pinned_toolbar)
         pinned_toolbar_layout.setContentsMargins(0, 0, 0, 0)
@@ -283,7 +476,16 @@ class SelectionPanel(QWidget):
         # adding final
         bottom_h_row.addLayout(v_sub)
         layout.addLayout(bottom_h_row)
-        
+    
+    def set_classification_icon_shadow_enabled(self, enabled: bool) -> None:
+        """Enable or disable the blurred backdrop shadow behind classification icons."""
+        self._type_icon_delegate.set_shadow_enabled(enabled)
+    
+    def apply_icon_shadow_setting(self) -> None:
+        """Synchronize the live delegate with the persisted configuration flag."""
+        self._type_icon_delegate.set_shadow_enabled(
+            bool(getattr(config, "CLASSIFICATION_ICON_SHADOW", True))
+        )
 
     def on_classification_registry_changed(self):
         """Refresh the selection panel after the registry has been saved."""
@@ -754,8 +956,17 @@ class SelectionPanel(QWidget):
     def refresh_classification_ui(self, force=False):
         self._update_pinned_toolbar_visibility()
         decision = self.get_current_decision()
+        # Classifications can provide a separate folder-list surface for
+        # light themes. When it is not configured, use the base theme surface.
+        window_color = self.palette().color(QtGui.QPalette.ColorRole.Window)
+        is_light_appearance = window_color.lightnessF() >= 0.5
+        background_key = (
+            "background_color_light"
+            if is_light_appearance
+            else "background_color"
+        )
         self.list_sub.set_background_color(
-            decision.get("background_color") if decision else None
+            decision.get(background_key) if decision else None
         )
         if decision is None:
             self.list_sub.clear()

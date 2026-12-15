@@ -1,20 +1,19 @@
 #TemporaryHideBanner {
-    background: #fff9c4;
-    border: 2px solid #fbc02d;
-    /*border-radius: 8px;*/
+    background: palette(alternate-base);
+    border: 2px solid palette(mid);
 }
 QLabel {
-    color: #3b2f00;
+    color: palette(window-text);
     font-weight: 600;
 }
 QPushButton {
-    background: #ffeb3b;
-    border: 1px solid #c9a400;
+    background: palette(button);
+    border: 1px solid palette(mid);
     border-radius: 6px;
     padding: 6px 14px;
     font-weight: 700;
-    color: #000;
+    color: palette(button-text);
 }
 QPushButton:hover {
-    background: #ffe066;
+    background: palette(alternate-base);
 }

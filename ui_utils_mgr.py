@@ -83,8 +83,8 @@ class QueueDelegate(QtWidgets.QStyledItemDelegate):
 
             if is_active:
                 # Highlight active file
-                painter.fillRect(rect, QtGui.QColor("#e1f5fe"))
-                painter.setPen(QtGui.QColor("#01579b"))
+                painter.fillRect(rect, option.palette.highlight())
+                painter.setPen(option.palette.highlightedText().color())
             elif option.state & QtWidgets.QStyle.StateFlag.State_Selected:
                 painter.fillRect(rect, option.palette.highlight())
                 painter.setPen(option.palette.highlightedText().color())

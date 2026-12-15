@@ -8,7 +8,7 @@ import logging
 from pathlib import Path
 from datetime import datetime
 from PyQt6 import QtCore, QtWidgets, QtGui
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFileIconProvider
+from PyQt6.QtWidgets import QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel, QFileIconProvider
 from PyQt6.QtCore import Qt
 
 import config
@@ -21,6 +21,12 @@ from action_toolbar import ActionToolBar
 from fast_image_viewer import open_image_viewer, SUPPORTED_IMAGE_EXTENSIONS
 from pdf_task_mgr import run_pdf_task
 
+
+# Ancho máximo de la columna central (panel de acciones), en píxeles.
+# Este es el valor principal que se puede ajustar para cambiar su anchura.
+ACTION_PANEL_MAX_WIDTH = 370
+
+
 class ActionPanel(QWidget):
     """
     Panel for previewing and applying actions to the current file.
@@ -31,6 +37,7 @@ class ActionPanel(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("ActionPanel")
         self.loc = LocalizationManager()
         self.filepath = None
         self._metadata_dialogs = {}
@@ -41,7 +48,7 @@ class ActionPanel(QWidget):
         self._build_ui()
 
     def _build_ui(self):
-        self.setMaximumWidth(350)
+        self.setMaximumWidth(ACTION_PANEL_MAX_WIDTH)
         
         layout = QVBoxLayout(self)
         layout.setContentsMargins(15, 0, 0, 0)
@@ -62,35 +69,45 @@ class ActionPanel(QWidget):
         layout.addLayout(top_action_panel_row)
         
         self.preview_label = QLabel()
-        self.preview_label.setFixedSize(324, 180)
+        self.preview_label.setFixedHeight(180)
+        self.preview_label.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding,
+            QtWidgets.QSizePolicy.Policy.Fixed
+        )
         self.preview_label.setFrameShape(QtWidgets.QFrame.Shape.Box)
         self.preview_label.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)
         self.preview_label.setBackgroundRole(QtGui.QPalette.ColorRole.Base)
         self.preview_label.setScaledContents(False)
         self.preview_label.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         self.preview_label.mousePressEvent = self._toggle_preview
-        layout.addWidget(self.preview_label, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.preview_label)
+        
+        info_container = QFrame()
+        info_container.setObjectName("ActionPanelInfoContainer")
+        info_container.setMinimumHeight(80)
+        info_container.setFrameShape(QtWidgets.QFrame.Shape.Box)
+        info_container.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)
+        info_container.setBackgroundRole(QtGui.QPalette.ColorRole.Base)
+        info_container.setAutoFillBackground(True)
+        info_container.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Preferred,
+            QtWidgets.QSizePolicy.Policy.Expanding
+        )
 
         self.lbl_file_info = QLabel("Waiting for files...")
+        self.lbl_file_info.setObjectName("ActionPanelFileInfo")
         self.lbl_file_info.setWordWrap(True)
         self.lbl_file_info.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop | QtCore.Qt.AlignmentFlag.AlignLeft)
         self.lbl_file_info.setStyleSheet(load_stylesheet("action_panel_file_info.css"))
-        self.lbl_file_info.setMinimumHeight(80)
-        self.lbl_file_info.setFrameShape(QtWidgets.QFrame.Shape.Box)
-        self.lbl_file_info.setFrameShadow(QtWidgets.QFrame.Shadow.Sunken)
-        self.lbl_file_info.setBackgroundRole(QtGui.QPalette.ColorRole.Base)
-        self.lbl_file_info.setAutoFillBackground(True)
-        
         self.lbl_file_info.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Preferred, 
+            QtWidgets.QSizePolicy.Policy.Preferred,
             QtWidgets.QSizePolicy.Policy.Expanding
         )
-        
-        info_container = QWidget()
+
         info_layout = QVBoxLayout(info_container)
-        info_layout.setContentsMargins(5, 0, 5, 10)  # (Izquierda, Arriba, Derecha, Abajo)
+        info_layout.setContentsMargins(0, 0, 0, 0)
         info_layout.addWidget(self.lbl_file_info)
-        
+
         layout.addWidget(info_container)
 
         # Buttons
