@@ -274,6 +274,7 @@ STRINGS = {
         "unknown_value": "desconocido",
         "btn_close": "Cerrar",
         "run_cmd_builder": "Descargar Video/Galeria",
+        "tray_newgrounds_download": "Descargar de Newgrounds",
     },
     "en": {
         "btn_delete": "Delete",
@@ -537,6 +538,7 @@ STRINGS = {
         "unknown_value": "unknown",
         "btn_close": "Close",
         "run_cmd_builder": "Download Video/Gallery",
+        "tray_newgrounds_download": "Download from Newgrounds",
     }
 }
 
