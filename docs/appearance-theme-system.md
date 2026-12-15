@@ -117,3 +117,10 @@ The tray menu launches the downloader as a separate `pythonw` process, alongside
 
 
 The Newgrounds downloader uses the original Activitybar-SMP icon stored as `assets/newgrounds.ico`; the same asset is applied to the standalone window and its tray-menu action.
+
+
+## Shazam desktop-audio recognition
+
+The standalone `shazam_dialog.py` process reuses the desktop-audio recognition dialog from Activitybar-SMP. It captures the default WASAPI loopback device for ten seconds through PyAudioWPatch, writes a temporary WAV in the system temporary directory, and sends that recording to ShazamIO. The temporary recording is deleted after recognition, including when recognition fails or is cancelled.
+
+When a track is recognized, the dialog opens a Google search for its artist and title; when there is no match, it opens the existing NoFound destination. It does not download, rename, or save audio in CatchEtude's Downloads folder. The tray menu starts it as a separate `pythonw` process and applies the same persisted appearance preferences as the main application. The original Activitybar-SMP icon is stored as `assets/shazam.ico`.
