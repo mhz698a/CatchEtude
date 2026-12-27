@@ -1292,14 +1292,17 @@ class SelectionPanel(QWidget):
         year: int | None,
         decision_id: int,
         display_base: Path,
+        icon_field: str = "icon_path",
     ) -> None:
-        """Choose an image with the gallery and assign it to the character."""
+        """Choose an image with the gallery and assign one character icon field."""
         from image_picker_dialog import ImageGalleryDialog
 
         picker = ImageGalleryDialog(
             self,
             start_directory=character_folder,
         )
+        if icon_field == "icon_snd_path":
+            picker.setWindowTitle("Seleccionar icono secundario del personaje")
         if picker.exec() != QtWidgets.QDialog.DialogCode.Accepted:
             return
         if picker.selected_path is None:
@@ -1313,6 +1316,7 @@ class SelectionPanel(QWidget):
             decision_id,
             display_base,
             active_queue_move=False,
+            icon_field=icon_field,
         )
 
     def _use_active_image_as_character_icon(
@@ -1322,8 +1326,9 @@ class SelectionPanel(QWidget):
         year: int | None,
         decision_id: int,
         display_base: Path,
+        icon_field: str = "icon_path",
     ) -> None:
-        """Move the active queue image to this character folder and assign it."""
+        """Move the active queue image to this folder and assign one icon field."""
         from character_icon_change import get_active_image_path
 
         source = get_active_image_path(self.window())
@@ -1341,6 +1346,7 @@ class SelectionPanel(QWidget):
             decision_id,
             display_base,
             active_queue_move=True,
+            icon_field=icon_field,
         )
 
     def _assign_character_icon_from_path(
@@ -1353,14 +1359,16 @@ class SelectionPanel(QWidget):
         display_base: Path,
         *,
         active_queue_move: bool,
+        icon_field: str = "icon_path",
     ) -> None:
-        """Confirm, move and persist a character icon using the shared worker."""
+        """Confirm, move and persist one character icon using the shared worker."""
         from character_icon_change import (
             CharacterIconMoveWorker,
             get_active_image_path,
         )
 
         source = Path(source).expanduser()
+        icon_label = "icono secundario" if icon_field == "icon_snd_path" else "icono"
         source_path = os.path.normcase(os.path.abspath(str(source)))
         character_root = os.path.normcase(os.path.abspath(str(character_folder)))
         try:
@@ -1374,29 +1382,29 @@ class SelectionPanel(QWidget):
         if active_queue_move:
             confirmation_text = (
                 "La imagen activa de CatchEtude se moverá a la carpeta del "
-                "personaje y se asignará como su icono. El archivo se retirará "
+                f"personaje y se asignará como su {icon_label}. El archivo se retirará "
                 "de la cola cuando termine correctamente.\n\n"
                 f"Imagen: {source}\nDestino: {character_folder}\n\n"
                 "El movimiento y el cambio de icono quedarán registrados para "
                 "poder deshacerlos."
             )
-            confirmation_title = "Usar imagen activa como icono"
+            confirmation_title = "Usar imagen activa como " + icon_label
         elif source_is_internal:
             confirmation_text = (
-                "La imagen ya está dentro de la carpeta del personaje. "
-                "Se conservará el archivo y solo se actualizará icon_path.\n\n"
+                f"La imagen ya está dentro de la carpeta del personaje. "
+                f"Se conservará el archivo y solo se actualizará {icon_field}.\n\n"
                 f"Imagen: {source}\nCarpeta: {character_folder}\n\n"
                 "El cambio quedará registrado para poder deshacerlo."
             )
-            confirmation_title = "Asignar imagen interna"
+            confirmation_title = "Asignar imagen interna como " + icon_label
         else:
             confirmation_text = (
                 "La imagen seleccionada se moverá a la carpeta del personaje "
-                "y se actualizará icon_path en su credencial.\n\n"
+                f"y se actualizará {icon_field} en su credencial.\n\n"
                 f"Origen: {source}\nDestino: {character_folder}\n\n"
                 "El movimiento quedará registrado para poder deshacerlo."
             )
-            confirmation_title = "Mover imagen al personaje"
+            confirmation_title = "Mover imagen para " + icon_label
 
         reply = QtWidgets.QMessageBox.question(
             self,
@@ -1460,6 +1468,7 @@ class SelectionPanel(QWidget):
             display_base,
             self,
             require_valid_image=active_queue_move,
+            icon_field=icon_field,
         )
         self._character_icon_change_workers.add(worker)
         if active_queue_move:
@@ -1657,9 +1666,13 @@ class SelectionPanel(QWidget):
                 icon_source_folder = None
 
         act_open_character_icon = None
+        act_open_secondary_character_icon = None
         act_change_character_icon = None
+        act_change_secondary_character_icon = None
         act_use_active_image_as_icon = None
+        act_use_active_image_as_secondary_icon = None
         character_icon_path = None
+        secondary_character_icon_path = None
         is_encoded_character = (
             character_metadata_enabled
             and is_character_metadata_folder(decision, name)
@@ -1675,14 +1688,33 @@ class SelectionPanel(QWidget):
                 if icon_source_folder is not None
                 else None
             )
+            secondary_character_icon_path = (
+                resolve_character_icon_path(icon_source_folder, icon_field="icon_snd_path")
+                if icon_source_folder is not None
+                else None
+            )
             act_open_character_icon = menu.addAction(
                 self.loc.get("menu_open_character_icon")
             )
             act_open_character_icon.setEnabled(character_icon_path is not None)
+            act_open_secondary_character_icon = menu.addAction(
+                "Abrir icono secundario"
+            )
+            act_open_secondary_character_icon.setEnabled(
+                secondary_character_icon_path is not None
+            )
             act_change_character_icon = menu.addAction(
                 "Seleccionar icono del personaje"
             )
             act_change_character_icon.setEnabled(
+                is_encoded_character
+                and icon_source_folder is not None
+                and has_source_credential
+            )
+            act_change_secondary_character_icon = menu.addAction(
+                "Seleccionar icono secundario del personaje"
+            )
+            act_change_secondary_character_icon.setEnabled(
                 is_encoded_character
                 and icon_source_folder is not None
                 and has_source_credential
@@ -1696,10 +1728,19 @@ class SelectionPanel(QWidget):
                 and has_source_credential
                 and active_image_path is not None
             )
+            act_use_active_image_as_secondary_icon = menu.addAction(
+                "Usar esta imagen activa como icono secundario de esta carpeta"
+            )
+            act_use_active_image_as_secondary_icon.setEnabled(
+                is_encoded_character
+                and icon_source_folder is not None
+                and has_source_credential
+                and active_image_path is not None
+            )
             if active_image_path is None:
-                act_use_active_image_as_icon.setToolTip(
-                    "Requiere un archivo de imagen activo en CatchEtude."
-                )
+                tooltip = "Requiere un archivo de imagen activo en CatchEtude."
+                act_use_active_image_as_icon.setToolTip(tooltip)
+                act_use_active_image_as_secondary_icon.setToolTip(tooltip)
             menu.addSeparator()
 
         galleryanuary_path = str(getattr(config, "GALLERYANUARY_PATH", "") or "").strip()
@@ -1746,6 +1787,11 @@ class SelectionPanel(QWidget):
         ):
             self._open_character_icon_in_fast_view(character_icon_path)
         elif (
+            act_open_secondary_character_icon is not None
+            and action == act_open_secondary_character_icon
+        ):
+            self._open_character_icon_in_fast_view(secondary_character_icon_path)
+        elif (
             act_change_character_icon is not None
             and action == act_change_character_icon
         ):
@@ -1755,6 +1801,19 @@ class SelectionPanel(QWidget):
                 year,
                 int(decision.get("id")),
                 base,
+                icon_field="icon_path",
+            )
+        elif (
+            act_change_secondary_character_icon is not None
+            and action == act_change_secondary_character_icon
+        ):
+            self._change_character_icon(
+                icon_source_folder,
+                name,
+                year,
+                int(decision.get("id")),
+                base,
+                icon_field="icon_snd_path",
             )
         elif (
             act_use_active_image_as_icon is not None
@@ -1766,6 +1825,19 @@ class SelectionPanel(QWidget):
                 year,
                 int(decision.get("id")),
                 base,
+                icon_field="icon_path",
+            )
+        elif (
+            act_use_active_image_as_secondary_icon is not None
+            and action == act_use_active_image_as_secondary_icon
+        ):
+            self._use_active_image_as_character_icon(
+                icon_source_folder,
+                name,
+                year,
+                int(decision.get("id")),
+                base,
+                icon_field="icon_snd_path",
             )
         elif act_galleryanuary is not None and action == act_galleryanuary:
             self._open_with_galleryanuary(target_folder)

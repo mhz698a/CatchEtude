@@ -102,14 +102,19 @@ def resolve_character_credential_path(character_folder: str | Path) -> Path | No
     return resolved[0] if resolved is not None else None
 
 
-def resolve_character_icon_path(character_folder: str | Path) -> Path | None:
-    """Resolve the icon using the credential data already read into memory."""
+def resolve_character_icon_path(
+    character_folder: str | Path,
+    icon_field: str = "icon_path",
+) -> Path | None:
+    """Resolve one supported icon field using the already-read credential data."""
+    if icon_field not in {"icon_path", "icon_snd_path"}:
+        raise ValueError(f"Campo de icono no permitido: {icon_field}")
     resolved = _resolve_character_credential(character_folder)
     if resolved is None:
         return None
     credential_path, character_data = resolved
 
-    raw_icon_path = str(character_data.get("icon_path") or "").strip()
+    raw_icon_path = str(character_data.get(icon_field) or "").strip()
     if not raw_icon_path:
         return None
 
@@ -147,9 +152,10 @@ def build_character_icon_scan_folders(
 def load_character_icon_image(
     character_folder: str | Path,
     size: int = ICON_SIZE,
+    icon_field: str = "icon_path",
 ) -> QtGui.QImage:
-    """Decode the configured character icon into a centered square thumbnail."""
-    icon_path = resolve_character_icon_path(character_folder)
+    """Decode one configured character icon into a centered square thumbnail."""
+    icon_path = resolve_character_icon_path(character_folder, icon_field=icon_field)
     if icon_path is None:
         return QtGui.QImage()
 

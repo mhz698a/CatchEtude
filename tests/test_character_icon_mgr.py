@@ -49,6 +49,39 @@ class TestCharacterIconResolution(unittest.TestCase):
     def test_resolves_relative_icon_path_from_character_json(self):
         self.assertEqual(resolve_character_icon_path(self.folder), self.image_path.resolve())
 
+    def test_resolves_secondary_icon_independently_from_primary_icon(self):
+        secondary_path = self.folder / "second.png"
+        image = QtGui.QImage(64, 48, QtGui.QImage.Format.Format_ARGB32)
+        image.fill(QtGui.QColor("#884422"))
+        self.assertTrue(image.save(str(secondary_path), "PNG"))
+
+        credential_path = self.folder / "__Name__.json"
+        payload = json.loads(credential_path.read_text(encoding="utf-8"))
+        payload["character_data"]["icon_snd_path"] = secondary_path.name
+        credential_path.write_text(json.dumps(payload), encoding="utf-8")
+
+        self.assertEqual(resolve_character_icon_path(self.folder), self.image_path.resolve())
+        self.assertEqual(
+            resolve_character_icon_path(self.folder, "icon_snd_path"),
+            secondary_path.resolve(),
+        )
+        secondary_thumbnail = load_character_icon_image(
+            self.folder,
+            icon_field="icon_snd_path",
+        )
+        self.assertFalse(secondary_thumbnail.isNull())
+
+    def test_empty_secondary_icon_does_not_fall_back_to_primary(self):
+        credential_path = self.folder / "__Name__.json"
+        payload = json.loads(credential_path.read_text(encoding="utf-8"))
+        payload["character_data"]["icon_snd_path"] = ""
+        credential_path.write_text(json.dumps(payload), encoding="utf-8")
+
+        self.assertIsNone(resolve_character_icon_path(self.folder, "icon_snd_path"))
+        self.assertTrue(
+            load_character_icon_image(self.folder, icon_field="icon_snd_path").isNull()
+        )
+
     def test_loads_square_thumbnail_from_json_icon_path(self):
         image = load_character_icon_image(self.folder, size=40)
         self.assertFalse(image.isNull())

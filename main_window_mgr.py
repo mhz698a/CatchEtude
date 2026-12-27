@@ -877,6 +877,7 @@ class MainWindow(QWidget):
                 icon_change.get("credential_path", ""),
                 icon_change.get("old_icon_path", ""),
                 self,
+                icon_field=icon_change.get("icon_field", "icon_path"),
             )
             self._metadata_icon_undo_worker = worker
             worker.completed.connect(self._on_metadata_icon_path_undo_completed)
@@ -942,17 +943,21 @@ class MainWindow(QWidget):
             )
             self._update_undo_button_tooltip()
             self._build_tray()
-            self.selection_panel.refresh_character_icon(
-                result["folder_name"],
-                int(result["decision_id"]),
-                result.get("display_base"),
-            )
+            icon_field = str(result.get("icon_field") or "icon_path")
+            if icon_field == "icon_path":
+                self.selection_panel.refresh_character_icon(
+                    result["folder_name"],
+                    int(result["decision_id"]),
+                    result.get("display_base"),
+                )
             self.anuarysignature_sync_client.notify_character(
                 result["credential_path"],
                 result["new_icon_path"],
                 result["folder_name"],
                 int(result.get("year") or 0),
+                icon_field=icon_field,
             )
+            icon_label = "icono secundario" if icon_field == "icon_snd_path" else "icono"
             if result.get("file_moved", True):
                 status = (
                     "Imagen movida a la carpeta del personaje. "
@@ -1021,12 +1026,12 @@ class MainWindow(QWidget):
 
         credential_path = str(change.get("credential_path") or "")
         old_icon_path = str(change.get("old_icon_path") or "")
-        folder_name = str(change.get("folder_name") or "")
-        decision_id = int(change.get("decision_id") or 0)
+        icon_field = str(change.get("icon_field") or "icon_path")
+        folder_name = str(change.get("folder_name") or "")        decision_id = int(change.get("decision_id") or 0)
         year = int(change.get("year") or 0)
         try:
             if restore_credential:
-                restore_character_icon_path(credential_path, old_icon_path)
+                restore_character_icon_path(credential_path, old_icon_path, icon_field)
             self.selection_panel.refresh_character_icon(
                 folder_name,
                 decision_id,
@@ -1037,6 +1042,7 @@ class MainWindow(QWidget):
                 old_icon_path,
                 folder_name,
                 year,
+                icon_field=icon_field,
             )
             self.show_status(
                 "Se restauró el icono anterior y se notificó a AnuarySignature.",
@@ -1047,7 +1053,7 @@ class MainWindow(QWidget):
             QtWidgets.QMessageBox.warning(
                 self,
                 "Deshacer cambio de icono",
-                "No se pudo restaurar icon_path en la credencial:\n"
+                f"No se pudo restaurar {icon_field} en la credencial:\n"
                 f"{error}",
             )
 

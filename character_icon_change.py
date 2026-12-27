@@ -124,8 +124,11 @@ def _atomic_write_json(path: Path, payload: dict) -> None:
 def restore_character_icon_path(
     credential_path: str | Path,
     icon_path: str,
+    icon_field: str = "icon_path",
 ) -> None:
-    """Restore the previous icon_path after the matching file move is undone."""
+    """Restore one supported character icon field after its matching move is undone."""
+    if icon_field not in {"icon_path", "icon_snd_path"}:
+        raise ValueError(f"Campo de icono no permitido: {icon_field}")
     credential = Path(credential_path).expanduser().resolve(strict=True)
     if not _is_plain_file(credential):
         raise ValueError("La credencial no es un archivo JSON regular.")
@@ -135,7 +138,7 @@ def restore_character_icon_path(
         or not isinstance(payload.get("character_data"), dict)
     ):
         raise ValueError("La credencial no contiene character_data.")
-    payload["character_data"]["icon_path"] = str(icon_path or "")
+    payload["character_data"][icon_field] = str(icon_path or "")
     _atomic_write_json(credential, payload)
 
 
@@ -151,6 +154,7 @@ class CharacterIconMoveWorker(QThread):
         display_base: str | Path,
         parent=None,
         require_valid_image: bool = False,
+        icon_field: str = "icon_path",
     ):
         super().__init__(parent)
         self.source_path = Path(source_path)
@@ -158,6 +162,9 @@ class CharacterIconMoveWorker(QThread):
         self.decision_id = int(decision_id)
         self.display_base = Path(display_base)
         self.require_valid_image = bool(require_valid_image)
+        self.icon_field = str(icon_field or "icon_path").strip()
+        if self.icon_field not in {"icon_path", "icon_snd_path"}:
+            raise ValueError(f"Campo de icono no permitido: {self.icon_field}")
 
     @staticmethod
     def _destination_for(source: Path, folder: Path) -> Path:
@@ -203,7 +210,7 @@ class CharacterIconMoveWorker(QThread):
                 raise ValueError("El archivo de credencial no contiene character_data.")
 
             previous_icon_path = str(
-                payload["character_data"].get("icon_path") or ""
+                payload["character_data"].get(self.icon_field) or ""
             )
             source_stat = source.stat()
             if source_stat.st_size <= 0 or source_stat.st_size > MAX_ICON_BYTES:
@@ -283,7 +290,7 @@ class CharacterIconMoveWorker(QThread):
                 os.utime(destination, (source_stat.st_atime, source_stat.st_mtime))
                 new_icon_path = relative_destination.as_posix()
 
-            payload["character_data"]["icon_path"] = new_icon_path
+            payload["character_data"][self.icon_field] = new_icon_path
             _atomic_write_json(credential, payload)
 
             year_dir = folder.parent.parent
@@ -294,6 +301,7 @@ class CharacterIconMoveWorker(QThread):
                 "ctime": getattr(source_stat, "st_birthtime", source_stat.st_ctime),
                 "character_icon_change": {
                     "credential_path": str(credential),
+                    "icon_field": self.icon_field,
                     "old_icon_path": previous_icon_path,
                     "new_icon_path": new_icon_path,
                     "file_moved": moved,
@@ -307,6 +315,7 @@ class CharacterIconMoveWorker(QThread):
                 "source": str(source),
                 "destination": str(destination),
                 "credential_path": str(credential),
+                "icon_field": self.icon_field,
                 "old_icon_path": previous_icon_path,
                 "new_icon_path": new_icon_path,
                 "file_moved": moved,
@@ -342,16 +351,21 @@ class CharacterIconPathUndoWorker(QThread):
         credential_path: str | Path,
         icon_path: str,
         parent=None,
+        icon_field: str = "icon_path",
     ):
         super().__init__(parent)
         self.credential_path = str(credential_path)
         self.icon_path = str(icon_path or "")
+        self.icon_field = str(icon_field or "icon_path").strip()
+        if self.icon_field not in {"icon_path", "icon_snd_path"}:
+            raise ValueError(f"Campo de icono no permitido: {self.icon_field}")
 
     def run(self) -> None:
         try:
             restore_character_icon_path(
                 self.credential_path,
                 self.icon_path,
+                self.icon_field,
             )
             self.completed.emit(True, "")
         except Exception as error:
