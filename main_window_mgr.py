@@ -323,6 +323,9 @@ class MainWindow(QWidget):
         self.selection_panel.move_and_enable_secure_clicked.connect(self._move_and_enable_secure)
         self.selection_panel.linear_docs_action_clicked.connect(self._on_linear_docs_action_clicked)
         self.selection_panel.subfolders_refreshed.connect(self._update_character_buttons)
+        self.selection_panel.subfolders_refreshed.connect(
+            self._update_character_icon_toggle_enabled
+        )
         self.selection_panel.move_all_in_folder_clicked.connect(self._move_all_in_this_folder)
         self.selection_panel.folder_structure_changed.connect(self._on_folder_structure_changed)
         self.selection_panel.type_changed.connect(self._on_type_changed)
@@ -414,6 +417,7 @@ class MainWindow(QWidget):
         self._movings_minimized = False
         self._pending_auto_run_enabled = False
         self._pending_auto_run_time = QTime(20, 15)
+        self._character_icon_field = "icon_path"
 
         try:
             if config.CONFIG_PATH.exists():
