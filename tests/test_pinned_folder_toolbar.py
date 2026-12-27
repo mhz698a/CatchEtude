@@ -153,8 +153,8 @@ class TestPinnedFolderToolbar(unittest.TestCase):
         self.assertEqual(layout.spacing(), 0)
         self.assertIs(layout.itemAt(0).widget(), self.panel.list_sub)
         self.assertIs(layout.itemAt(1).widget(), self.panel.pinned_toolbar)
-        self.assertEqual(layout.itemAt(0).stretch(), 1)
-        self.assertEqual(layout.itemAt(1).stretch(), 0)
+        self.assertEqual(layout.stretch(0), 1)
+        self.assertEqual(layout.stretch(1), 0)
         self.assertEqual(
             self.panel.list_sub.maximumHeight(),
             QtWidgets.QWIDGETSIZE_MAX,

@@ -138,8 +138,10 @@ class QueueDelegate(QtWidgets.QStyledItemDelegate):
                 # the logical size instead.
                 logical_size = obj.deviceIndependentSize()
                 pixmap_top_left = QtCore.QPointF(
-                    icon_rect.center().x() - logical_size.width() / 2.0,
-                    icon_rect.center().y() - logical_size.height() / 2.0,
+                    icon_rect.left()
+                    + (icon_rect.width() - logical_size.width()) / 2.0,
+                    icon_rect.top()
+                    + (icon_rect.height() - logical_size.height()) / 2.0,
                 )
                 painter.drawPixmap(pixmap_top_left, obj)
             elif obj is not None:
