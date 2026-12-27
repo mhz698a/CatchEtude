@@ -14,6 +14,7 @@ from character_icon_mgr import (
     CharacterIconScanWorker,
     build_character_icon_scan_folders,
     load_character_icon_image,
+    _load_character_icon_thumbnail,
     resolve_character_credential_path,
     resolve_character_icon_path,
 )
@@ -65,11 +66,18 @@ class TestCharacterIconResolution(unittest.TestCase):
             resolve_character_icon_path(self.folder, "icon_snd_path"),
             secondary_path.resolve(),
         )
+        _load_character_icon_thumbnail.cache_clear()
         secondary_thumbnail = load_character_icon_image(
             self.folder,
             icon_field="icon_snd_path",
         )
         self.assertFalse(secondary_thumbnail.isNull())
+        cached_thumbnail = load_character_icon_image(
+            self.folder,
+            icon_field="icon_snd_path",
+        )
+        self.assertFalse(cached_thumbnail.isNull())
+        self.assertEqual(_load_character_icon_thumbnail.cache_info().hits, 1)
 
     def test_empty_secondary_icon_does_not_fall_back_to_primary(self):
         credential_path = self.folder / "__Name__.json"
