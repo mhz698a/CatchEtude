@@ -356,8 +356,8 @@ class MainWindow(QWidget):
 
         self.status_bar = QStatusBar()
         self.status_bar.setSizeGripEnabled(False)
-        self.status_bar.addPermanentWidget(self.hide_secure_cb)
         self.status_bar.addPermanentWidget(self.character_icon_toggle_btn)
+        self.status_bar.addPermanentWidget(self.hide_secure_cb)
         self.status_bar.addPermanentWidget(self.blur_spinbox)
         main_vbox.addWidget(self.status_bar)
         self.status_bar.showMessage("Listo", 2000) 
