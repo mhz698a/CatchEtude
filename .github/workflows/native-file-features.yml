@@ -11,6 +11,7 @@ on:
       - "character_icon_change.py"
       - "character_icon_mgr.py"
       - "anuarysignature_client.py"
+      - "tests/test_anuarysignature_client.py"
       - "image_picker_dialog.py"
       - "tests/test_image_picker_dialog.py"
       - "folder_properties_dialog.py"
@@ -183,7 +184,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_character_metadata.py" -v
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pytest tests/test_character_icon_change.py tests/test_character_icon_mgr.py -q
+          python -m pytest tests/test_character_icon_change.py tests/test_character_icon_mgr.py tests/test_anuarysignature_client.py -q
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest tests/test_image_picker_dialog.py -q
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

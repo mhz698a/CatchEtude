@@ -971,13 +971,13 @@ class MainWindow(QWidget):
             if result.get("active_queue_move"):
                 if result.get("file_moved", True):
                     status = (
-                        "La imagen activa se movió a la carpeta y quedó asignada "
-                        "como icono. Se retiró de la cola y el cambio puede deshacerse."
+                        f"La imagen activa se movió a la carpeta y quedó asignada "
+                        f"como {icon_label}. Se retiró de la cola y el cambio puede deshacerse."
                     )
                 else:
                     status = (
-                        "La imagen activa ya estaba dentro de la carpeta. Se asignó "
-                        "como icono, se retiró de la cola y el cambio puede deshacerse."
+                        f"La imagen activa ya estaba dentro de la carpeta. Se asignó "
+                        f"como {icon_label}, se retiró de la cola y el cambio puede deshacerse."
                     )
             self.show_status(status, 7000)
         except Exception as error:

@@ -1334,7 +1334,8 @@ class SelectionPanel(QWidget):
         source = get_active_image_path(self.window())
         if source is None:
             self.status_requested.emit(
-                "No hay una imagen activa compatible para asignar como icono."
+                "No hay una imagen activa compatible para asignar como "
+                + ("icono secundario." if icon_field == "icon_snd_path" else "icono.")
             )
             return
 
@@ -1496,13 +1497,13 @@ class SelectionPanel(QWidget):
         )
         if active_queue_move:
             self.status_requested.emit(
-                "Moviendo la imagen activa y asignándola como icono…"
+                "Moviendo la imagen activa y asignándola como " + icon_label + "…"
             )
         else:
             self.status_requested.emit(
-                "Asignando imagen interna…"
+                "Asignando imagen interna como " + icon_label + "…"
                 if source_is_internal
-                else "Moviendo imagen y actualizando la credencial…"
+                else "Moviendo imagen y actualizando " + icon_field + "…"
             )
         try:
             worker.start()
