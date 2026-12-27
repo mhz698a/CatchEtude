@@ -296,6 +296,7 @@ class SelectionPanel(QWidget):
         self._character_icon_change_workers = set()
         self._sub_scan_generation = 0
         self._active_subfolder_base: Path | None = None
+        self._character_icon_field = "icon_path"
         self._last_loaded_type = None
         self._last_loaded_year = None
         self._recent_subfolders = []
@@ -477,6 +478,17 @@ class SelectionPanel(QWidget):
         bottom_h_row.addLayout(v_sub)
         layout.addLayout(bottom_h_row)
     
+    def set_character_icon_field(self, icon_field: str) -> None:
+        """Switch the thumbnail source between Alterego and Normal character icons."""
+        if icon_field not in {"icon_path", "icon_snd_path"}:
+            raise ValueError(f"Campo de icono no permitido: {icon_field}")
+        if self._character_icon_field == icon_field:
+            return
+        self._character_icon_field = icon_field
+        decision = self.get_current_decision()
+        if decision and decision.get("behaviour_second_line") == "character_metadata":
+            self.refresh_classification_ui(force=True)
+
     def set_classification_icon_shadow_enabled(self, enabled: bool) -> None:
         """Enable or disable the blurred backdrop shadow behind classification icons."""
         self._type_icon_delegate.set_shadow_enabled(enabled)
@@ -1225,7 +1237,11 @@ class SelectionPanel(QWidget):
             return
 
         worker = CharacterIconScanWorker(
-            character_folders, generation, decision_id, self
+            character_folders,
+            generation,
+            decision_id,
+            self,
+            icon_field=self._character_icon_field,
         )
         worker.icon_ready.connect(self._on_character_icon_ready)
         worker.finished.connect(self._on_character_icon_scan_finished)
@@ -1570,8 +1586,12 @@ class SelectionPanel(QWidget):
             return
 
         try:
-            from character_icon_mgr import _read_character_credential_data
+            from character_icon_mgr import (
+                _read_character_credential_data,
+                _load_character_icon_thumbnail,
+            )
             _read_character_credential_data.cache_clear()
+            _load_character_icon_thumbnail.cache_clear()
         except Exception:
             pass
 
@@ -1580,6 +1600,7 @@ class SelectionPanel(QWidget):
             self._sub_scan_generation,
             int(decision_id),
             self,
+            icon_field=self._character_icon_field,
         )
         worker.icon_ready.connect(self._on_character_icon_ready)
         worker.finished.connect(self._on_character_icon_scan_finished)
