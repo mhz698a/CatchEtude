@@ -429,6 +429,10 @@ class MainWindow(QWidget):
             self._movings_minimized = bool(data.get("movings_minimized", False))
             self._confirm_undo = bool(data.get("confirm_undo", True))
             self._pending_auto_run_enabled = bool(data.get("auto_run_pendings", False))
+            icon_field = str(data.get("character_icon_display_field") or "icon_path")
+            self._character_icon_field = (
+                icon_field if icon_field in {"icon_path", "icon_snd_path"} else "icon_path"
+            )
 
             pending_time = QTime.fromString(
                 data.get("auto_run_pendings_time", "20:15"), "HH:mm"
