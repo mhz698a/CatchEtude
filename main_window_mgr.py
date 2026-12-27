@@ -1921,7 +1921,8 @@ class MainWindow(QWidget):
     def _update_character_icon_toggle_enabled(self):
         decision = self.selection_panel.get_current_decision()
         enabled = bool(
-            decision
+            self.selection_panel._selected_type_id() != 0
+            and decision
             and decision.get("behaviour_second_line") == "character_metadata"
         )
         self.character_icon_toggle_btn.setEnabled(enabled)
