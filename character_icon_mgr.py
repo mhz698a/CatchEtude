@@ -149,23 +149,18 @@ def build_character_icon_scan_folders(
     return result
 
 
-def load_character_icon_image(
-    character_folder: str | Path,
-    size: int = ICON_SIZE,
-    icon_field: str = "icon_path",
+@lru_cache(maxsize=2048)
+def _load_character_icon_thumbnail(
+    icon_path: str,
+    modified_ns: int,
+    file_size: int,
+    size: int,
 ) -> QtGui.QImage:
-    """Decode one configured character icon into a centered square thumbnail."""
-    icon_path = resolve_character_icon_path(character_folder, icon_field=icon_field)
-    if icon_path is None:
-        return QtGui.QImage()
-
-    reader = QtGui.QImageReader(str(icon_path))
+    """Decode and cache a bounded thumbnail, invalidated by file changes."""
+    reader = QtGui.QImageReader(icon_path)
     reader.setAutoTransform(True)
-
     source_size = reader.size()
     if source_size.isValid():
-        # Decode a bounded thumbnail rather than loading a full-resolution
-        # character image into memory for every subfolder row.
         scaled_size = source_size.scaled(
             QtCore.QSize(ICON_CACHE_READ_SIZE, ICON_CACHE_READ_SIZE),
             QtCore.Qt.AspectRatioMode.KeepAspectRatioByExpanding,
@@ -190,6 +185,28 @@ def load_character_icon_image(
     )
 
 
+def load_character_icon_image(
+    character_folder: str | Path,
+    size: int = ICON_SIZE,
+    icon_field: str = "icon_path",
+) -> QtGui.QImage:
+    """Resolve one icon field and return its cached square thumbnail."""
+    icon_path = resolve_character_icon_path(character_folder, icon_field=icon_field)
+    if icon_path is None:
+        return QtGui.QImage()
+    try:
+        stat = icon_path.stat()
+    except OSError:
+        return QtGui.QImage()
+    image = _load_character_icon_thumbnail(
+        str(icon_path),
+        stat.st_mtime_ns,
+        stat.st_size,
+        max(1, int(size)),
+    )
+    return image.copy()
+
+
 class CharacterIconScanWorker(QtCore.QThread):
     """Load icon thumbnails for one subfolder view without blocking the UI."""
 
@@ -201,11 +218,15 @@ class CharacterIconScanWorker(QtCore.QThread):
         generation: int,
         decision_id: int,
         parent=None,
+        icon_field: str = "icon_path",
     ):
         super().__init__(parent)
         self.folders = [Path(folder) for folder in folders]
         self.generation = int(generation)
         self.decision_id = int(decision_id)
+        self.icon_field = str(icon_field or "icon_path").strip()
+        if self.icon_field not in {"icon_path", "icon_snd_path"}:
+            raise ValueError(f"Campo de icono no permitido: {self.icon_field}")
         self._cancel_event = threading.Event()
 
     def abort(self) -> None:
@@ -217,7 +238,9 @@ class CharacterIconScanWorker(QtCore.QThread):
             if self._cancel_event.is_set():
                 return
             try:
-                image = load_character_icon_image(folder)
+                image = load_character_icon_image(
+                    folder, icon_field=self.icon_field
+                )
             except Exception:
                 logging.exception("Could not load character icon from %s", folder)
                 continue
