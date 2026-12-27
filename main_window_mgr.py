@@ -960,12 +960,12 @@ class MainWindow(QWidget):
             icon_label = "icono secundario" if icon_field == "icon_snd_path" else "icono"
             if result.get("file_moved", True):
                 status = (
-                    "Imagen movida a la carpeta del personaje. "
+                    f"Imagen movida a la carpeta del personaje y asignada como {icon_label}. "
                     "El cambio quedó registrado para deshacerlo."
                 )
             else:
                 status = (
-                    "Imagen interna asignada sin mover el archivo. "
+                    f"Imagen interna asignada como {icon_label} sin mover el archivo. "
                     "El cambio quedó registrado para deshacerlo."
                 )
             if result.get("active_queue_move"):
@@ -1027,16 +1027,18 @@ class MainWindow(QWidget):
         credential_path = str(change.get("credential_path") or "")
         old_icon_path = str(change.get("old_icon_path") or "")
         icon_field = str(change.get("icon_field") or "icon_path")
-        folder_name = str(change.get("folder_name") or "")        decision_id = int(change.get("decision_id") or 0)
+        folder_name = str(change.get("folder_name") or "")
+        decision_id = int(change.get("decision_id") or 0)
         year = int(change.get("year") or 0)
         try:
             if restore_credential:
                 restore_character_icon_path(credential_path, old_icon_path, icon_field)
-            self.selection_panel.refresh_character_icon(
-                folder_name,
-                decision_id,
-                change.get("display_base"),
-            )
+            if icon_field == "icon_path":
+                self.selection_panel.refresh_character_icon(
+                    folder_name,
+                    decision_id,
+                    change.get("display_base"),
+                )
             self.anuarysignature_sync_client.notify_character(
                 credential_path,
                 old_icon_path,
@@ -1045,7 +1047,7 @@ class MainWindow(QWidget):
                 icon_field=icon_field,
             )
             self.show_status(
-                "Se restauró el icono anterior y se notificó a AnuarySignature.",
+                f"Se restauró el {'icono secundario' if icon_field == 'icon_snd_path' else 'icono'} anterior y se notificó a AnuarySignature.",
                 7000,
             )
         except Exception as error:
