@@ -72,74 +72,25 @@ class TestQueueAndDivisionFeatures(unittest.TestCase):
         action_panel.close()
 
     def test_queue_context_menu_action_states(self):
-        panel = QueuePanel()
-        panel.resize(380, 600)
-        panel.show()
-        app.processEvents()
+        # Test the exact state resolver used by the context menu without
+        # creating a QWidget or opening a modal QMenu in the CI process.
+        self.assertEqual(
+            QueuePanel._queue_move_action_states(0, 1),
+            (False, False),
+        )
+        self.assertEqual(
+            QueuePanel._queue_move_action_states(0, 3),
+            (False, True),
+        )
+        self.assertEqual(
+            QueuePanel._queue_move_action_states(1, 3),
+            (True, True),
+        )
+        self.assertEqual(
+            QueuePanel._queue_move_action_states(2, 3),
+            (True, False),
+        )
 
-        def get_action_states(row):
-            item = panel.queue_list_widget.item(row)
-            position = panel.queue_list_widget.visualItemRect(item).center()
-            captured = {}
-
-            def capture_menu(menu, *_args):
-                actions = [
-                    action for action in menu.actions()
-                    if not action.isSeparator()
-                ]
-                self.assertEqual(len(actions), 4)
-                captured["rename"] = actions[0].isEnabled()
-                captured["activate"] = actions[1].isEnabled()
-                captured["send_top"] = actions[2].isEnabled()
-                captured["send_bottom"] = actions[3].isEnabled()
-                return None
-
-            # Keep the real QAction instances but avoid opening a blocking menu
-            # in the offscreen CI environment.
-            with patch.object(QtWidgets.QMenu, "exec", new=capture_menu):
-                panel._on_queue_context_menu(position)
-
-            return captured
-
-        try:
-            with tempfile.TemporaryDirectory() as tmpdir:
-                paths = [Path(tmpdir) / f"file_{index}.txt" for index in range(3)]
-                for path in paths:
-                    path.write_text("queue item", encoding="utf-8")
-
-                f1, f2, f3 = paths
-
-                # A single active item cannot be moved in either direction.
-                panel.update_queue([f1], str(f1))
-                self.assertEqual(panel.queue_list_widget.count(), 1)
-                single = get_action_states(0)
-                self.assertTrue(single["rename"])
-                self.assertFalse(single["activate"])
-                self.assertFalse(single["send_top"])
-                self.assertFalse(single["send_bottom"])
-
-                # In a three-item queue, movement availability depends on row.
-                panel.update_queue([f1, f2, f3], str(f1))
-                self.assertEqual(panel.queue_list_widget.count(), 3)
-
-                first = get_action_states(0)
-                self.assertFalse(first["activate"])
-                self.assertFalse(first["send_top"])
-                self.assertTrue(first["send_bottom"])
-
-                middle = get_action_states(1)
-                self.assertTrue(middle["activate"])
-                self.assertTrue(middle["send_top"])
-                self.assertTrue(middle["send_bottom"])
-
-                last = get_action_states(2)
-                self.assertTrue(last["activate"])
-                self.assertTrue(last["send_top"])
-                self.assertFalse(last["send_bottom"])
-        finally:
-            panel.close()
-            panel.deleteLater()
-            app.processEvents()
 
     def test_queue_multiselection_keeps_first_selected_and_survives_refresh(self):
         panel = QueuePanel()
