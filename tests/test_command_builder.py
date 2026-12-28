@@ -32,15 +32,48 @@ class TestCommandBuilderApp(unittest.TestCase):
         )
         self.assertNotIn("%(id)s", self.window.cmd_output.toPlainText())
 
-    def test_metadata_options_are_enabled_by_default_for_both_tools(self):
+    def test_metadata_and_thumbnail_options_are_independent(self):
         self.assertTrue(self.window.yt_metadata.isChecked())
+        self.assertTrue(self.window.yt_thumbnail.isChecked())
+
+        command = self.window.cmd_output.toPlainText()
+        self.assertIn("--embed-metadata", command)
+        self.assertIn("--embed-thumbnail", command)
+
+        self.window.yt_thumbnail.setChecked(False)
+        command = self.window.cmd_output.toPlainText()
+        self.assertIn("--embed-metadata", command)
+        self.assertNotIn("--embed-thumbnail", command)
+
+        self.window.yt_metadata.setChecked(False)
+        command = self.window.cmd_output.toPlainText()
+        self.assertNotIn("--embed-metadata", command)
+        self.assertNotIn("--embed-thumbnail", command)
+
         self.assertTrue(self.window.gdl_write_metadata.isChecked())
-
-        self.assertIn("--embed-metadata", self.window.cmd_output.toPlainText())
-        self.assertIn("--embed-thumbnail", self.window.cmd_output.toPlainText())
-
         self.window.tabs.setCurrentWidget(self.window.tab_gallerydl)
         self.assertIn("--write-metadata", self.window.cmd_output.toPlainText())
+
+    def test_force_mp4_is_added_for_video_and_disabled_for_audio(self):
+        self.assertTrue(self.window.yt_force_mp4.isEnabled())
+        self.window.yt_force_mp4.setChecked(True)
+        self.assertIn("--recode-video mp4", self.window.cmd_output.toPlainText())
+
+        self.window.yt_format.setCurrentIndex(1)
+        self.assertFalse(self.window.yt_force_mp4.isEnabled())
+        self.assertFalse(self.window.yt_force_mp4.isChecked())
+        self.assertNotIn("--recode-video", self.window.cmd_output.toPlainText())
+
+        self.window.yt_format.setCurrentIndex(2)
+        self.assertFalse(self.window.yt_force_mp4.isEnabled())
+        self.window.yt_format.setCurrentIndex(4)
+        self.assertTrue(self.window.yt_force_mp4.isEnabled())
+
+    def test_custom_audio_only_format_disables_force_mp4(self):
+        self.window.yt_format.setCurrentIndex(6)
+        self.window.yt_custom_format.setText("bestaudio")
+        self.assertFalse(self.window.yt_force_mp4.isEnabled())
+        self.assertNotIn("--recode-video", self.window.cmd_output.toPlainText())
 
     def test_playlist_url_checks_and_enables_playlist_numbering(self):
         self.window.yt_url.setText(

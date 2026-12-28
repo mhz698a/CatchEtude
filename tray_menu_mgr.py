@@ -71,6 +71,13 @@ class TrayMenuManager:
         run_cmd_download.triggered.connect(mw._run_download_cmd_builder)
         self.tray_menu.addAction(run_cmd_download)
 
+        batch_images_action = QAction(
+            loc.get("tray_batch_image_download"),
+            mw,
+        )
+        batch_images_action.triggered.connect(mw._run_batch_image_downloader)
+        self.tray_menu.addAction(batch_images_action)
+
         # newgrounds_icon = QIcon(f"{config.APP_DIR}/assets/newgrounds.ico") # later implementation
         newgrounds_action = QAction(
             loc.get("tray_newgrounds_download"),
