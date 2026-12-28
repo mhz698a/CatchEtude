@@ -35,7 +35,11 @@ def parse_batch_urls(value: str) -> list[str]:
         if not url:
             continue
 
-        parsed = urlparse(url)
+        try:
+            parsed = urlparse(url)
+        except ValueError:
+            invalid_lines.append(line_number)
+            continue
         if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
             invalid_lines.append(line_number)
             continue
@@ -357,7 +361,7 @@ class BatchImageDownloaderDialog(QtWidgets.QDialog):
 
     def update_command_preview(self, *_args) -> None:
         try:
-            arguments = self.build_arguments("<temporary-url-list.txt>")
+            arguments = self.build_arguments("urls.txt")
         except ValueError as exc:
             self.command_output.setPlainText(str(exc))
             self.start_button.setEnabled(False)
@@ -440,7 +444,7 @@ class BatchImageDownloaderDialog(QtWidgets.QDialog):
                 subprocess, "CREATE_NEW_CONSOLE", 0x00000010
             )
             process = subprocess.Popen(
-                f'cmd.exe /s /k ""{runner_command}""',
+                f'cmd.exe /s /k "{runner_command}"',
                 creationflags=creation_flags,
                 cwd=str(APP_DIR),
             )

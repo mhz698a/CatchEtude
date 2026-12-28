@@ -33,6 +33,10 @@ class TestBatchImageDownloaderArguments(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "empty"):
             parse_batch_urls("\n  \n")
 
+    def test_parse_urls_rejects_malformed_authority(self):
+        with self.assertRaisesRegex(ValueError, "invalid:"):
+            parse_batch_urls("https://[invalid")
+
     def test_gallery_dl_arguments_include_configured_options(self):
         urls_file = Path("C:/Temp/urls.txt")
         arguments = build_gallery_dl_arguments(
