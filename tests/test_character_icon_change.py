@@ -72,6 +72,84 @@ def test_character_icon_move_updates_json_and_can_be_undone(tmp_path):
     assert source.exists()
 
 
+def test_secondary_icon_move_updates_only_secondary_field_and_can_be_undone(tmp_path):
+    folder, credential, old_icon = _make_character_folder(tmp_path)
+    source = tmp_path / "second-selected.png"
+    source.write_bytes(b"secondary-image")
+    worker = CharacterIconMoveWorker(
+        source,
+        folder,
+        decision_id=2,
+        display_base=tmp_path / "2025",
+        icon_field="icon_snd_path",
+    )
+    results = []
+    errors = []
+    worker.completed.connect(results.append)
+    worker.failed.connect(errors.append)
+
+    worker.run()
+
+    assert not errors
+    result = results[0]
+    destination = Path(result["destination"])
+    payload = json.loads(credential.read_text(encoding="utf-8"))
+    assert payload["character_data"]["icon_path"] == old_icon.name
+    assert payload["character_data"]["icon_snd_path"] == destination.name
+    assert result["icon_field"] == "icon_snd_path"
+    assert result["metadata"]["character_icon_change"]["icon_field"] == "icon_snd_path"
+
+    shutil.move(str(destination), str(source))
+    undo = CharacterIconPathUndoWorker(credential, "", icon_field="icon_snd_path")
+    undo_results = []
+    undo.completed.connect(lambda ok, message: undo_results.append((ok, message)))
+    undo.run()
+
+    assert undo_results == [(True, "")]
+    restored = json.loads(credential.read_text(encoding="utf-8"))
+    assert restored["character_data"]["icon_path"] == old_icon.name
+    assert restored["character_data"]["icon_snd_path"] == ""
+    assert source.is_file()
+
+
+def test_secondary_icon_can_reference_nested_image_without_moving_it(tmp_path):
+    folder, credential, old_icon = _make_character_folder(tmp_path)
+    nested = folder / "assets"
+    nested.mkdir()
+    selected = nested / "second.png"
+    selected.write_bytes(b"secondary-image")
+    worker = CharacterIconMoveWorker(
+        selected,
+        folder,
+        2,
+        tmp_path / "2025",
+        icon_field="icon_snd_path",
+    )
+    results = []
+    errors = []
+    worker.completed.connect(results.append)
+    worker.failed.connect(errors.append)
+
+    worker.run()
+
+    assert not errors
+    assert results[0]["file_moved"] is False
+    payload = json.loads(credential.read_text(encoding="utf-8"))
+    assert payload["character_data"]["icon_path"] == old_icon.name
+    assert payload["character_data"]["icon_snd_path"] == "assets/second.png"
+    assert selected.read_bytes() == b"secondary-image"
+
+
+def test_icon_restore_rejects_unsupported_credential_field(tmp_path):
+    _folder, credential, _old_icon = _make_character_folder(tmp_path)
+    try:
+        restore_character_icon_path(credential, "bad.png", "background_path")
+    except ValueError as error:
+        assert "Campo de icono" in str(error)
+    else:
+        raise AssertionError("Unsupported icon field must be rejected")
+
+
 def test_internal_icon_selection_preserves_original_filename(tmp_path):
     folder, credential, _old_icon = _make_character_folder(tmp_path)
     nested_folder = folder / "assets"

@@ -238,6 +238,10 @@ class MainWindow(QWidget):
 
             self._confirm_undo = bool(data.get("confirm_undo", True))
             self._pending_auto_run_enabled = bool(data.get("auto_run_pendings", False))
+            icon_field = str(data.get("character_icon_display_field") or "icon_path")
+            self._character_icon_field = (
+                icon_field if icon_field in {"icon_path", "icon_snd_path"} else "icon_path"
+            )
             pending_time = QTime.fromString(
                 data.get("auto_run_pendings_time", "20:15"), "HH:mm"
             )
@@ -279,11 +283,21 @@ class MainWindow(QWidget):
         self.blur_spinbox.setToolTip(self.loc.get("tooltip_blur_level"))
         self.blur_spinbox.valueChanged.connect(self._on_blur_level_changed)
 
+        self.character_icon_toggle_btn = QPushButton("Alterego")
+        self.character_icon_toggle_btn.setFixedHeight(25)
+        self.character_icon_toggle_btn.setToolTip(
+            "Cambiar a icono Normal (Second)"
+        )
+        self.character_icon_toggle_btn.clicked.connect(
+            self._toggle_character_icon_display
+        )
+
         # CENTRO
         root = QHBoxLayout()
         
         # Selection Panel
         self.selection_panel = SelectionPanel()
+        self.selection_panel.set_character_icon_field(self._character_icon_field)
         self.selection_panel.character_icon_changed.connect(
             self._on_character_icon_changed
         )
@@ -310,6 +324,9 @@ class MainWindow(QWidget):
         self.selection_panel.move_and_enable_secure_clicked.connect(self._move_and_enable_secure)
         self.selection_panel.linear_docs_action_clicked.connect(self._on_linear_docs_action_clicked)
         self.selection_panel.subfolders_refreshed.connect(self._update_character_buttons)
+        self.selection_panel.subfolders_refreshed.connect(
+            self._update_character_icon_toggle_enabled
+        )
         self.selection_panel.move_all_in_folder_clicked.connect(self._move_all_in_this_folder)
         self.selection_panel.folder_structure_changed.connect(self._on_folder_structure_changed)
         self.selection_panel.type_changed.connect(self._on_type_changed)
@@ -339,6 +356,7 @@ class MainWindow(QWidget):
 
         self.status_bar = QStatusBar()
         self.status_bar.setSizeGripEnabled(False)
+        self.status_bar.addPermanentWidget(self.character_icon_toggle_btn)
         self.status_bar.addPermanentWidget(self.hide_secure_cb)
         self.status_bar.addPermanentWidget(self.blur_spinbox)
         main_vbox.addWidget(self.status_bar)
@@ -346,6 +364,7 @@ class MainWindow(QWidget):
         self.status_bar.setStyleSheet(load_stylesheet("main_window.css"))
         
         self.retranslate_ui()
+        self._update_character_icon_toggle_enabled()
         self._update_undo_button_tooltip()
         
         self._pending_scheduler = PendingScheduler(self._on_scheduled_pendings_due, self)
@@ -399,6 +418,7 @@ class MainWindow(QWidget):
         self._movings_minimized = False
         self._pending_auto_run_enabled = False
         self._pending_auto_run_time = QTime(20, 15)
+        self._character_icon_field = "icon_path"
 
         try:
             if config.CONFIG_PATH.exists():
@@ -437,6 +457,9 @@ class MainWindow(QWidget):
             data["confirm_undo"] = getattr(self, "_confirm_undo", True)
             data["auto_run_pendings"] = getattr(self, "_pending_auto_run_enabled", False)
             data["auto_run_pendings_time"] = getattr(self, "_pending_auto_run_time", QTime(20, 15)).toString("HH:mm")
+            data["character_icon_display_field"] = getattr(
+                self, "_character_icon_field", "icon_path"
+            )
             with config.CONFIG_PATH.open('w', encoding='utf-8') as f:
                 json.dump(data, f, indent=4)
         except Exception:
@@ -765,6 +788,7 @@ class MainWindow(QWidget):
     def retranslate_ui(self):
         self.hide_secure_cb.setText(self.loc.get("btn_secure"))
         self.blur_spinbox.setToolTip(self.loc.get("tooltip_blur_level"))
+        self._update_character_icon_toggle_label()
         self.selection_panel.retranslate_ui()
         self.action_panel.retranslate_ui()
         self.queue_panel.retranslate_ui()
@@ -877,6 +901,7 @@ class MainWindow(QWidget):
                 icon_change.get("credential_path", ""),
                 icon_change.get("old_icon_path", ""),
                 self,
+                icon_field=icon_change.get("icon_field", "icon_path"),
             )
             self._metadata_icon_undo_worker = worker
             worker.completed.connect(self._on_metadata_icon_path_undo_completed)
@@ -942,6 +967,7 @@ class MainWindow(QWidget):
             )
             self._update_undo_button_tooltip()
             self._build_tray()
+            icon_field = str(result.get("icon_field") or "icon_path")
             self.selection_panel.refresh_character_icon(
                 result["folder_name"],
                 int(result["decision_id"]),
@@ -952,27 +978,29 @@ class MainWindow(QWidget):
                 result["new_icon_path"],
                 result["folder_name"],
                 int(result.get("year") or 0),
+                icon_field=icon_field,
             )
+            icon_label = "icono secundario" if icon_field == "icon_snd_path" else "icono"
             if result.get("file_moved", True):
                 status = (
-                    "Imagen movida a la carpeta del personaje. "
+                    f"Imagen movida a la carpeta del personaje y asignada como {icon_label}. "
                     "El cambio quedó registrado para deshacerlo."
                 )
             else:
                 status = (
-                    "Imagen interna asignada sin mover el archivo. "
+                    f"Imagen interna asignada como {icon_label} sin mover el archivo. "
                     "El cambio quedó registrado para deshacerlo."
                 )
             if result.get("active_queue_move"):
                 if result.get("file_moved", True):
                     status = (
-                        "La imagen activa se movió a la carpeta y quedó asignada "
-                        "como icono. Se retiró de la cola y el cambio puede deshacerse."
+                        f"La imagen activa se movió a la carpeta y quedó asignada "
+                        f"como {icon_label}. Se retiró de la cola y el cambio puede deshacerse."
                     )
                 else:
                     status = (
-                        "La imagen activa ya estaba dentro de la carpeta. Se asignó "
-                        "como icono, se retiró de la cola y el cambio puede deshacerse."
+                        f"La imagen activa ya estaba dentro de la carpeta. Se asignó "
+                        f"como {icon_label}, se retiró de la cola y el cambio puede deshacerse."
                     )
             self.show_status(status, 7000)
         except Exception as error:
@@ -1021,25 +1049,28 @@ class MainWindow(QWidget):
 
         credential_path = str(change.get("credential_path") or "")
         old_icon_path = str(change.get("old_icon_path") or "")
+        icon_field = str(change.get("icon_field") or "icon_path")
         folder_name = str(change.get("folder_name") or "")
         decision_id = int(change.get("decision_id") or 0)
         year = int(change.get("year") or 0)
         try:
             if restore_credential:
-                restore_character_icon_path(credential_path, old_icon_path)
-            self.selection_panel.refresh_character_icon(
-                folder_name,
-                decision_id,
-                change.get("display_base"),
-            )
+                restore_character_icon_path(credential_path, old_icon_path, icon_field)
+            if icon_field == "icon_path":
+                self.selection_panel.refresh_character_icon(
+                    folder_name,
+                    decision_id,
+                    change.get("display_base"),
+                )
             self.anuarysignature_sync_client.notify_character(
                 credential_path,
                 old_icon_path,
                 folder_name,
                 year,
+                icon_field=icon_field,
             )
             self.show_status(
-                "Se restauró el icono anterior y se notificó a AnuarySignature.",
+                f"Se restauró el {'icono secundario' if icon_field == 'icon_snd_path' else 'icono'} anterior y se notificó a AnuarySignature.",
                 7000,
             )
         except Exception as error:
@@ -1047,7 +1078,7 @@ class MainWindow(QWidget):
             QtWidgets.QMessageBox.warning(
                 self,
                 "Deshacer cambio de icono",
-                "No se pudo restaurar icon_path en la credencial:\n"
+                f"No se pudo restaurar {icon_field} en la credencial:\n"
                 f"{error}",
             )
 
@@ -1879,7 +1910,45 @@ class MainWindow(QWidget):
         logging.info("FD END")
 
 
+    def _update_character_icon_toggle_label(self):
+        secondary = getattr(self, "_character_icon_field", "icon_path") == "icon_snd_path"
+        self.character_icon_toggle_btn.setText("Normal" if secondary else "Alterego")
+        self.character_icon_toggle_btn.setToolTip(
+            "Cambiar a Alterego (icon_path)"
+            if secondary
+            else "Cambiar a Normal (Second / icon_snd_path)"
+        )
+
+    def _update_character_icon_toggle_enabled(self):
+        decision = self.selection_panel.get_current_decision()
+        enabled = bool(
+            self.selection_panel._selected_type_id() != 0
+            and decision
+            and decision.get("behaviour_second_line") == "character_metadata"
+        )
+        self.character_icon_toggle_btn.setEnabled(enabled)
+        self._update_character_icon_toggle_label()
+
+    def _toggle_character_icon_display(self):
+        if not self.character_icon_toggle_btn.isEnabled():
+            return
+        self._character_icon_field = (
+            "icon_snd_path"
+            if self._character_icon_field == "icon_path"
+            else "icon_path"
+        )
+        self._save_config()
+        self.selection_panel.set_character_icon_field(self._character_icon_field)
+        self._update_character_icon_toggle_label()
+        self.show_status(
+            "Miniaturas: Normal (Second)"
+            if self._character_icon_field == "icon_snd_path"
+            else "Miniaturas: Alterego",
+            2500,
+        )
+
     def _on_type_changed(self,t:int):
+        self._update_character_icon_toggle_enabled()
         decision=self.selection_panel.classification_registry.get_decision(t)
         if not decision:
             return
@@ -1924,6 +1993,7 @@ class MainWindow(QWidget):
         self._start_move_task(move_decision,final_dest)
 
     def _on_year_changed(self,year:int):
+        self._update_character_icon_toggle_enabled()
         decision=self.selection_panel.get_current_decision()
         if decision and decision.get("behaviour_second_line")=="character_metadata":
             self._pending_year=year

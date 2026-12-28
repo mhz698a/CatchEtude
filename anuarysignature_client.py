@@ -76,16 +76,25 @@ class AnuarySignatureSyncClient(QObject):
         icon_path: str,
         folder_name: str,
         year: int,
+        icon_field: str = "icon_path",
     ) -> str:
+        """Queue a refresh for one supported character icon field."""
+        icon_field = str(icon_field or "icon_path").strip()
+        if icon_field not in {"icon_path", "icon_snd_path"}:
+            raise ValueError(f"Campo de icono no permitido: {icon_field}")
+        icon_value = str(icon_path or "")
         operation_id = uuid.uuid4().hex
         request = {
             "cmd": "refresh_character",
             "operation_id": operation_id,
             "credential_path": str(credential_path),
-            "icon_path": str(icon_path or ""),
+            "icon_field": icon_field,
+            "icon_value": icon_value,
             "folder_name": str(folder_name),
             "year": int(year),
         }
+        if icon_field == "icon_path":
+            request["icon_path"] = icon_value
         self._queue.append(request)
         self._save_queue()
         if not self._retry_timer.isActive():
