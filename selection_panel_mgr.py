@@ -1642,7 +1642,7 @@ class SelectionPanel(QWidget):
             logging.exception("Could not open the character icon in Fast View: %s", path)
             QtWidgets.QMessageBox.warning(
                 self,
-                self.loc.get("menu_open_character_icon"),
+                self.loc.get("menu_open_character_icon_primary"),
                 str(exc),
             )
             return None
@@ -1716,17 +1716,17 @@ class SelectionPanel(QWidget):
                 else None
             )
             act_open_character_icon = menu.addAction(
-                self.loc.get("menu_open_character_icon")
+                self.loc.get("menu_open_character_icon_primary")
             )
             act_open_character_icon.setEnabled(character_icon_path is not None)
             act_open_secondary_character_icon = menu.addAction(
-                "Abrir icono secundario"
+                self.loc.get("menu_open_character_icon_secundary")
             )
             act_open_secondary_character_icon.setEnabled(
                 secondary_character_icon_path is not None
             )
             act_change_character_icon = menu.addAction(
-                "Seleccionar icono del personaje"
+                "Seleccionar icono primario del personaje"
             )
             act_change_character_icon.setEnabled(
                 is_encoded_character
