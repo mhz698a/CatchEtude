@@ -82,7 +82,8 @@ class CommandBuilderApp(QMainWindow):
         # Conectar actualizaciones automáticas
         self.tabs.currentChanged.connect(self.generate_command)
         
-        # Generar primer comando
+        # Initialize format-dependent controls before generating the first command.
+        self._update_force_mp4_state()
         self.generate_command()
 
     def apply_saved_appearance(self):
@@ -121,15 +122,16 @@ class CommandBuilderApp(QMainWindow):
             "Video 720p (MP4)",
             "Personalizado / Especificar -f"
         ])
-        self.yt_format.currentIndexChanged.connect(self.generate_command)
         form.addRow("Formato de descarga:", self.yt_format)
 
         self.yt_custom_format = QLineEdit()
         self.yt_custom_format.setPlaceholderText("ej. bestvideo[height<=1080]+bestaudio/best")
         self.yt_custom_format.setEnabled(False)
-        self.yt_custom_format.textChanged.connect(self.generate_command)
+        self.yt_custom_format.textChanged.connect(
+            self._on_yt_custom_format_changed
+        )
         self.yt_format.currentIndexChanged.connect(
-            lambda i: self.yt_custom_format.setEnabled(i == 6)
+            self._on_yt_format_changed
         )
         form.addRow("Fórmula de formato (-f):", self.yt_custom_format)
 
@@ -161,11 +163,23 @@ class CommandBuilderApp(QMainWindow):
         self.yt_subtitles.stateChanged.connect(self.generate_command)
         form.addRow("Subtítulos:", self.yt_subtitles)
 
-        # Metadata y Miniaturas
-        self.yt_metadata = QCheckBox("Incrustar metadatos y miniatura (--embed-metadata --embed-thumbnail)")
+        # Metadata and thumbnail are independent options.
+        self.yt_metadata = QCheckBox("Incrustar metadatos (--embed-metadata)")
         self.yt_metadata.setChecked(True)
         self.yt_metadata.stateChanged.connect(self.generate_command)
         form.addRow("Metadatos:", self.yt_metadata)
+
+        self.yt_thumbnail = QCheckBox("Incrustar miniatura (--embed-thumbnail)")
+        self.yt_thumbnail.setChecked(True)
+        self.yt_thumbnail.stateChanged.connect(self.generate_command)
+        form.addRow("Miniatura:", self.yt_thumbnail)
+
+        self.yt_force_mp4 = QCheckBox(
+            "Forzar conversión a MP4 (--recode-video mp4)"
+        )
+        self.yt_force_mp4.setChecked(False)
+        self.yt_force_mp4.stateChanged.connect(self.generate_command)
+        form.addRow("Formato de salida:", self.yt_force_mp4)
 
         # Archivo de cookies
         cookie_layout = QHBoxLayout()
@@ -299,6 +313,41 @@ class CommandBuilderApp(QMainWindow):
             self.yt_playlist_num.blockSignals(previous_block_state)
         self.generate_command()
 
+    def _yt_audio_only_selected(self) -> bool:
+        """Detect preset and custom audio-only formats for MP4 control gating."""
+        format_index = self.yt_format.currentIndex()
+        if format_index in (1, 2, 3):
+            return True
+        if format_index != 6:
+            return False
+
+        value = self.yt_custom_format.text().strip().lower()
+        if not value:
+            return False
+        has_audio = "bestaudio" in value or value.strip() in {"ba", "ba/b"}
+        has_video = "bestvideo" in value or value.strip().startswith(("bv", "bestvideo"))
+        return has_audio and not has_video
+
+    def _update_force_mp4_state(self) -> None:
+        """MP4 recoding is unavailable when the selected format is audio-only."""
+        audio_only = self._yt_audio_only_selected()
+        previous_block_state = self.yt_force_mp4.blockSignals(True)
+        try:
+            self.yt_force_mp4.setEnabled(not audio_only)
+            if audio_only:
+                self.yt_force_mp4.setChecked(False)
+        finally:
+            self.yt_force_mp4.blockSignals(previous_block_state)
+
+    def _on_yt_format_changed(self, index: int) -> None:
+        self.yt_custom_format.setEnabled(index == 6)
+        self._update_force_mp4_state()
+        self.generate_command()
+
+    def _on_yt_custom_format_changed(self, _value: str) -> None:
+        self._update_force_mp4_state()
+        self.generate_command()
+
     def execute_download(self) -> None:
         """Run the generated command in a separate console that remains open."""
         command = self.cmd_output.toPlainText().strip()
@@ -355,7 +404,11 @@ class CommandBuilderApp(QMainWindow):
             if self.yt_subtitles.isChecked():
                 cmd.extend(["--embed-subs", "--sub-langs", "all"])
             if self.yt_metadata.isChecked():
-                cmd.extend(["--embed-metadata", "--embed-thumbnail"])
+                cmd.append("--embed-metadata")
+            if self.yt_thumbnail.isChecked():
+                cmd.append("--embed-thumbnail")
+            if self.yt_force_mp4.isEnabled() and self.yt_force_mp4.isChecked():
+                cmd.extend(["--recode-video", "mp4"])
 
             # Rutas y salida
             if self.yt_dir.text().strip():

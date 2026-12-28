@@ -72,22 +72,25 @@ class TestQueueAndDivisionFeatures(unittest.TestCase):
         action_panel.close()
 
     def test_queue_context_menu_action_states(self):
-        panel = QueuePanel()
-        f1 = Path("/tmp/f1.txt")
-        f2 = Path("/tmp/f2.txt")
-        f3 = Path("/tmp/f3.txt")
+        # Test the exact state resolver used by the context menu without
+        # creating a QWidget or opening a modal QMenu in the CI process.
+        self.assertEqual(
+            QueuePanel._queue_move_action_states(0, 1),
+            (False, False),
+        )
+        self.assertEqual(
+            QueuePanel._queue_move_action_states(0, 3),
+            (False, True),
+        )
+        self.assertEqual(
+            QueuePanel._queue_move_action_states(1, 3),
+            (True, True),
+        )
+        self.assertEqual(
+            QueuePanel._queue_move_action_states(2, 3),
+            (True, False),
+        )
 
-        # 1 item: both disabled
-        panel.update_queue([f1], str(f1))
-        # Verify 1 item logic: total_count <= 1 -> both disabled
-        self.assertEqual(panel.queue_list_widget.count(), 1)
-
-        # 3 items
-        panel.update_queue([f1, f2, f3], str(f1))
-        self.assertEqual(panel.queue_list_widget.count(), 3)
-        # item 0 (f1) -> top disabled, bottom enabled
-        # item 1 (f2) -> top enabled, bottom enabled
-        # item 2 (f3) -> top enabled, bottom disabled
 
     def test_queue_multiselection_keeps_first_selected_and_survives_refresh(self):
         panel = QueuePanel()

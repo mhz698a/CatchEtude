@@ -134,6 +134,17 @@ class QueuePanel(QWidget):
         finally:
             self._queue_selection_guard = False
 
+    @staticmethod
+    def _queue_move_action_states(selected_index: int, total_count: int) -> tuple[bool, bool]:
+        """Return whether the selected queue item can move up or down."""
+        if total_count <= 1:
+            return False, False
+        if selected_index == 0:
+            return False, True
+        if selected_index == total_count - 1:
+            return True, False
+        return True, True
+
     def _on_queue_context_menu(self, pos: QtCore.QPoint):
         item = self.queue_list_widget.itemAt(pos)
         if not item:
@@ -164,18 +175,12 @@ class QueuePanel(QWidget):
         selected_index = self.queue_list_widget.row(item)
         total_count = self.queue_list_widget.count()
 
-        if total_count <= 1:
-            act_send_top.setEnabled(False)
-            act_send_bottom.setEnabled(False)
-        elif selected_index == 0:
-            act_send_top.setEnabled(False)
-            act_send_bottom.setEnabled(True)
-        elif selected_index == total_count - 1:
-            act_send_top.setEnabled(True)
-            act_send_bottom.setEnabled(False)
-        else:
-            act_send_top.setEnabled(True)
-            act_send_bottom.setEnabled(True)
+        send_top_enabled, send_bottom_enabled = self._queue_move_action_states(
+            selected_index,
+            total_count,
+        )
+        act_send_top.setEnabled(send_top_enabled)
+        act_send_bottom.setEnabled(send_bottom_enabled)
 
         chosen = menu.exec(self.queue_list_widget.mapToGlobal(pos))
         if not chosen:

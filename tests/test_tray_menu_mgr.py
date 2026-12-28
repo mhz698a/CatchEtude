@@ -91,6 +91,23 @@ class TestTrayMenuManager(unittest.TestCase):
             mw._on_order_one_pending_clicked
         )
 
+    def test_batch_image_action_launches_independent_dialog(self):
+        mw = self._window()
+        mgr = self.tray_menu_mgr_module.TrayMenuManager(mw)
+        actions = {}
+
+        def create_action(label, parent=None):
+            action = MagicMock()
+            actions[label] = action
+            return action
+
+        with patch.object(self.tray_menu_mgr_module, "QAction", side_effect=create_action):
+            mgr.build_tray()
+
+        actions["tray_batch_image_download"].triggered.connect.assert_called_once_with(
+            mw._run_batch_image_downloader
+        )
+
     def test_native_conversion_action_invokes_task_picker(self):
         mw = self._window()
         mgr = self.tray_menu_mgr_module.TrayMenuManager(mw)
