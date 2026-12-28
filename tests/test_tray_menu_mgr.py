@@ -104,9 +104,9 @@ class TestTrayMenuManager(unittest.TestCase):
         with patch.object(self.tray_menu_mgr_module, "QAction", side_effect=create_action):
             mgr.build_tray()
 
-        callback = actions["tray_batch_image_download"].triggered.connect.call_args.args[0]
-        callback(False)
-        mw._run_batch_image_downloader.assert_called_once_with()
+        actions["tray_batch_image_download"].triggered.connect.assert_called_once_with(
+            mw._run_batch_image_downloader
+        )
 
     def test_native_conversion_action_invokes_task_picker(self):
         mw = self._window()

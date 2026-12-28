@@ -440,7 +440,7 @@ class BatchImageDownloaderDialog(QtWidgets.QDialog):
                 subprocess, "CREATE_NEW_CONSOLE", 0x00000010
             )
             process = subprocess.Popen(
-                f"cmd.exe /k {runner_command}",
+                f'cmd.exe /s /k ""{runner_command}""',
                 creationflags=creation_flags,
                 cwd=str(APP_DIR),
             )
