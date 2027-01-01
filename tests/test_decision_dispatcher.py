@@ -205,6 +205,10 @@ class TestDecisionDispatcher(unittest.TestCase):
 
         self.assertEqual(decision["folder_contains"], "___[")
         self.assertEqual(
+            decision["folder_fallback"],
+            "{BASE_INTERNAL}/{year}",
+        )
+        self.assertEqual(
             DecisionDispatcher(registry=registry).resolve_base_path(decision, 2010),
             expected,
         )
@@ -282,6 +286,51 @@ class TestDecisionDispatcher(unittest.TestCase):
                 dispatcher.resolve_base_path(decision, 2025),
                 year_dir / f"22. {configured_values[key]}",
             )
+
+    def test_stale_music_fallback_is_migrated_without_changing_episode_fallback(self):
+        stale_music = {
+            "id": 4,
+            "name_key": "type_4",
+            "icon": "música.png",
+            "enabled": True,
+            "order": 4,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_contains": "{MUSIC_FOLDER}",
+            "folder_fallback": "{BASE_INTERNAL}/{year}",
+            "folder_source": "filesystem",
+            "requires_internal": True,
+            "allow_create": True,
+            "allow_rename": True,
+            "allow_delete": True,
+        }
+        registry = self._write_decisions([stale_music])
+        decision = registry.get_decision(4)
+
+        self.assertEqual(
+            decision["folder_fallback"],
+            "{BASE_INTERNAL}/{year}/{year_prefix}. {MUSIC_FOLDER}",
+        )
+
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        (year_dir / "03. music archive").mkdir()
+        expected = year_dir / "07. music"
+        expected.mkdir()
+        config.MUSIC_FOLDER = "music"
+
+        self.assertEqual(
+            DecisionDispatcher(registry=registry).resolve_base_path(decision, 2010),
+            expected,
+        )
+
+        episode = ClassificationRegistry._default_by_id()[3]
+        migrated_episode = ClassificationRegistry._migrate_decision(
+            registry, episode
+        )
+        self.assertEqual(migrated_episode["folder_fallback"], "{BASE_INTERNAL}/{year}")
+        self.assertEqual(migrated_episode["folder_contains"], "___[")
 
     def test_default_music_2010_uses_numbered_fallback_before_partial_matches(self):
         year_dir = self.internal / "2010"
