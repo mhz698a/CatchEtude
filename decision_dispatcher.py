@@ -82,20 +82,38 @@ class DecisionDispatcher:
             raise ValueError(
                 f"Unresolved placeholder in folder_contains: {decision.get('folder_contains')}"
             )
+        fallback=decision.get("folder_fallback")
+        fallback_path = (
+            self._expand_template(fallback, context)
+            if isinstance(fallback, str) and fallback.strip()
+            else None
+        )
+
+        # A configured fallback is often the canonical, numbered folder
+        # (for example "07. music"). Prefer it when it exists instead of
+        # selecting an unrelated directory that merely contains the same word.
+        if fallback_path is not None and fallback_path.is_dir():
+            return fallback_path
+
         if parent.is_dir():
             try:
                 matches=sorted(
-                    (p for p in parent.iterdir() if p.is_dir() and str(contains).casefold() in p.name.casefold()),
+                    (p for p in parent.iterdir() if p.is_dir() and contains.casefold() in p.name.casefold()),
                     key=lambda p:p.name.casefold(),
                 )
-                if matches:
+                if len(matches) == 1:
                     return matches[0]
+                if len(matches) > 1:
+                    logging.warning(
+                        "Ambiguous folder_contains=%r under %s: %s; using configured fallback %s",
+                        contains,
+                        parent,
+                        [p.name for p in matches],
+                        fallback_path,
+                    )
             except OSError:
                 logging.exception("Could not search folder_contains=%r under %s",contains,parent)
-        fallback=decision.get("folder_fallback")
-        if isinstance(fallback,str) and fallback.strip():
-            return self._expand_template(fallback,context)
-        return parent
+        return fallback_path or parent
 
     def resolve_destination(self,decision:dict[str,Any],source:Path,year:int|None=None,subfolder:str|None=None,new_name:str|None=None)->Path:
         """Build the file destination by applying the selected decision definition."""

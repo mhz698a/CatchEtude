@@ -241,6 +241,45 @@ class TestDecisionDispatcher(unittest.TestCase):
                 year_dir / f"22. {configured_values[key]}",
             )
 
+    def test_existing_configured_fallback_wins_over_other_partial_matches(self):
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        unrelated = year_dir / "03. music archive"
+        expected = year_dir / "07. music"
+        unrelated.mkdir()
+        expected.mkdir()
+        decision = {
+            "id": 4,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_contains": "music",
+            "folder_fallback": "{BASE_INTERNAL}/{year}/{year_prefix}. music",
+        }
+
+        resolved = DecisionDispatcher().resolve_base_path(decision, 2010)
+
+        self.assertEqual(resolved, expected)
+
+    def test_ambiguous_partial_matches_use_configured_fallback(self):
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        (year_dir / "03. music archive").mkdir()
+        (year_dir / "08. music extras").mkdir()
+        fallback = year_dir / "07. music"
+        decision = {
+            "id": 4,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_contains": "music",
+            "folder_fallback": "{BASE_INTERNAL}/{year}/{year_prefix}. music",
+        }
+
+        resolved = DecisionDispatcher().resolve_base_path(decision, 2010)
+
+        self.assertEqual(resolved, fallback)
+
     def test_folder_contains_is_case_insensitive_and_has_fallback(self):
         year_dir=self.internal/"2024"
         year_dir.mkdir()
