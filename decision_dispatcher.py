@@ -92,7 +92,11 @@ class DecisionDispatcher:
         # A configured fallback is often the canonical, numbered folder
         # (for example "07. music"). Prefer it when it exists instead of
         # selecting an unrelated directory that merely contains the same word.
-        if fallback_path is not None and fallback_path.is_dir():
+        if (
+            fallback_path is not None
+            and fallback_path != parent
+            and fallback_path.is_dir()
+        ):
             return fallback_path
 
         if parent.is_dir():
