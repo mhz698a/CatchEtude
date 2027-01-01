@@ -79,12 +79,72 @@ class DecisionDispatcher:
             else None
         )
 
-        # Resolve an existing explicit destination before considering an
-        # optional folder_contains matcher. This matters for existing Music
-        # definitions whose matcher may be blank while the canonical fallback
-        # (for example "07. music") is configured and present. Episodes uses
-        # the year directory itself as fallback, so it continues into its
-        # independent literal "___[" child-folder matcher below.
+        contains=decision.get("folder_contains")
+        if contains:
+            contains=str(contains)
+            for key,value in context.items():
+                contains=contains.replace("{"+key+"}",value)
+            if "{" in contains or "}" in contains:
+                raise ValueError(
+                    f"Unresolved placeholder in folder_contains: {decision.get('folder_contains')}"
+                )
+
+        # Music is a year-level container, not an arbitrary descendant whose
+        # name happens to contain "music". Always resolve it from the selected
+        # year's root, even when an older saved definition points base_path at
+        # the music folder itself. This prevents folders such as
+        # "07. b.r.baby_music_box" from being mistaken for the container.
+        if decision.get("id") == 4 and year is not None:
+            year_root=self._expand_template("{BASE_INTERNAL}/{year}",context)
+            year_prefix=context["year_prefix"]
+            music_marker=contains or str(config.MUSIC_FOLDER)
+            expected_name=f"{year_prefix}. {music_marker}"
+            expected_path=year_root/expected_name
+
+            # Respect an explicitly configured fallback only when it is a
+            # direct child of the year root and uses that year's prefix.
+            if (
+                fallback_path is not None
+                and fallback_path.parent == year_root
+                and fallback_path.name.casefold().startswith(f"{year_prefix}.".casefold())
+            ):
+                expected_path=fallback_path
+
+            if expected_path.is_dir():
+                return expected_path
+
+            if year_root.is_dir():
+                try:
+                    matches=sorted(
+                        (
+                            path for path in year_root.iterdir()
+                            if path.is_dir()
+                            and path.name.casefold().startswith(f"{year_prefix}.".casefold())
+                            and music_marker.casefold() in path.name.casefold()
+                        ),
+                        key=lambda path:path.name.casefold(),
+                    )
+                    if len(matches) == 1:
+                        return matches[0]
+                    if len(matches) > 1:
+                        logging.warning(
+                            "Ambiguous year-level Music folders for %s under %s: %s; using %s",
+                            year,
+                            year_root,
+                            [path.name for path in matches],
+                            expected_path,
+                        )
+                except OSError:
+                    logging.exception(
+                        "Could not search year-level Music folder for %s under %s",
+                        year,
+                        year_root,
+                    )
+            return expected_path
+
+        # Other classifications keep their own configured fallback and
+        # folder_contains rules. Episodes intentionally searches the year root
+        # for its literal "___[" marker.
         if (
             fallback_path is not None
             and fallback_path != parent
@@ -92,16 +152,8 @@ class DecisionDispatcher:
         ):
             return fallback_path
 
-        contains=decision.get("folder_contains")
         if not contains:
             return fallback_path or parent
-        contains=str(contains)
-        for key,value in context.items():
-            contains=contains.replace("{"+key+"}",value)
-        if "{" in contains or "}" in contains:
-            raise ValueError(
-                f"Unresolved placeholder in folder_contains: {decision.get('folder_contains')}"
-            )
 
         if parent.is_dir():
             try:
