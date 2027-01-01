@@ -143,7 +143,7 @@ class TestDecisionDispatcher(unittest.TestCase):
             characters["base_path"], "{BASE_INTERNAL}/{year}"
         )
         self.assertEqual(episodes["handler"], "move_to_subfolder")
-        self.assertEqual(episodes["folder_contains"], "{year_prefix}. __[")
+        self.assertEqual(episodes["folder_contains"], "___[")
         self.assertEqual(episodes["behaviour_second_line"], "last_file")
         academic = registry.get_decision(5)
         family = registry.get_decision(6)
