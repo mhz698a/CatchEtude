@@ -188,25 +188,51 @@ class TestDecisionDispatcher(unittest.TestCase):
 
     def test_episode_default_declares_folder_contains_and_secondary_line(self):
         episode=ClassificationRegistry(self.config_path).get_decision(3)
-        self.assertEqual(episode["folder_contains"],"{year_prefix}. __[")
+        self.assertEqual(episode["folder_contains"],"___[")
         self.assertEqual(episode["behaviour_second_line"],"last_file")
         self.assertEqual(episode["handler"],"move_to_subfolder")
 
-    def test_default_episode_folder_uses_year_prefix_and_arbitrary_bracket_content(self):
+    def test_default_episode_folder_matches_literal_marker_anywhere_in_name(self):
         year_dir = self.internal / "2010"
         year_dir.mkdir()
-        wrong_year_prefix = year_dir / "08. __[Wrong prefix]"
-        expected = year_dir / "07. __[Any content can go here]"
-        wrong_year_prefix.mkdir()
+        non_match = year_dir / "07. [No marker]"
+        expected = year_dir / "99. Archive ___[Any content can go here]"
+        non_match.mkdir()
         expected.mkdir()
 
         registry = ClassificationRegistry(self.config_path)
         decision = registry.get_decision(3)
 
+        self.assertEqual(decision["folder_contains"], "___[")
         self.assertEqual(
             DecisionDispatcher(registry=registry).resolve_base_path(decision, 2010),
             expected,
         )
+
+    def test_previous_incorrect_episode_pattern_is_migrated_back_to_literal_marker(self):
+        decision = {
+            "id": 3,
+            "name_key": "type_3",
+            "icon": "película.png",
+            "enabled": True,
+            "order": 3,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_contains": "{year_prefix}. __[",
+            "folder_fallback": "{BASE_INTERNAL}/{year}",
+            "folder_source": "filesystem",
+            "requires_internal": True,
+            "allow_create": True,
+            "allow_rename": True,
+            "allow_delete": True,
+            "behaviour_second_line": "last_file",
+        }
+        registry = self._write_decisions([decision])
+        self.assertEqual(registry.get_decision(3)["folder_contains"], "___[")
+
+        saved = json.loads(self.config_path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["decisions"][0]["folder_contains"], "___[")
 
     def test_folder_contains_resolves_episode_parent_without_fixed_id(self):
         year_dir=self.internal/"2025"
