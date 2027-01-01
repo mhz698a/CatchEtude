@@ -381,6 +381,26 @@ class TestDecisionDispatcher(unittest.TestCase):
                 self.assertEqual(resolved, music_container)
                 self.assertNotEqual(resolved, nested_music_named_folder)
 
+    def test_music_does_not_treat_baby_music_folder_as_year_container(self):
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        misleading = year_dir / "07. b.r.baby_music_box"
+        misleading.mkdir()
+
+        decision = {
+            "id": 4,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_contains": "music",
+            "folder_fallback": "{BASE_INTERNAL}/{year}/07. b.r.baby_music_box",
+        }
+
+        resolved = DecisionDispatcher().resolve_base_path(decision, 2010)
+
+        self.assertEqual(resolved, year_dir / "07. music")
+        self.assertNotEqual(resolved, misleading)
+
     def test_existing_music_fallback_is_used_before_optional_folder_matcher(self):
         year_dir = self.internal / "2010"
         year_dir.mkdir()
