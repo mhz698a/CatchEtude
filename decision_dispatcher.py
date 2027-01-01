@@ -66,7 +66,7 @@ class DecisionDispatcher:
         return Path(expanded)
 
     def resolve_base_path(self,decision:dict[str,Any],year:int|None,source:Path|None=None)->Path|None:
-        """Resolve base_path and select an immediate child matching folder_contains."""
+        """Resolve the classification container at its configured directory level."""
         template=decision.get("base_path")
         if not isinstance(template,str) or not template.strip():
             return None
