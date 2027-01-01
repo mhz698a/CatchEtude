@@ -379,6 +379,7 @@ class SelectionPanel(QWidget):
         self.list_sub.clicked.connect(self._on_subfolder_clicked)
         self.list_sub.rightClicked.connect(self._on_subfolder_right_clicked)
         self.list_sub.emptyCreateClicked.connect(self._on_empty_create_folder_clicked)
+        self.list_sub.emptyOpenBaseClicked.connect(self._on_empty_open_base_folder_clicked)
         self.subfolder_column_layout = v_sub
         v_sub.addWidget(self.list_sub, 1)
 
@@ -1073,7 +1074,7 @@ class SelectionPanel(QWidget):
 
             if not base.is_dir():
                 if decision.get("allow_create", False):
-                    self.list_sub.show_empty_placeholder(self.loc.get("menu_create_folder"))
+                    self.list_sub.show_empty_placeholder(self.loc.get("menu_create_folder"), self.loc.get("menu_open_container_folder"))
                     self.list_sub.setEnabled(True)
                     self.subfolders_refreshed.emit()
                 else:
@@ -1107,7 +1108,7 @@ class SelectionPanel(QWidget):
                 self.subfolders_refreshed.emit()
                 return
             if decision.get("allow_create", False):
-                self.list_sub.show_empty_placeholder(self.loc.get("menu_create_folder"))
+                self.list_sub.show_empty_placeholder(self.loc.get("menu_create_folder"), self.loc.get("menu_open_container_folder"))
                 self.list_sub.setEnabled(True)
                 self.subfolders_refreshed.emit()
                 return
@@ -1126,7 +1127,7 @@ class SelectionPanel(QWidget):
         if not subfolder_paths:
             self.list_sub.clear()
             if decision.get("allow_create", False):
-                self.list_sub.show_empty_placeholder(self.loc.get("menu_create_folder"))
+                self.list_sub.show_empty_placeholder(self.loc.get("menu_create_folder"), self.loc.get("menu_open_container_folder"))
                 self.list_sub.setEnabled(True)
             else:
                 self.list_sub.setEnabled(False)
@@ -1609,6 +1610,31 @@ class SelectionPanel(QWidget):
             self._character_icon_scanner = worker
         worker.start()
 
+
+    def _on_empty_open_base_folder_clicked(self):
+        """Open the resolved folder that contains the classification subfolders."""
+        base = self._active_subfolder_base
+        if base is None:
+            return
+
+        target = Path(base)
+        # If the configured destination does not exist yet, open the nearest
+        # existing ancestor so the user can inspect or create the expected path.
+        while not target.is_dir() and target != target.parent:
+            target = target.parent
+        if not target.is_dir():
+            self.status_requested.emit(
+                self.loc.get("status_container_folder_missing").format(path=base)
+            )
+            return
+
+        try:
+            os.startfile(str(target))
+        except (AttributeError, OSError) as exc:
+            logging.exception("Could not open classification container %s", target)
+            self.status_requested.emit(
+                self.loc.get("status_container_folder_open_failed").format(error=exc)
+            )
 
     def _on_empty_create_folder_clicked(self):
         decision = self.get_current_decision()

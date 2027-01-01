@@ -275,6 +275,7 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
     clicked = QtCore.pyqtSignal(str)
     rightClicked = QtCore.pyqtSignal(str, QtCore.QPoint)
     emptyCreateClicked = QtCore.pyqtSignal()
+    emptyOpenBaseClicked = QtCore.pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -416,21 +417,30 @@ class SubfolderButtonList(QtWidgets.QScrollArea):
         button.set_icon(pixmap)
         return True
 
-    def show_empty_placeholder(self, text: str):
-        """Show a single button when there are no subfolders."""
+    def show_empty_placeholder(
+        self,
+        text: str,
+        open_container_text: str = "Abrir carpeta contenedora",
+    ):
+        """Show create and open-container actions when there are no subfolders."""
         self.clear()
 
-        btn = QtWidgets.QPushButton(text)
-        btn.setFixedHeight(34)
-        btn.setStyleSheet(
-            _classification_button_stylesheet(self._background_color)
-            if self._background_color
-            else load_stylesheet("subfolder_list_item.css")
-        )
-        btn.clicked.connect(lambda checked=False: self.emptyCreateClicked.emit())
-
-        self.layout.insertWidget(self.layout.count() - 1, btn)
-        self._empty_button = btn
+        for label, signal in (
+            (text, self.emptyCreateClicked),
+            (open_container_text, self.emptyOpenBaseClicked),
+        ):
+            btn = QtWidgets.QPushButton(label)
+            btn.setFixedHeight(34)
+            btn.setStyleSheet(
+                _classification_button_stylesheet(self._background_color)
+                if self._background_color
+                else load_stylesheet("subfolder_list_item.css")
+            )
+            btn.clicked.connect(
+                lambda checked=False, action=signal: action.emit()
+            )
+            self.layout.insertWidget(self.layout.count() - 1, btn)
+        self._empty_button = None
         self.setEnabled(self._enabled)
 
     def show_message_placeholder(self, text: str):

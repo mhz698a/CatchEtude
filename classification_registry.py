@@ -123,6 +123,26 @@ class ClassificationRegistry:
                     if key in default:
                         decision[key]=default[key]
 
+        # Music must fall back to its numbered child folder, not the year root.
+        # Repair only the stale built-in value where its fallback duplicated
+        # base_path; Episodes (ID 3) intentionally keeps that same-root fallback.
+        if (
+            decision.get("id") == 4
+            and decision.get("base_path") == "{BASE_INTERNAL}/{year}"
+            and decision.get("folder_fallback") == decision.get("base_path")
+        ):
+            default_music = self._default_by_id().get(4, {})
+            decision["folder_fallback"] = default_music.get("folder_fallback")
+
+        # Repair the incorrect year-prefix matcher introduced for Episodes.
+        # The intended rule is the literal marker anywhere in the folder name.
+        # Keep any other user-defined matcher unchanged.
+        if (
+            decision.get("id") == 3
+            and decision.get("folder_contains") == "{year_prefix}. __["
+        ):
+            decision["folder_contains"] = "___["
+
         # Previous registry versions represented OneDrive-backed folder lists
         # with "onedrive". The new model stores the actual path in base_path and
         # uses "filesystem" to indicate that its child folders are enumerated.

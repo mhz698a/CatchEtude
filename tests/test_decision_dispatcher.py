@@ -192,6 +192,52 @@ class TestDecisionDispatcher(unittest.TestCase):
         self.assertEqual(episode["behaviour_second_line"],"last_file")
         self.assertEqual(episode["handler"],"move_to_subfolder")
 
+    def test_default_episode_folder_matches_literal_marker_anywhere_in_name(self):
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        non_match = year_dir / "07. [No marker]"
+        expected = year_dir / "99. Archive ___[Any content can go here]"
+        non_match.mkdir()
+        expected.mkdir()
+
+        registry = ClassificationRegistry(self.config_path)
+        decision = registry.get_decision(3)
+
+        self.assertEqual(decision["folder_contains"], "___[")
+        self.assertEqual(
+            decision["folder_fallback"],
+            "{BASE_INTERNAL}/{year}",
+        )
+        self.assertEqual(
+            DecisionDispatcher(registry=registry).resolve_base_path(decision, 2010),
+            expected,
+        )
+
+    def test_previous_incorrect_episode_pattern_is_migrated_back_to_literal_marker(self):
+        decision = {
+            "id": 3,
+            "name_key": "type_3",
+            "icon": "película.png",
+            "enabled": True,
+            "order": 3,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_contains": "{year_prefix}. __[",
+            "folder_fallback": "{BASE_INTERNAL}/{year}",
+            "folder_source": "filesystem",
+            "requires_internal": True,
+            "allow_create": True,
+            "allow_rename": True,
+            "allow_delete": True,
+            "behaviour_second_line": "last_file",
+        }
+        registry = self._write_decisions([decision])
+        self.assertEqual(registry.get_decision(3)["folder_contains"], "___[")
+
+        saved = json.loads(self.config_path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["decisions"][0]["folder_contains"], "___[")
+
     def test_folder_contains_resolves_episode_parent_without_fixed_id(self):
         year_dir=self.internal/"2025"
         year_dir.mkdir()
@@ -240,6 +286,178 @@ class TestDecisionDispatcher(unittest.TestCase):
                 dispatcher.resolve_base_path(decision, 2025),
                 year_dir / f"22. {configured_values[key]}",
             )
+
+    def test_stale_music_fallback_is_migrated_without_changing_episode_fallback(self):
+        stale_music = {
+            "id": 4,
+            "name_key": "type_4",
+            "icon": "música.png",
+            "enabled": True,
+            "order": 4,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_contains": "{MUSIC_FOLDER}",
+            "folder_fallback": "{BASE_INTERNAL}/{year}",
+            "folder_source": "filesystem",
+            "requires_internal": True,
+            "allow_create": True,
+            "allow_rename": True,
+            "allow_delete": True,
+        }
+        registry = self._write_decisions([stale_music])
+        decision = registry.get_decision(4)
+
+        self.assertEqual(
+            decision["folder_fallback"],
+            "{BASE_INTERNAL}/{year}/{year_prefix}. {MUSIC_FOLDER}",
+        )
+
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        (year_dir / "03. music archive").mkdir()
+        expected = year_dir / "07. music"
+        expected.mkdir()
+        config.MUSIC_FOLDER = "music"
+
+        self.assertEqual(
+            DecisionDispatcher(registry=registry).resolve_base_path(decision, 2010),
+            expected,
+        )
+
+        episode = ClassificationRegistry._default_by_id()[3]
+        migrated_episode = ClassificationRegistry._migrate_decision(
+            registry, episode
+        )
+        self.assertEqual(migrated_episode["folder_fallback"], "{BASE_INTERNAL}/{year}")
+        self.assertEqual(migrated_episode["folder_contains"], "___[")
+
+    def test_default_music_2010_uses_numbered_fallback_before_partial_matches(self):
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        (year_dir / "03. music archive").mkdir()
+        expected = year_dir / "07. music"
+        expected.mkdir()
+
+        config.MUSIC_FOLDER = "music"
+        registry = ClassificationRegistry(self.config_path)
+        decision = registry.get_decision(4)
+
+        self.assertEqual(decision["folder_contains"], "{MUSIC_FOLDER}")
+        self.assertEqual(
+            decision["folder_fallback"],
+            "{BASE_INTERNAL}/{year}/{year_prefix}. {MUSIC_FOLDER}",
+        )
+        self.assertEqual(
+            DecisionDispatcher(registry=registry).resolve_base_path(decision, 2010),
+            expected,
+        )
+
+    def test_music_container_resolution_stays_at_year_level_for_all_years(self):
+        config.MUSIC_FOLDER = "music"
+        registry = ClassificationRegistry(self.config_path)
+        decision = registry.get_decision(4)
+        decision["base_path"] = "{BASE_INTERNAL}/{year}/{year_prefix}. {MUSIC_FOLDER}"
+        # Simulate a stale nested fallback that points to a music-named
+        # subfolder inside the real container. It must never become the base.
+        decision["folder_fallback"] = (
+            "{BASE_INTERNAL}/{year}/{year_prefix}. {MUSIC_FOLDER}/"
+            "{year_prefix}. b.r.baby_music_box"
+        )
+
+        dispatcher = DecisionDispatcher(registry=registry)
+        for year in (2010, 2027):
+            with self.subTest(year=year):
+                year_dir = self.internal / str(year)
+                prefix = f"{year - 2003:02d}"
+                music_container = year_dir / f"{prefix}. music"
+                nested_music_named_folder = (
+                    music_container / f"{prefix}. b.r.baby_music_box"
+                )
+                nested_music_named_folder.mkdir(parents=True)
+
+                resolved = dispatcher.resolve_base_path(decision, year)
+
+                self.assertEqual(resolved, music_container)
+                self.assertNotEqual(resolved, nested_music_named_folder)
+
+    def test_music_does_not_treat_baby_music_folder_as_year_container(self):
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        misleading = year_dir / "07. b.r.baby_music_box"
+        misleading.mkdir()
+
+        decision = {
+            "id": 4,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_contains": "music",
+            "folder_fallback": "{BASE_INTERNAL}/{year}/07. b.r.baby_music_box",
+        }
+
+        resolved = DecisionDispatcher().resolve_base_path(decision, 2010)
+
+        self.assertEqual(resolved, year_dir / "07. music")
+        self.assertNotEqual(resolved, misleading)
+
+    def test_existing_music_fallback_is_used_before_optional_folder_matcher(self):
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        expected = year_dir / "07. music"
+        expected.mkdir()
+        decision = {
+            "id": 4,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_contains": "",
+            "folder_fallback": "{BASE_INTERNAL}/{year}/{year_prefix}. music",
+        }
+
+        self.assertEqual(
+            DecisionDispatcher().resolve_base_path(decision, 2010),
+            expected,
+        )
+
+    def test_existing_configured_fallback_wins_over_other_partial_matches(self):
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        unrelated = year_dir / "03. music archive"
+        expected = year_dir / "07. music"
+        unrelated.mkdir()
+        expected.mkdir()
+        decision = {
+            "id": 4,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_contains": "music",
+            "folder_fallback": "{BASE_INTERNAL}/{year}/{year_prefix}. music",
+        }
+
+        resolved = DecisionDispatcher().resolve_base_path(decision, 2010)
+
+        self.assertEqual(resolved, expected)
+
+    def test_ambiguous_partial_matches_use_configured_fallback(self):
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        (year_dir / "03. music archive").mkdir()
+        (year_dir / "08. music extras").mkdir()
+        fallback = year_dir / "07. music"
+        decision = {
+            "id": 4,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_contains": "music",
+            "folder_fallback": "{BASE_INTERNAL}/{year}/{year_prefix}. music",
+        }
+
+        resolved = DecisionDispatcher().resolve_base_path(decision, 2010)
+
+        self.assertEqual(resolved, fallback)
 
     def test_folder_contains_is_case_insensitive_and_has_fallback(self):
         year_dir=self.internal/"2024"

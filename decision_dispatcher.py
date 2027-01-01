@@ -66,36 +66,114 @@ class DecisionDispatcher:
         return Path(expanded)
 
     def resolve_base_path(self,decision:dict[str,Any],year:int|None,source:Path|None=None)->Path|None:
-        """Resolve base_path and select an immediate child matching folder_contains."""
+        """Resolve the classification container at its configured directory level."""
         template=decision.get("base_path")
         if not isinstance(template,str) or not template.strip():
             return None
         context=self._path_context(year,source)
         parent=self._expand_template(template,context)
+        fallback=decision.get("folder_fallback")
+        fallback_path = (
+            self._expand_template(fallback, context)
+            if isinstance(fallback, str) and fallback.strip()
+            else None
+        )
+
         contains=decision.get("folder_contains")
+        if contains:
+            contains=str(contains)
+            for key,value in context.items():
+                contains=contains.replace("{"+key+"}",value)
+            if "{" in contains or "}" in contains:
+                raise ValueError(
+                    f"Unresolved placeholder in folder_contains: {decision.get('folder_contains')}"
+                )
+
+        # Music is a year-level container, not an arbitrary descendant whose
+        # name happens to contain "music". Always resolve it from the selected
+        # year's root, even when an older saved definition points base_path at
+        # the music folder itself. This prevents folders such as
+        # "07. b.r.baby_music_box" from being mistaken for the container.
+        if decision.get("id") == 4 and year is not None:
+            year_root=self._expand_template("{BASE_INTERNAL}/{year}",context)
+            year_prefix=context["year_prefix"]
+            music_marker=contains or str(config.MUSIC_FOLDER)
+            expected_name=f"{year_prefix}. {music_marker}"
+            expected_path=year_root/expected_name
+
+            # Respect an explicitly configured fallback only when it is
+            # the correctly named year-level Music container.
+            container_name_prefix=f"{year_prefix}. {music_marker}".casefold()
+            if (
+                fallback_path is not None
+                and fallback_path.parent == year_root
+                and fallback_path.name.casefold().startswith(container_name_prefix)
+            ):
+                expected_path=fallback_path
+
+            if expected_path.is_dir():
+                return expected_path
+
+            if year_root.is_dir():
+                try:
+                    matches=sorted(
+                        (
+                            path for path in year_root.iterdir()
+                            if path.is_dir()
+                            and path.name.casefold().startswith(container_name_prefix)
+                        ),
+                        key=lambda path:path.name.casefold(),
+                    )
+                    if len(matches) == 1:
+                        return matches[0]
+                    if len(matches) > 1:
+                        logging.warning(
+                            "Ambiguous year-level Music folders for %s under %s: %s; using %s",
+                            year,
+                            year_root,
+                            [path.name for path in matches],
+                            expected_path,
+                        )
+                except OSError:
+                    logging.exception(
+                        "Could not search year-level Music folder for %s under %s",
+                        year,
+                        year_root,
+                    )
+            return expected_path
+
+        # Other classifications keep their own configured fallback and
+        # folder_contains rules. Episodes intentionally searches the year root
+        # for its literal "___[" marker.
+        if (
+            fallback_path is not None
+            and fallback_path != parent
+            and fallback_path.is_dir()
+        ):
+            return fallback_path
+
         if not contains:
-            return parent
-        contains=str(contains)
-        for key,value in context.items():
-            contains=contains.replace("{"+key+"}",value)
-        if "{" in contains or "}" in contains:
-            raise ValueError(
-                f"Unresolved placeholder in folder_contains: {decision.get('folder_contains')}"
-            )
+            return fallback_path or parent
+
         if parent.is_dir():
             try:
                 matches=sorted(
-                    (p for p in parent.iterdir() if p.is_dir() and str(contains).casefold() in p.name.casefold()),
+                    (p for p in parent.iterdir() if p.is_dir() and contains.casefold() in p.name.casefold()),
                     key=lambda p:p.name.casefold(),
                 )
-                if matches:
+                if len(matches) == 1:
                     return matches[0]
+                if len(matches) > 1:
+                    logging.warning(
+                        "Ambiguous folder_contains=%r under %s: %s; using configured fallback %s",
+                        contains,
+                        parent,
+                        [p.name for p in matches],
+                        fallback_path,
+                    )
             except OSError:
                 logging.exception("Could not search folder_contains=%r under %s",contains,parent)
-        fallback=decision.get("folder_fallback")
-        if isinstance(fallback,str) and fallback.strip():
-            return self._expand_template(fallback,context)
-        return parent
+        return fallback_path or parent
 
     def resolve_destination(self,decision:dict[str,Any],source:Path,year:int|None=None,subfolder:str|None=None,new_name:str|None=None)->Path:
         """Build the file destination by applying the selected decision definition."""
