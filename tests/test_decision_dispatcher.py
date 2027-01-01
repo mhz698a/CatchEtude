@@ -143,7 +143,7 @@ class TestDecisionDispatcher(unittest.TestCase):
             characters["base_path"], "{BASE_INTERNAL}/{year}"
         )
         self.assertEqual(episodes["handler"], "move_to_subfolder")
-        self.assertEqual(episodes["folder_contains"], "___[")
+        self.assertEqual(episodes["folder_contains"], "{year_prefix}. __[")
         self.assertEqual(episodes["behaviour_second_line"], "last_file")
         academic = registry.get_decision(5)
         family = registry.get_decision(6)
@@ -188,9 +188,25 @@ class TestDecisionDispatcher(unittest.TestCase):
 
     def test_episode_default_declares_folder_contains_and_secondary_line(self):
         episode=ClassificationRegistry(self.config_path).get_decision(3)
-        self.assertEqual(episode["folder_contains"],"___[")
+        self.assertEqual(episode["folder_contains"],"{year_prefix}. __[")
         self.assertEqual(episode["behaviour_second_line"],"last_file")
         self.assertEqual(episode["handler"],"move_to_subfolder")
+
+    def test_default_episode_folder_uses_year_prefix_and_arbitrary_bracket_content(self):
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        wrong_year_prefix = year_dir / "08. __[Wrong prefix]"
+        expected = year_dir / "07. __[Any content can go here]"
+        wrong_year_prefix.mkdir()
+        expected.mkdir()
+
+        registry = ClassificationRegistry(self.config_path)
+        decision = registry.get_decision(3)
+
+        self.assertEqual(
+            DecisionDispatcher(registry=registry).resolve_base_path(decision, 2010),
+            expected,
+        )
 
     def test_folder_contains_resolves_episode_parent_without_fixed_id(self):
         year_dir=self.internal/"2025"
