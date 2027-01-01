@@ -283,6 +283,46 @@ class TestDecisionDispatcher(unittest.TestCase):
                 year_dir / f"22. {configured_values[key]}",
             )
 
+    def test_default_music_2010_uses_numbered_fallback_before_partial_matches(self):
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        (year_dir / "03. music archive").mkdir()
+        expected = year_dir / "07. music"
+        expected.mkdir()
+
+        config.MUSIC_FOLDER = "music"
+        registry = ClassificationRegistry(self.config_path)
+        decision = registry.get_decision(4)
+
+        self.assertEqual(decision["folder_contains"], "{MUSIC_FOLDER}")
+        self.assertEqual(
+            decision["folder_fallback"],
+            "{BASE_INTERNAL}/{year}/{year_prefix}. {MUSIC_FOLDER}",
+        )
+        self.assertEqual(
+            DecisionDispatcher(registry=registry).resolve_base_path(decision, 2010),
+            expected,
+        )
+
+    def test_existing_music_fallback_is_used_before_optional_folder_matcher(self):
+        year_dir = self.internal / "2010"
+        year_dir.mkdir()
+        expected = year_dir / "07. music"
+        expected.mkdir()
+        decision = {
+            "id": 4,
+            "handler": "move_to_subfolder",
+            "year_mode": "required",
+            "base_path": "{BASE_INTERNAL}/{year}",
+            "folder_contains": "",
+            "folder_fallback": "{BASE_INTERNAL}/{year}/{year_prefix}. music",
+        }
+
+        self.assertEqual(
+            DecisionDispatcher().resolve_base_path(decision, 2010),
+            expected,
+        )
+
     def test_existing_configured_fallback_wins_over_other_partial_matches(self):
         year_dir = self.internal / "2010"
         year_dir.mkdir()
