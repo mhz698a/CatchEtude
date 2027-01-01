@@ -353,6 +353,34 @@ class TestDecisionDispatcher(unittest.TestCase):
             expected,
         )
 
+    def test_music_container_resolution_stays_at_year_level_for_all_years(self):
+        config.MUSIC_FOLDER = "music"
+        registry = ClassificationRegistry(self.config_path)
+        decision = registry.get_decision(4)
+        decision["base_path"] = "{BASE_INTERNAL}/{year}/{year_prefix}. {MUSIC_FOLDER}"
+        # Simulate a stale nested fallback that points to a music-named
+        # subfolder inside the real container. It must never become the base.
+        decision["folder_fallback"] = (
+            "{BASE_INTERNAL}/{year}/{year_prefix}. {MUSIC_FOLDER}/"
+            "{year_prefix}. b.r.baby_music_box"
+        )
+
+        dispatcher = DecisionDispatcher(registry=registry)
+        for year in (2010, 2027):
+            with self.subTest(year=year):
+                year_dir = self.internal / str(year)
+                prefix = f"{year - 2003:02d}"
+                music_container = year_dir / f"{prefix}. music"
+                nested_music_named_folder = (
+                    music_container / f"{prefix}. b.r.baby_music_box"
+                )
+                nested_music_named_folder.mkdir(parents=True)
+
+                resolved = dispatcher.resolve_base_path(decision, year)
+
+                self.assertEqual(resolved, music_container)
+                self.assertNotEqual(resolved, nested_music_named_folder)
+
     def test_existing_music_fallback_is_used_before_optional_folder_matcher(self):
         year_dir = self.internal / "2010"
         year_dir.mkdir()
