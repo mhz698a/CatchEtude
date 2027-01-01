@@ -101,12 +101,13 @@ class DecisionDispatcher:
             expected_name=f"{year_prefix}. {music_marker}"
             expected_path=year_root/expected_name
 
-            # Respect an explicitly configured fallback only when it is a
-            # direct child of the year root and uses that year's prefix.
+            # Respect an explicitly configured fallback only when it is
+            # the correctly named year-level Music container.
+            container_name_prefix=f"{year_prefix}. {music_marker}".casefold()
             if (
                 fallback_path is not None
                 and fallback_path.parent == year_root
-                and fallback_path.name.casefold().startswith(f"{year_prefix}.".casefold())
+                and fallback_path.name.casefold().startswith(container_name_prefix)
             ):
                 expected_path=fallback_path
 
@@ -119,8 +120,7 @@ class DecisionDispatcher:
                         (
                             path for path in year_root.iterdir()
                             if path.is_dir()
-                            and path.name.casefold().startswith(f"{year_prefix}.".casefold())
-                            and music_marker.casefold() in path.name.casefold()
+                            and path.name.casefold().startswith(container_name_prefix)
                         ),
                         key=lambda path:path.name.casefold(),
                     )
