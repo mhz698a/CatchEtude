@@ -72,16 +72,6 @@ class DecisionDispatcher:
             return None
         context=self._path_context(year,source)
         parent=self._expand_template(template,context)
-        contains=decision.get("folder_contains")
-        if not contains:
-            return parent
-        contains=str(contains)
-        for key,value in context.items():
-            contains=contains.replace("{"+key+"}",value)
-        if "{" in contains or "}" in contains:
-            raise ValueError(
-                f"Unresolved placeholder in folder_contains: {decision.get('folder_contains')}"
-            )
         fallback=decision.get("folder_fallback")
         fallback_path = (
             self._expand_template(fallback, context)
@@ -89,15 +79,29 @@ class DecisionDispatcher:
             else None
         )
 
-        # A configured fallback is often the canonical, numbered folder
-        # (for example "07. music"). Prefer it when it exists instead of
-        # selecting an unrelated directory that merely contains the same word.
+        # Resolve an existing explicit destination before considering an
+        # optional folder_contains matcher. This matters for existing Music
+        # definitions whose matcher may be blank while the canonical fallback
+        # (for example "07. music") is configured and present. Episodes uses
+        # the year directory itself as fallback, so it continues into its
+        # independent literal "___[" child-folder matcher below.
         if (
             fallback_path is not None
             and fallback_path != parent
             and fallback_path.is_dir()
         ):
             return fallback_path
+
+        contains=decision.get("folder_contains")
+        if not contains:
+            return fallback_path or parent
+        contains=str(contains)
+        for key,value in context.items():
+            contains=contains.replace("{"+key+"}",value)
+        if "{" in contains or "}" in contains:
+            raise ValueError(
+                f"Unresolved placeholder in folder_contains: {decision.get('folder_contains')}"
+            )
 
         if parent.is_dir():
             try:
